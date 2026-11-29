@@ -1,0 +1,39 @@
+{
+  "name": "@video/spec",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "VideoSpec v0.3.0：章节 + 整轨音频 + 词流 + 镜头锚点（唯一真相源）",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema": "./dist/spec.schema.json",
+    "./fixtures/*": "./fixtures/*"
+  },
+  "files": [
+    "dist",
+    "src",
+    "fixtures"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "build:schema": "tsx scripts/build-schema.ts",
+    "fixtures:gen": "tsx scripts/gen-fixtures.ts",
+    "fixtures:report": "tsx scripts/inspect-fixtures.ts",
+    "test": "tsx --test test/canonical.test.ts test/fixtures.test.ts test/identities.test.ts test/invalid.test.ts test/migrate.test.ts test/model.test.ts test/patch.test.ts test/schema.test.ts",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

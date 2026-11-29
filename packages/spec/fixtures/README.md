@@ -1,0 +1,60 @@
+# Spec fixtures
+
+全部由 `scripts/gen-fixtures.ts` 生成（确定性 PRNG，同 seed 同字节）。
+重新生成：`pnpm --filter @video/spec fixtures:gen`；体检报告：`pnpm --filter @video/spec fixtures:report`。
+
+生成器在落盘前会自检：
+
+- 合法样本必须通过 `parseSpec`（五条恒等式全绿）
+- 坏样本必须**只**违反一条恒等式（`Set(identity).size === 1`），且产生预期的机器码
+
+所以 fixtures 本身就是一份可执行的契约测试。
+
+---
+
+## 1. 合法样本（`valid/`）
+
+| 文件 | 章节 | 段 | 字 | 镜头 | 时长 | 帧 | contentHash |
+|---|---|---|---|---|---|---|---|
+| `spec-1ch-60s.json` | 1 | 14 | 241 | 21 | 60,000ms | 1,800 | `sha256:bfac3efb4a8baa8d…` |
+| `spec-3ch-3min.json` | 3 | 44 | 764 | 64 | 180,000ms | 5,400 | `sha256:af956a75010629b5…` |
+| `spec-8ch-10min.json` | 8 | 136 | 2379 | 213 | 600,000ms | 18,000 | `sha256:c64b903855ff3032…` |
+
+共同假设：32kHz 单声道、30fps、1080×1920、`status: "timed"`、采样点全为整数。
+
+用途：
+
+- **60s / 1 章**：模板冒烟、单章端到端（M1）
+- **3min / 3 章**：跨章一致性、章节独立缓存
+- **10min / 8 章**：预算上限（213 镜 ≤ 240）、长视频渲染
+
+## 2. 坏样本（`invalid/`）
+
+每个都是 `spec-1ch-60s.json` 的深拷贝（体积小、好读），只做一处最小改动。
+「只违反一条恒等式」由生成器断言，测试再验一次。
+
+| 文件 | 恒等式 | 改了什么 | 观察到的错误 |
+|---|---|---|---|
+| `identity-1-sample-sum.json` | 1 | `segments[1].startSample -= 1`（段间 1 样本空洞） | `IDENTITY_1_SEGMENT_CHAIN` @ `$.chapters[0].script.segments[1].startSample`<br>`IDENTITY_1_SAMPLE_SUM` @ `$.chapters[0].measurement.asset.durationSamples` |
+| `identity-2-word-overlap.json` | 2 | `words[1].startSample = words[0].endSample - 200` | `IDENTITY_2_WORD_OVERLAP` @ `$.chapters[0].measurement.words[1].startSample` |
+| `identity-2-word-tail.json` | 2 | 末字 `endSample -= 500` | `IDENTITY_2_WORD_TAIL` @ `$.chapters[0].measurement.words[240].endSample` |
+| `identity-3-frame-sum.json` | 3 | 首章末镜 `durationInFrames += 12` | `IDENTITY_3_FRAME_SUM` @ `$.chapters[0].shots` |
+| `identity-4-shot-gap.json` | 4 | `shots[1].durationInFrames -= 15`、`shots[2].durationInFrames += 15`（Σ 帧不变） | `IDENTITY_4_SHOT_GAP` @ `$.chapters[0].shots[2].startFrame`、`$.chapters[0].shots[3].startFrame` |
+| `identity-5-shot-start-off-word.json` | 5 | `shots[0].durationInFrames += 1`、`shots[1].startFrame += 1`、`shots[1].durationInFrames -= 1`（Σ 帧、相邻关系都不变） | `IDENTITY_5_SHOT_NOT_ON_WORD` @ `$.chapters[0].shots[1].startFrame` |
+
+### 为什么这些改法不会连带触发别的恒等式
+
+| 文件 | 说明 |
+|---|---|
+| identity-1 | 只动段起点，词流、帧号、镜头都不变；两条错误都属于恒等式 1（账本闭合 + 段间连续） |
+| identity-2 overlap | 选的是镜头内部第 2 个字，不是镜头边界，所以不会连带破坏恒等式 5 |
+| identity-2 tail | 末字只提前结束，仍在所属段窗口内，不动帧号 |
+| identity-3 | 只加末镜时长：无「下一镜」可比，相邻关系不变；Σ 帧多 12 |
+| identity-4 | 一镜少 15 帧、下一镜多 15 帧：Σ 帧闭合、所有起点仍是字的起始帧，只剩接缝不连续（一处空档 + 一处重叠） |
+| identity-5 | 起点后移 1 帧，同时上一镜拉长 1 帧、本镜缩短 1 帧：Σ 帧与相邻关系都保持，只有「起点不在字上」 |
+
+## 3. 约束
+
+- 不要手改 fixtures；改生成器再重跑，否则 hash 与文档会漂。
+- 新增坏样本时必须：只违反一条恒等式 + 断言机器码 + 错误带 `jsonPath`。
+- `docs/` 与 `fixtures/` 对其它 Agent 只读；改动请找地基 Agent。

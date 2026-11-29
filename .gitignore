@@ -1,0 +1,27 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 环境变量与凭据（cookies.txt 只忽略，不删除）
+.env
+.env.*
+!.env.example
+cookies.txt
+
+# 素材与中间产物（内容寻址存盘，不进 git）
+videos/
+*.mp4
+assets/
+.venv/
+
+# 例外：前端样式参考里的图片是设计参考，需要入库
+!docs/前端样式参考/**/assets/
+
+# 工具与系统
+.DS_Store
+Thumbs.db
+*.log
+coverage/
+.pnpm-store/
+.tmp/

@@ -1,0 +1,23 @@
+{
+  "name": "vibe-video",
+  "version": "0.0.0",
+  "private": true,
+  "description": "VibeVideo / AI 导演：Spec 驱动的短视频生产平台",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "build:schema": "pnpm --filter @video/spec build:schema",
+    "fixtures:gen": "pnpm --filter @video/spec fixtures:gen",
+    "clean": "pnpm -r clean"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
