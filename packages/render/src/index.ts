@@ -1,0 +1,29 @@
+/**
+ * @video/render —— Renderer 入口。
+ *
+ * 输入只有物理 props（帧、像素、dB、颜色），不读库、不调模型、不回写 spec。
+ *
+ *   import { runProject, renderShotFile, validateProps } from "@video/render";
+ */
+
+export * from "./types";
+export { validateProps, assertPhysicalProps, findForbiddenKeys, PropsError } from "./props";
+export { contentHash, canonicalJson, sha256 } from "./canonical";
+export { resolveTheme, type ThemeTokens } from "./theme";
+export { fitText, wrapUnits, textUnits } from "./text/fit";
+export { layoutCaption, activeWordIndex, pageForFrame } from "./text/caption";
+export { speechIntervals, duckingExpression, finalMix, concatChapters } from "./pipeline/mix";
+export { frameDigest, compareFrames } from "./pipeline/frames";
+export {
+  renderShotFile,
+  renderShotStill,
+  renderChapter,
+  shotCacheKey,
+  SHOT_RENDER_VERSION,
+  CONCURRENCY,
+} from "./pipeline/render";
+export { runProject } from "./pipeline/run";
+export type { RunOptions, RunResult, ScreenshotResult } from "./pipeline/run";
+export { ensureBundle, sourceKey, packageRoot } from "./pipeline/bundle";
+export { ffmpegPath, ffprobePath, probe, measureLoudness, runFfmpeg } from "./pipeline/ffmpeg";
+export { specToProps, withSize, type SpecToPropsOptions } from "./adapters/fromSpec";
