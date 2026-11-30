@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadGoldenSet } from "../src/cases.js";
+import { resolveProducer } from "../src/producer/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const evalRoot = path.resolve(here, "..");
@@ -42,4 +43,19 @@ test("--producer=live 未接入时显式失败（不静默回退 stub）", () =>
 test("golden set 不因 producer 选择而变形（live 未接入不影响只读数据）", () => {
   const golden = loadGoldenSet();
   assert.equal(golden.cases.length, 20);
+});
+
+test("producer 开关：默认 stub，live 在 ready() 就失败，未知名字直接拒", async () => {
+  const stub = resolveProducer("stub");
+  assert.equal(stub.name, "stub");
+  assert.doesNotThrow(() => stub.ready());
+
+  const live = resolveProducer("live");
+  assert.equal(live.name, "live");
+  assert.throws(() => live.ready(), /producer=live 尚未接入/u);
+  assert.throws(() => live.ready(), /不代表模型质量/u);
+
+  const golden = loadGoldenSet();
+  await assert.rejects(live.produce(golden.cases[0]!), /producer=live 尚未接入/u);
+  assert.throws(() => resolveProducer("draft"), /只接受 stub \| live/u);
 });

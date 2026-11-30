@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  golden-set:
-    # 与生产本机（Windows + RTX 4060）保持一致，避免跨 OS 字体/Chromium 差异导致假红
+  # 决策 A：PR 门禁固定在 windows-latest（与生产本机一致，避免字体/Chromium 假红）
+  golden-set-windows:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -29,6 +29,8 @@ jobs:
       - name: install
         run: pnpm install --frozen-lockfile
 
+      # F（基础设施 Agent）复核点：Chromium 缓存键只跟 lockfile 走；
+      # 若 Remotion 升级后命中旧浏览器，把版本号并入 key。
       - name: cache chromium
         uses: actions/cache@v4
         with:
@@ -49,7 +51,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: eval-report
+          name: eval-report-windows
           path: |
             eval/out/report.md
             eval/out/report.json

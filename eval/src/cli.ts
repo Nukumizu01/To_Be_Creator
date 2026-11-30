@@ -12,12 +12,13 @@ import { buildMetrics, evaluateGate } from "./aggregate.js";
 import { loadGoldenSet, PACKAGE_ROOT } from "./cases.js";
 import { gradeContract, toCaseResult } from "./graders/contract.js";
 import { runRenderProbe } from "./graders/render.js";
-import { produceStub } from "./producer/stub.js";
+import { resolveProducer } from "./producer/index.js";
 import { printSummary, toMarkdown } from "./report.js";
 import {
   ThresholdsSchema,
   type CaseResult,
   type Issue,
+  type ProducedArtifact,
   type Report,
   type Thresholds,
 } from "./types.js";
@@ -134,22 +135,18 @@ async function main(): Promise<number> {
   const options = parseArgs(process.argv.slice(2));
   const started = Date.now();
 
-  if (options.producer !== "stub") {
-    throw new Error(
-      `producer=${options.producer} 尚未接入：仓库目前只有 offline-stub（不调 LLM / TTS）。` +
-        `live producer 落地前，任何通过率都只代表契约/渲染/门禁，不代表模型质量。` +
-        `接入点在 src/producer/live.ts + cli.ts 的 producer 选择（见 README §6）。`,
-    );
-  }
+  // 默认 stub；live 是显式开关。未接入时在跑任何 case 之前失败，避免静默回退。
+  const producer = resolveProducer(options.producer);
+  producer.ready();
 
   const thresholds = loadThresholds(options.thresholdsPath);
   const golden = loadGoldenSet();
   const renderedCases = new Set(selectRenderCases(golden.cases, options.render));
 
   const results: CaseResult[] = [];
-  const artifacts = new Map<string, ReturnType<typeof produceStub>>();
+  const artifacts = new Map<string, ProducedArtifact>();
   for (const caseItem of golden.cases) {
-    const artifact = produceStub(caseItem);
+    const artifact = await producer.produce(caseItem);
     artifacts.set(caseItem.id, artifact);
     const grade = gradeContract(caseItem, artifact);
     const result = toCaseResult(
@@ -233,7 +230,7 @@ async function main(): Promise<number> {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
       cpus: os.cpus().length,
-      producer: "offline-stub（不调 LLM / TTS）",
+      producer: producer.label,
     },
     renderedCases: [...renderedCases],
     cases: results,

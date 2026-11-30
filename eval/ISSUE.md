@@ -3,6 +3,12 @@
 按 AGENTS.md 铁律 5：`eval/` 之外的改动**只记录，默认不直接改**。
 以下是本评测 Agent 的跨目录清单，分为「用户明确要求、已做」与「请求其它 Agent」两类。
 
+## 已确认决策（2026-11-30）
+
+- **CI runner = A**：PR 门禁固定 `windows-latest`；ubuntu 只做夜间实验（`eval-nightly.yml`，`continue-on-error`，不阻塞合入）。
+- **live 接入 = A**：`--producer=live` 只是开关，默认 `stub`；M1 管线一通就替换 `src/producer/live.ts`，
+  评分器 / `thresholds.json` / 报告格式不动，**不做双轨**。未接入前 `live.ready()` 显式失败。
+
 ---
 
 ## 一、已做的跨目录改动（验收要求 `pnpm eval` + CI 门禁，必须落地）
@@ -28,7 +34,7 @@
 
 原因：验收口径就是 `pnpm eval` 一条命令。除此之外没有改动根 `package.json`。
 
-### 3. 新增 `.github/workflows/eval.yml`
+### 3. 新增 `.github/workflows/eval.yml` + `eval-nightly.yml`
 
 属于 `infra/` 职责范围，但 CI 门禁是本任务交付物，先落最小可用版本：
 
@@ -37,8 +43,9 @@
 - `pnpm eval --gate --render=1`
 - 上传 `eval/out/report.{md,json}`
 
-**状态**：已按上述内容落地；**runner/缓存待 F（基础设施 Agent）复核**（见 README §7）。
-若 F 改 Linux runner，需先用 `--render=1` 验证字体 / Chromium 一致性，再调缓存 key。
+**状态**：windows 门禁 job + ubuntu 夜间实验 job 均已落地（决策 A）。
+**F 复核点**：Chromium 缓存键是否并入 Remotion 版本、windows runner 缓存命中率、夜间 ubuntu 实验保留策略；
+若未来迁 Linux 为主 runner，需先用 `--render=1` 验证字体 / Chromium 一致性。
 
 ---
 

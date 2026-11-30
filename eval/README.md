@@ -124,21 +124,27 @@ eval/
 
 ## 6. 接入真实管线（M1 之后）
 
+**已定策略（决策 A）**：`--producer=live` 只是开关，**默认仍是 `stub`**；M1 管线一通就替换
+`src/producer/live.ts`，评分器 / `thresholds.json` / 报告格式一律不动，**不做双轨**。
+在实现前，`live.ready()` 会在跑任何 case 之前显式失败（`test/live.test.ts`）。
+
 `producer` 是一个窄接口（`ProducedArtifact`）：
 
 ```ts
 { caseId, producer, spec: VideoSpec, usage: { tokensIn, tokensOut, credits } | null, producerMs, notes }
 ```
 
-替换顺序建议：
+替换顺序：
 
-1. 在 `src/producer/` 加 `live.ts`：跑 `@video/agent`（真 LLM）→ `packages/tts` → `packages/render` 的 resolve，
-   产出 `VideoSpec`；把 ledger 的 token/积分填进 `usage`。
-2. `cli.ts` 里只改 producer 选择（`--producer=live`），评分器、阈值、报告格式一律不动。
-3. 用 `--render=all` 跑一次，`--record` 生成新基线；之后 CI 继续用 `--render=1` 控成本。
+1. 在 `src/producer/live.ts` 实现 `produceLive`：跑 `@video/agent`（真 LLM）→ `packages/tts` →
+   `services/align` → shots → `resolveChapterShots`，`parseSpec` 全绿后返回；ledger 的 token/积分填进 `usage`。
+2. `src/producer/index.ts` 的 `liveProducer.ready()` 去掉失败、接上真实实现；CLI 参数不变。
+3. 用 `--render=all` 跑一次，`--record` 生成 **live 基线**（与 stub 基线分开评审，但同一套阈值）。
 4. 等 `packages/verify` 落地后，把 VLM 六维接进 `graders/contract.ts` 的 minor 项（当前人工分是参考分，不冒充模型评分）。
 
 ## 7. CI
+
+**已定策略（决策 A）**：PR 门禁固定 `windows-latest`；ubuntu 只做夜间实验。
 
 `.github/workflows/eval.yml`（windows-latest，与生产本机一致）：
 
@@ -149,14 +155,19 @@ eval/
 - run: pnpm eval --gate --render=1
 ```
 
+`.github/workflows/eval-nightly.yml`（`schedule` + `workflow_dispatch`，`continue-on-error: true`）：
+同一命令跑 `ubuntu-latest`，只用来对比字体 / Chromium / 一致性，**不阻塞任何合入**。
+跨 OS 数字稳定后，再讨论是否把夜间扩到 `--render=all` 或迁 runner。
+
 「退化即红」的证据链：
 
 - `thresholds.json` 任一红线被改坏 → `evaluateGate` 失败 → 退出码 1（`test/gate.test.ts` 覆盖）。
 - 通过率 / 一致性相对基线下降 → 红（默认比较；耗时比较需 `--timing-baseline`）。
 - 渲染异常、样本不足、`--render=off` → 红。
 
-> runner 与缓存策略（windows-latest / `packages/render/node_modules/.remotion` 缓存 key）
-> 需与基础设施 Agent（F）复核；若改 Linux runner，先用 `--render=1` 验证字体与 Chromium 一致性。
+> **F 复核点**：Chromium 缓存键（当前 `hashFiles('pnpm-lock.yaml')`）是否要把 Remotion 版本并入；
+> 缓存目录 `packages/render/node_modules/.remotion` 在 windows runner 的命中率；
+> 夜间 ubuntu 实验的保留策略。
 
 ## 8. 依赖（AGENTS.md 铁律 7）
 

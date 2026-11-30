@@ -1,0 +1,59 @@
+name: eval-nightly-experiment
+# 决策 A 的配套：ubuntu 只做夜间实验，不参与 PR 门禁，失败不阻断任何合入。
+on:
+  schedule:
+    # 19:00 UTC = 03:00 Asia/Shanghai
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: eval-nightly
+  cancel-in-progress: false
+
+jobs:
+  ubuntu-cross-os:
+    runs-on: ubuntu-latest
+    # 实验性质：红不挡合并，仅用于和 windows 基线对比字体 / Chromium / 渲染一致性
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: install
+        run: pnpm install --frozen-lockfile
+
+      - name: cache chromium
+        uses: actions/cache@v4
+        with:
+          path: packages/render/node_modules/.remotion
+          key: remotion-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: ensure chromium
+        run: pnpm --filter @video/render exec remotion browser ensure
+
+      - name: build spec
+        run: pnpm --filter @video/spec build
+
+      - name: eval gate (experimental)
+        # 与 windows 同一命令；先 1 条探针，确认跨 OS 一致性后再考虑 --render=all
+        run: pnpm eval --gate --render=1
+        continue-on-error: true
+
+      - name: upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report-ubuntu-nightly
+          path: |
+            eval/out/report.md
+            eval/out/report.json
+          if-no-files-found: warn

@@ -9,13 +9,18 @@ const ms = (value: number): string => `${value.toFixed(0)}ms`;
 
 export function printSummary(report: Report): void {
   const { metrics, gate } = report;
+  const isStub = report.environment.producer.includes("offline");
   const lines: string[] = [];
   lines.push("");
   lines.push("=== 评测报告（eval/out/report.md）===");
   lines.push(`producer: ${report.environment.producer} · 样本: ${metrics.total} 条 · 渲染样本: ${report.renderedCases.length} 条`);
   lines.push("");
-  lines.push("⚠️  offline-stub 基线：通过率/一致性只证明契约、渲染与门禁本身，");
-  lines.push("    ⚠️  不代表模型质量（live producer 未接入），不可当产品指标对外汇报。");
+  if (isStub) {
+    lines.push("⚠️  offline-stub 基线：通过率/一致性只证明契约、渲染与门禁本身，");
+    lines.push("    ⚠️  不代表模型质量（live producer 未接入），不可当产品指标对外汇报。");
+  } else {
+    lines.push("✅ live producer：通过率按 PRD §8 的产品口径解读（机检硬门槛 + 人工参考分）。");
+  }
   lines.push("");
   lines.push("  指标                  结果                 门槛");
   lines.push(
@@ -52,13 +57,18 @@ export function printSummary(report: Report): void {
 
 export function toMarkdown(report: Report): string {
   const { metrics, thresholds, gate } = report;
+  const isStub = report.environment.producer.includes("offline");
   const out: string[] = [];
 
   out.push("# 评测报告（golden set v1）");
   out.push("");
-  out.push("> ⚠️ **producer = offline-stub（离线确定性 stub，不调 LLM / TTS）。**");
-  out.push("> 本报告的通过率、耗时、一致性只证明 **契约 / 渲染链 / 门禁本身**，**不代表模型质量**；");
-  out.push("> live producer 未接入前，**不得把 100% 通过率写成产品指标**（PRD §8 的一次通过率指真实模型产出）。");
+  if (isStub) {
+    out.push("> ⚠️ **producer = offline-stub（离线确定性 stub，不调 LLM / TTS）。**");
+    out.push("> 本报告的通过率、耗时、一致性只证明 **契约 / 渲染链 / 门禁本身**，**不代表模型质量**；");
+    out.push("> live producer 未接入前，**不得把 100% 通过率写成产品指标**（PRD §8 的一次通过率指真实模型产出）。");
+  } else {
+    out.push("> ✅ **producer = live**：本报告按 PRD §8 的产品口径解读。");
+  }
   out.push("");
   out.push(`- 生成时间：${report.generatedAt}`);
   out.push(`- producer：\`${report.environment.producer}\``);
@@ -66,10 +76,12 @@ export function toMarkdown(report: Report): string {
   out.push(`- 样本：${metrics.total} 条（渲染 ${report.renderedCases.length} 条：${report.renderedCases.join(", ") || "无"}）`);
   out.push("");
 
-  out.push("## 四项验收指标（offline-stub 契约基线）");
+  out.push(isStub ? "## 四项验收指标（offline-stub 契约基线）" : "## 四项验收指标");
   out.push("");
-  out.push("> 下表的通过率是 **stub 结构产出**的契约通过率，不是模型质量指标；对外汇报请等 live producer 接入。");
-  out.push("");
+  if (isStub) {
+    out.push("> 下表的通过率是 **stub 结构产出**的契约通过率，不是模型质量指标；对外汇报请等 live producer 接入。");
+    out.push("");
+  }
   out.push("| 指标 | 本次 | 目标 | 红线 | 结论 |");
   out.push("|---|---|---|---|---|");
   out.push(
