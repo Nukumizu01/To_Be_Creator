@@ -1,0 +1,76 @@
+# ISSUE（跨目录变更申请）
+
+> 规则：只改自己目录；跨目录改动先写 ISSUE.md。本文件由各 Agent 追加，等待对应 owner 处理。
+> 本机已存在对齐 Agent 的同名文件时，请把下列条目**追加**到其后，不要覆盖。
+
+## TTS Runtime Agent（feat/b-tts）
+
+### 1. `packages/tts` 已提供唯一的生产用 wav 出口，render / eval 请删除本地副本
+
+**背景**：对齐 Agent 的 ISSUE #4 要求“不要复制第三份 wav 头”。
+`packages/tts/src/runtime/wav.ts` 现已导出：
+
+```ts
+encodeWav(pcm: Int16Array, sampleRate: number): Buffer
+writeWav(path: string, pcm: Int16Array, sampleRate: number): void
+parseWav(bytes: Uint8Array): { pcm, sampleRate, channels, bitsPerSample }
+```
+
+44 字节头与 `packages/render/scripts/wav.ts`、`eval/src/render/wav.ts` 的布局逐字节一致，
+但输入是 `Int16Array`（`concatSegments()` 的产物），不是 Float32。
+
+**建议改动**：
+
+- `packages/render/scripts/wav.ts` / `eval/src/render/wav.ts` 的写头部分改为
+  `import { encodeWav } from "@video/tts"`；demo 的 Float32 生成器转成 int16 后再调用。
+- render/eval 的 `package.json` 增加 `"@video/tts": "workspace:*"`（render 生产管线本来就需要它）。
+- 删除两份 `RIFF`/`fmt `/`data` 手写头，避免三个版本漂移。
+
+**影响面**：只影响 demo/评测音轨生成；生产 TTS 音轨已由 `synthesizeChapter()` 落盘。
+
+### 2. `apps/agent` 的 TTS tool 应改为调用 runtime 管线
+
+**现状**：`packages/tts` 现在导出 `GsvClient` / `synthesizeChapter()`，一次返回
+`{ wavPath, segments, durationSamples, pcm }`，其中 `segments` 已是 spec.Segment[]（s001…，
+带 start/end/pauseSamples）。这正好补上对齐 Agent ISSUE #3 提到的“split → synth → concat → 写 wav”缺口。
+
+**建议改动**：
+
+- `apps/agent/src/tools/tts` 不再自己拼 wav / 不再返回只有 `clauses[]` 的旧结构；
+  直接调用 `synthesizeChapter()`，把 `segments` 与 `wavPath` 传给 align。
+- GPU 串行：TTS 已在 `D:\cache\vibe-video\tts\gpu.lock` 内执行；Agent 不需要再加锁。
+
+**影响面**：`TtsSynthesizeResult` 字段会变；需要 Agent owner 确认契约后再改。
+
+### 3. 渲染侧需要与 TTS 共用一把 GPU 锁
+
+**原因**：design §2.1 约束 3「TTS 与渲染串行」目前只有 TTS 侧实现。
+`withGpuLock()` 默认锁文件是 `<cacheDir>/gpu.lock`（生产建议
+`D:\cache\vibe-video\tts\gpu.lock`）。渲染进程若不加同一把锁，仍可能和 TTS 抢 8GB 显存。
+
+**建议改动**：render CLI / worker 在开始 Remotion 渲染前 `withGpuLock({ lockPath: "D:\\cache\\vibe-video\\tts\\gpu.lock", owner: "render" }, ...)`。
+锁实现只依赖 `node:fs` 的 `wx`，不需要新增依赖；也可以由 infra 提供统一封装。
+
+**影响面**：渲染启动会多一次等锁；TTS 与渲染不会重叠。
+
+### 4. 本机默认引擎配置仍是“银狼 v2Pro + CPU + e5/e4”，与设计口径不一致
+
+**现状**：`GPT_SoVITS/configs/tts_infer.yaml` 的 `custom:` 节点优先于顶层配置，
+当前是 `device: cpu`、`SliverWolf-e5.ckpt` + `SliverWolf_e4_s80.pth`。
+design §7.1 写的是 `SliverWolf-e15.ckpt` + `SliverWolf_e8_s160.pth`，且本机有 4060 可用。
+TTS Runtime 验收时**没有改引擎配置**，而是用独立 yaml
+`D:\cache\vibe-video\gsv\firefly-v2.yaml` 启动 Firefly v2（cuda + is_half）。
+
+**需要决策**：由 infra/引擎 owner 决定是否把 `custom:` 改成设计口径，或提供
+`firefly` / `silverwolf` 两套启动配置。TTS 侧只依赖 `POST /tts`，不依赖默认 profile。
+
+### 5. `weight.json` 已在本机修复（未入库）
+
+`D:\Soft\GPT-SoVITS\GPT-SoVITS-v2pro-20250604-nvidia50\weight.json` 原来的 v2 是
+`GPT=Firefly` + `SoVITS=SliverWolf_e4_s80`（跨角色错配）。已改为：
+
+- `v1` / `v2` → Firefly GPT + Firefly SoVITS；
+- `v2Pro` → SliverWolf-e15 + SliverWolf_e8_s160。
+
+原文件备份为 `weight.json.bak-tts-runtime`。该文件在引擎目录，不提交仓库。
+`assertWeightJsonConsistent()` 会在启动/报告时继续做同角色校验。

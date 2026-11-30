@@ -1,0 +1,300 @@
+/**
+ * 音色 profile：把「角色 → 权重 + 参考音频 + 提示文本」钉成一份可校验的记录。
+ *
+ * 两条硬约束：
+ * 1. **同角色校验**：weight.json 曾经出现 GPT=Firefly + SoVITS=SliverWolf 的跨角色错配，
+ *    这里在解析 profile 和读 weight.json 时都必须先比对角色名，错配直接抛错。
+ * 2. **voiceVersion 是内容哈希**：权重文件 + 参考音频 + promptText + 采样参数 + 引擎版本，
+ *    任一变化都换 key，缓存不会把另一个角色的音频当成同一条。
+ *
+ * 权重/参考音频都在 `D:\Soft\GPT-SoVITS`（不 vendor 进仓库）；可用
+ * `GSV_ENGINE_ROOT` / `GSV_DATA_ROOT` 覆盖。
+ */
+
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, openSync, readSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { contentHash } from "@video/spec";
+
+import { TtsRuntimeError } from "./errors.js";
+import { GSV_ENGINE_VERSION, cacheParamsOf, type GsvBaseParams } from "./params.js";
+import { parseWav } from "./wav.js";
+
+export const VOICE_VERSION_ALGORITHM = "tts-voice.v1";
+
+const DEFAULT_ENGINE_ROOT = "D:\\Soft\\GPT-SoVITS\\GPT-SoVITS-v2pro-20250604-nvidia50";
+const DEFAULT_DATA_ROOT = "D:\\Soft\\GPT-SoVITS";
+
+export type GsvLanguage = "zh" | "all_zh" | "en" | "ja" | "auto";
+
+export interface VoiceProfileSpec {
+  /** spec.Voice.profileId 的唯一来源（vp_xxx）。 */
+  readonly profileId: string;
+  /** 角色名，用于 GPT/SoVITS 同角色校验。 */
+  readonly role: string;
+  readonly gptWeightsPath: string;
+  readonly sovitsWeightsPath: string;
+  readonly refAudioPath: string;
+  readonly promptText: string;
+  readonly promptLang: GsvLanguage;
+  readonly textLang: GsvLanguage;
+}
+
+export interface FileFingerprint {
+  readonly path: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+export interface VoiceHashReport {
+  readonly gpt: FileFingerprint;
+  readonly sovits: FileFingerprint;
+  readonly refAudio: FileFingerprint;
+}
+
+export interface ResolvedVoiceProfile extends VoiceProfileSpec {
+  readonly engineVersion: string;
+  readonly voiceVersion: string;
+  readonly refAudioSampleRate: number;
+  readonly hashes: VoiceHashReport;
+}
+
+export function engineRoot(): string {
+  return process.env["GSV_ENGINE_ROOT"]?.trim() || DEFAULT_ENGINE_ROOT;
+}
+
+export function dataRoot(): string {
+  return process.env["GSV_DATA_ROOT"]?.trim() || DEFAULT_DATA_ROOT;
+}
+
+/**
+ * 从文件名提取角色名：
+ * `Firefly-e15.ckpt` → `firefly`；`Firefly_e12_s1404.pth` → `firefly`；
+ * `SliverWolf_e8_s160.pth` → `sliverwolf`。
+ */
+export function roleOfWeightsFile(filePath: string): string {
+  const base = path.basename(filePath, path.extname(filePath));
+  const match = /^([A-Za-z][A-Za-z0-9]*?)[-_]e\d+/i.exec(base);
+  return (match?.[1] ?? base).toLowerCase();
+}
+
+/** GPT 与 SoVITS 必须同角色；这是 weight.json 错配的运行时闸门。 */
+export function assertSameRole(gptWeightsPath: string, sovitsWeightsPath: string): string {
+  const gptRole = roleOfWeightsFile(gptWeightsPath);
+  const sovitsRole = roleOfWeightsFile(sovitsWeightsPath);
+  if (gptRole !== sovitsRole) {
+    throw new TtsRuntimeError(
+      "VOICE_ROLE_MISMATCH",
+      `GPT 与 SoVITS 不是同一角色：GPT=${path.basename(gptWeightsPath)}（${gptRole}） / ` +
+        `SoVITS=${path.basename(sovitsWeightsPath)}（${sovitsRole}）`,
+      { gptRole, sovitsRole, gptWeightsPath, sovitsWeightsPath },
+    );
+  }
+  return gptRole;
+}
+
+export interface WeightJson {
+  readonly GPT: Readonly<Record<string, string>>;
+  readonly SoVITS: Readonly<Record<string, string>>;
+}
+
+/**
+ * 校验 weight.json 里每个版本的 GPT/SoVITS 是否同角色。
+ * 返回逐版本的角色表，供 CLI 打印。
+ */
+export function assertWeightJsonConsistent(value: unknown): Readonly<Record<string, string>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", "weight.json 顶层必须是对象");
+  }
+  const record = value as Record<string, unknown>;
+  const gpt = record["GPT"];
+  const sovits = record["SoVITS"];
+  if (typeof gpt !== "object" || gpt === null || typeof sovits !== "object" || sovits === null) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", "weight.json 必须同时有 GPT / SoVITS 对象");
+  }
+
+  const roles: Record<string, string> = {};
+  for (const [version, gptPath] of Object.entries(gpt as Record<string, unknown>)) {
+    const sovitsPath = (sovits as Record<string, unknown>)[version];
+    if (sovitsPath === undefined) continue;
+    if (typeof gptPath !== "string" || typeof sovitsPath !== "string") {
+      throw new TtsRuntimeError(
+        "VOICE_PROFILE_INVALID",
+        `weight.json 的 ${version} 版本路径必须是字符串`,
+      );
+    }
+    roles[version] = assertSameRole(gptPath, sovitsPath);
+  }
+  return roles;
+}
+
+function findFirstFile(dir: string, prefix: string): string {
+  if (!existsSync(dir)) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `参考音频目录不存在：${dir}`, { dir });
+  }
+  const names = readdirSync(dir)
+    .filter((name) => name.toLowerCase().endsWith(".wav") && name.startsWith(prefix))
+    .sort();
+  const first = names[0];
+  if (first === undefined) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `在 ${dir} 找不到以「${prefix}」开头的 wav`, {
+      dir,
+      prefix,
+    });
+  }
+  return path.join(dir, first);
+}
+
+function fireflyRefAudio(): { path: string; promptText: string } {
+  const dir = path.join(dataRoot(), "流萤", "参考音频");
+  const file = findFirstFile(dir, "人们为何选择沉睡");
+  // 文件名就是转写；去掉排版用的空格，避免 prompt 文本与音频多出停顿。
+  const promptText = path.basename(file, path.extname(file)).replace(/\s+/g, "");
+  return { path: file, promptText };
+}
+
+function silverWolfRefAudio(): { path: string; promptText: string } {
+  const root = path.join(dataRoot(), "DATA", "SliverWolf");
+  const listPath = path.join(root, "asr_opt", "slicer_opt.list");
+  if (!existsSync(listPath)) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `银狼转写列表不存在：${listPath}`, { listPath });
+  }
+  const line = readFileSync(listPath, "utf8")
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .find((item) => item.length > 0);
+  if (line === undefined) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `银狼转写列表是空的：${listPath}`, { listPath });
+  }
+  const parts = line.split("|");
+  const relative = parts[0];
+  const promptText = parts[3];
+  if (relative === undefined || promptText === undefined) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `银狼转写行格式不对：${line}`, { line });
+  }
+  const fileName = relative.split(/[\\/]/).pop();
+  if (fileName === undefined) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `银狼转写行没有文件名：${line}`, { line });
+  }
+  return { path: path.join(root, "slicer_opt", fileName), promptText };
+}
+
+/** 流萤：v2 权重（GPT_weights / SoVITS_weights），32kHz。 */
+export function fireflyProfile(): VoiceProfileSpec {
+  const ref = fireflyRefAudio();
+  return {
+    profileId: "vp_firefly",
+    role: "Firefly",
+    gptWeightsPath: path.join(engineRoot(), "GPT_weights", "Firefly-e15.ckpt"),
+    sovitsWeightsPath: path.join(engineRoot(), "SoVITS_weights", "Firefly_e12_s1404.pth"),
+    refAudioPath: ref.path,
+    promptText: ref.promptText,
+    promptLang: "zh",
+    textLang: "zh",
+  };
+}
+
+/** 银狼：v2Pro 权重，按 design §7.1 固定 e15 / e8_s160。 */
+export function silverWolfProfile(): VoiceProfileSpec {
+  const ref = silverWolfRefAudio();
+  return {
+    profileId: "vp_silverwolf",
+    role: "SliverWolf",
+    gptWeightsPath: path.join(engineRoot(), "GPT_weights_v2Pro", "SliverWolf-e15.ckpt"),
+    sovitsWeightsPath: path.join(engineRoot(), "SoVITS_weights_v2Pro", "SliverWolf_e8_s160.pth"),
+    refAudioPath: ref.path,
+    promptText: ref.promptText,
+    promptLang: "zh",
+    textLang: "zh",
+  };
+}
+
+export function getVoiceProfile(name: "firefly" | "silverwolf"): VoiceProfileSpec {
+  return name === "firefly" ? fireflyProfile() : silverWolfProfile();
+}
+
+const HASH_CACHE = new Map<string, string>();
+
+/** 流式 SHA-256，不把 155MB 权重读进内存。缓存只按 path+size+mtime 命中。 */
+export function hashFileSha256(filePath: string): string {
+  if (!existsSync(filePath)) {
+    throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `文件不存在：${filePath}`, { filePath });
+  }
+  const stat = statSync(filePath);
+  const cacheKey = `${filePath}|${stat.size}|${Math.trunc(stat.mtimeMs)}`;
+  const cached = HASH_CACHE.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const hash = createHash("sha256");
+  const chunk = Buffer.allocUnsafe(1024 * 1024);
+  const fd = openSync(filePath, "r");
+  try {
+    for (;;) {
+      const read = readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      hash.update(chunk.subarray(0, read));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  const digest = hash.digest("hex");
+  HASH_CACHE.set(cacheKey, digest);
+  return digest;
+}
+
+function fingerprint(filePath: string): FileFingerprint {
+  const bytes = statSync(filePath).size;
+  return { path: filePath, bytes, sha256: hashFileSha256(filePath) };
+}
+
+/**
+ * 解析 profile：校验文件存在、GPT/SoVITS 同角色、参考音频可读，
+ * 并算出 `voiceVersion`（内容哈希）。
+ */
+export function resolveVoiceProfile(
+  profile: VoiceProfileSpec,
+  baseParams: GsvBaseParams,
+): ResolvedVoiceProfile {
+  for (const [label, filePath] of [
+    ["GPT 权重", profile.gptWeightsPath],
+    ["SoVITS 权重", profile.sovitsWeightsPath],
+    ["参考音频", profile.refAudioPath],
+  ] as const) {
+    if (!existsSync(filePath)) {
+      throw new TtsRuntimeError("VOICE_PROFILE_INVALID", `${label}不存在：${filePath}`, {
+        profileId: profile.profileId,
+        filePath,
+      });
+    }
+  }
+
+  const role = assertSameRole(profile.gptWeightsPath, profile.sovitsWeightsPath);
+  const gpt = fingerprint(profile.gptWeightsPath);
+  const sovits = fingerprint(profile.sovitsWeightsPath);
+  const refAudio = fingerprint(profile.refAudioPath);
+  const refWav = parseWav(readFileSync(profile.refAudioPath));
+
+  const voiceVersion = contentHash({
+    v: VOICE_VERSION_ALGORITHM,
+    profileId: profile.profileId,
+    role,
+    engineVersion: GSV_ENGINE_VERSION,
+    gptSha256: gpt.sha256,
+    sovitsSha256: sovits.sha256,
+    refAudioSha256: refAudio.sha256,
+    refAudioSampleRate: refWav.sampleRate,
+    promptText: profile.promptText,
+    promptLang: profile.promptLang,
+    textLang: profile.textLang,
+    params: cacheParamsOf(baseParams),
+  });
+
+  return {
+    ...profile,
+    engineVersion: GSV_ENGINE_VERSION,
+    voiceVersion,
+    refAudioSampleRate: refWav.sampleRate,
+    hashes: { gpt, sovits, refAudio },
+  };
+}
