@@ -1,13 +1,16 @@
 /**
- * 纯 Node 写 WAV（demo 占位音频用，不调 TTS）。
+ * demo 占位音频：按词流合成确定性 Float32，再交给 `@video/tts` 的 WAV 编码器。
  *
  * 为什么不用 ffmpeg 生成：fixture 只有 measurement（采样点账本），没有音频文件。
  * demo 需要一条与词流严格同步的确定性音轨，用它验证 mux / ducking / loudnorm。
- * 正式管线里这条轨由 packages/tts 产出，本文件不参与生产。
+ * **WAV 头只有一份**：`encodeWav` 来自 `@video/tts`，本文件不再手写 RIFF 头。
+ * 正式管线里人声轨由 packages/tts 的合成管线产出，本文件不参与生产。
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+import { encodeWav as encodePcmWav } from "@video/tts";
 
 export interface WavSpec {
   sampleRate: number;
@@ -15,32 +18,19 @@ export interface WavSpec {
   samples: Float32Array;
 }
 
-/** 16-bit PCM WAV。 */
-export function encodeWav(spec: WavSpec): Buffer {
+/** demo 专用：Float32 mono → int16，再调用唯一 WAV 编码器。 */
+export function encodeWav(spec: WavSpec): Uint8Array {
   const { sampleRate, channels, samples } = spec;
-  const frames = Math.floor(samples.length / channels);
-  const dataSize = frames * channels * 2;
-  const buffer = Buffer.alloc(44 + dataSize);
-
-  buffer.write("RIFF", 0, "ascii");
-  buffer.writeUInt32LE(36 + dataSize, 4);
-  buffer.write("WAVE", 8, "ascii");
-  buffer.write("fmt ", 12, "ascii");
-  buffer.writeUInt32LE(16, 16);
-  buffer.writeUInt16LE(1, 20); // PCM
-  buffer.writeUInt16LE(channels, 22);
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(sampleRate * channels * 2, 28);
-  buffer.writeUInt16LE(channels * 2, 32);
-  buffer.writeUInt16LE(16, 34);
-  buffer.write("data", 36, "ascii");
-  buffer.writeUInt32LE(dataSize, 40);
-
-  for (let i = 0; i < samples.length; i += 1) {
-    const value = Math.max(-1, Math.min(1, samples[i]!));
-    buffer.writeInt16LE(Math.round(value * 32767), 44 + i * 2);
+  if (channels !== 1) {
+    throw new RangeError(`demo 占位音频只支持单声道，实际 ${channels}`);
   }
-  return buffer;
+  const frames = Math.floor(samples.length / channels);
+  const pcm = new Int16Array(frames);
+  for (let i = 0; i < frames; i += 1) {
+    const value = Math.max(-1, Math.min(1, samples[i]!));
+    pcm[i] = Math.round(value * 32767);
+  }
+  return encodePcmWav(pcm, sampleRate);
 }
 
 export function writeWav(file: string, spec: WavSpec): void {

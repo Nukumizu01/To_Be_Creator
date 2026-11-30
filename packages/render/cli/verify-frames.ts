@@ -51,7 +51,7 @@ for (const ratio of ratios) {
     chapters: [props],
     outDir: verifyDir,
     cacheDir: path.join(root, "out", ".cache"),
-    publicDir: path.join(root, "public"),
+    publicDir: bundleResult.publicDir,
     force: true,
     screenshots: [],
   });

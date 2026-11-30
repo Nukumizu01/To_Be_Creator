@@ -3,7 +3,7 @@ import path from "node:path";
 import { contentHash } from "../canonical";
 import { validateProps } from "../props";
 import type { Props } from "../types";
-import { ensureBundle, packageRoot } from "./bundle";
+import { ensureBundle, packageRoot, resolvePublicDir } from "./bundle";
 import { ffmpegPath } from "./ffmpeg";
 import { concatChapters, finalMix, type FinalMixResult } from "./mix";
 import { renderChapter, renderShotStill, type ChapterRenderResult } from "./render";
@@ -71,7 +71,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
   const root = packageRoot();
   const outDir = path.resolve(options.outDir);
   const cacheDir = path.resolve(options.cacheDir ?? path.join(root, "out", ".cache"));
-  const publicDir = path.resolve(options.publicDir ?? path.join(root, "public"));
+  const publicDir = resolvePublicDir(options.publicDir, root);
   mkdirSync(outDir, { recursive: true });
 
   assertSameProject(options.chapters);
@@ -79,6 +79,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
   const bundleResult = await ensureBundle({
     root,
     cacheDir,
+    publicDir,
     fresh: options.freshBundle,
     log,
   });
@@ -126,6 +127,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
       const file = path.join(outDir, "screenshots", `${shot.tag}${label}.png`);
       await renderShotStill({
         serveUrl: bundleResult.serveUrl,
+        publicDir,
         props: chapter,
         shot: target,
         frame: Math.min(shot.frame, target.durationInFrames - 1),
@@ -143,6 +145,8 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
     renderer: {
       bundleKey: bundleResult.key,
       bundleCached: bundleResult.cached,
+      publicKey: bundleResult.publicKey,
+      publicDir: bundleResult.publicDir,
       ffmpeg: ffmpegPath(),
       concurrency: 2,
     },

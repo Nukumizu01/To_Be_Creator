@@ -21,35 +21,56 @@
 
 ---
 
-## 2. fixture 缺少真实音频
+## 2. fixture 缺少真实音频（已定接口，待 fixtures 提供文件）
 
 `packages/spec/fixtures/valid/*.json` 的 `measurement.asset` 只有
-`id / sampleRate / durationSamples`，没有音频文件。渲染 demo 需要一条
-与词流同步的 wav 才能验证 mux / ducking / loudnorm。
+`id / sampleRate / durationSamples`，没有音频文件。
 
-当前处理：`packages/render/scripts/wav.ts` 用纯 Node 合成占位人声 + 占位 BGM，
-不参与生产。**请求地基 Agent** 在 fixtures 里加一条 15s 的真实/占位 wav
-（或提供 `assetId → 文件路径` 的解析约定），这样 demo 可以完全不合成音频。
+当前处理：demo 已不接受占位人声，必须用真实 wav；默认优先读
+`packages/spec/fixtures/audio/demo-15s.wav`（A 的验收口径），不存在时才回退到
+`packages/render/public/assets/voice-15s.wav` 临时样例，并在日志 / `summary.json`
+标记 `finalAcceptance: false`。**请求地基 Agent** 按该路径提供 15s 真实 wav；
+到位后重跑 demo，替换 README 的耗时 / LUFS / 帧一致性数据。
 
 ---
 
-## 3. `theme.logo` / `audio.bgm` 的 assetId → 路径解析归属未定
+## 3. `theme.logo` / `audio.bgm` / 人声的 assetId → 路径解析（已定，归 infra）
 
-Spec 里是内容寻址 `sha256:...`，渲染 props 需要可读路径。
-目前 `specToProps()` 要求调用方传入 `{ src, file }`（Renderer 侧已解析）。
-**请求基础设施 Agent** 明确：
-
-- `packages/render` 是否允许持有 `assets/` 的路径解析；
-- 还是由 `infra/` 提供 `resolveAsset(assetId) → { publicPath, absolutePath }`。
-
-在约定落地前，demo 用 `public/assets/*` 临时文件，不写回 spec。
+渲染侧已定义 `AssetResolver = (assetId) => { src, file? }`，`specToProps()` 必须注入；
+缺失 / 解析失败会抛 `AssetResolverError`，不会静默回退。**渲染层不实现存储**。
+请基础设施 Agent 提供生产实现（对象存储 → public 路径 + ffmpeg 绝对路径）；
+demo 只在 `cli/demo.ts` 内用本地映射，不写回 spec。
 
 ---
 
 ## 4. 根 `package.json` 可加一条渲染 demo 快捷命令
 
 ```json
-"render:demo": "pnpm --filter @video/render demo"
+"render:demo": "pnpm --filter @video/render demo -- --voice public/assets/voice-15s.wav"
 ```
 
 属于根目录，未直接改。
+
+---
+
+## 5. eval ISSUE #1（bundle publicDir）已解决
+
+`ensureBundle()` 现在接收 `publicDir` 并把内容指纹纳入缓存键；
+`runProject` / `renderShotFile` / `renderShotStill` 全程透传并校验 `render-bundle.json`。
+评测可以把探针素材放在 `eval/out/**/public`，不必再写 bundle 缓存目录。
+
+---
+
+## 6. 给 G（前端预览）的对齐要求
+
+M1 阶段 `data-viz` / `code-demo` 尚未实现。预览与出片必须调用同一个
+`@video/render` 导出：
+
+```ts
+applyM1DemoSubstitution(spec)
+// => { mode: "M1_DEMO_ONLY", spec, substitutions: [{ marker: "M1_RECIPE_SUBSTITUTED", shotId, ... }] }
+```
+
+- G 不要自己写 recipe 映射；否则预览与成片会不一致。
+- D 的 `specToProps` 默认继续抛 `RECIPE_NOT_IMPLEMENTED`，只有 demo 显式调用该函数。
+- M2 实现两套模板后，D 删除 `src/m1-demo.ts` 与 `scripts/m1-fixture.ts`，G 同步移除调用。
