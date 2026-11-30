@@ -33,6 +33,9 @@ powershell -ExecutionPolicy Bypass -File services\align\setup.ps1 -Warmup
 
 两种入口共用同一个核心（`align/aligner.py`），**主接口是 HTTP**，CLI 是等价的一次性入口。
 
+> 字段级冻结契约（输入/输出、`partial` 语义）见 [`CONTRACT.md`](./CONTRACT.md)；
+> 最小样例见 `fixtures/request.sample.json` 与 `fixtures/response.sample.json`。
+
 ### 2.1 HTTP（主接口，模型常驻）
 
 ```powershell
