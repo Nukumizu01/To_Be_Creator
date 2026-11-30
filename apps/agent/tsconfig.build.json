@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      "@video/spec": ["../../packages/spec/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
