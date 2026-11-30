@@ -35,11 +35,13 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 | 比例 | 总耗时 | 逐镜头渲染 | 终混 | 成片 |
 |---|---|---|---|---|
-| 9:16 1080×1920 | 48.0s（bundle 命中） | 45.3s（6 镜，平均 7.4s，最慢 9.1s） | 1.3s | `out/demo/9x16/demo-9x16-final.mp4` |
-| 16:9 1920×1080 | 46.5s（bundle 命中） | 43.8s（6 镜，平均 7.2s，最慢 8.3s） | 1.3s | `out/demo/16x9/demo-16x9-final.mp4` |
+| 9:16 1080×1920 | 50.9s（bundle 2.9s） | 45.2s（6 镜，平均 7.4s，最慢 11.0s） | 1.3s | `out/demo/9x16/demo-9x16-final.mp4` |
+| 16:9 1920×1080 | 42.7s（bundle 命中） | 40.2s（6 镜，平均 6.6s，最慢 8.1s） | 1.2s | `out/demo/16x9/demo-16x9-final.mp4` |
+
+CI / 快速冒烟仍用 2s 切片：`pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16 --voice <wav>`。
 
 - 单镜头重渲：warm 6–10s（bundle 命中缓存，< 20s）。
-- 逐帧一致性：`verify:frames` 重渲 450 帧，**450/450 一致**；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
+- 逐帧一致性：`verify:frames` 重渲 450 帧，**450/450 一致**（重渲 46.6s / 41.5s）；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
 - 响度：两版均 **−14.28 LUFS**，TP −3.58 dB。
 - 文字溢出：`verify:overflow` 40 项全绿（最紧 924/946px）。
 - 截图：`out/demo/9x16/screenshots/9x16-keyword.png`、`out/demo/16x9/screenshots/16x9-keyword.png`。
@@ -129,10 +131,22 @@ M1 只实现 `talking-card` / `keyword` 两套模板。`data-viz` / `code-demo` 
 直接抛 `RecipeNotImplementedError`（`code = "RECIPE_NOT_IMPLEMENTED"`，带 `shotId` 与 `recipe`），
 没有 fallback 映射；M2 再补两套模板。
 
-需要跑 M1 demo / 预览时，只能显式调用共享函数：
+映射表以 `m1RenderRecipe` 为唯一来源（G 已删除自写映射）：
+
+| spec recipe | M1 渲染 recipe |
+|---|---|
+| `talking-card` | `talking-card` |
+| `keyword` | `keyword` |
+| `data-viz` | `keyword` |
+| `code-demo` | `talking-card` |
+
+未知 recipe 直接抛错，不猜。需要跑 M1 demo / 预览时，显式调用共享函数：
 
 ```ts
+import { m1RenderRecipe } from "@video/render/m1-demo"; // 纯子路径：无 Remotion / Node / ffmpeg
 import { applyM1DemoSubstitution, M1_DEMO_ONLY } from "@video/render";
+
+m1RenderRecipe("code-demo"); // "talking-card"
 
 const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
 // mode = M1_DEMO_ONLY
@@ -203,5 +217,5 @@ const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
 ## 测试
 
 `test/` 覆盖五类：props 守卫、字幕断行与镜头布局、Spec → Props 适配、终混参数（ducking 表达式、两章后移、无写死秒数）、
-集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、M1_DEMO_ONLY marker + shotId、bundle 键纳入 publicDir）。
-共 40 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。
+集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、`m1RenderRecipe` 四类映射与未知 recipe、M1_DEMO_ONLY marker + shotId、`@video/render/m1-demo` 纯子路径、bundle 键纳入 publicDir）。
+共 45 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。

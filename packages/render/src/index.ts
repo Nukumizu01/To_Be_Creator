@@ -53,6 +53,7 @@ export {
   M1_DEMO_ONLY,
   M1_RECIPE_SUBSTITUTED,
   applyM1DemoSubstitution,
+  m1RenderRecipe,
   type M1DemoSubstitutionResult,
   type M1RecipeSubstitution,
 } from "./m1-demo";
