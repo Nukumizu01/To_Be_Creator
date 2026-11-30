@@ -1,0 +1,15 @@
+# Firefly v2 生产配置
+# 用法（必须从 GPT-SoVITS 引擎根目录启动）：
+#   runtime\python.exe -I api_v2.py -c <repo>\packages\tts\config\tts_infer.firefly.yaml -p 9880
+#
+# `custom:` 优先级高于顶层键（TTS_Config: configs_.get("custom", ...)），
+# 因此 profile 只写在 custom 下，避免两份配置漂移。
+# 权重路径相对引擎根目录；不要改成绝对路径，换机器就失效。
+custom:
+  bert_base_path: GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large
+  cnhuhbert_base_path: GPT_SoVITS/pretrained_models/chinese-hubert-base
+  device: cuda
+  is_half: true
+  t2s_weights_path: GPT_weights/Firefly-e15.ckpt
+  version: v2
+  vits_weights_path: SoVITS_weights/Firefly_e12_s1404.pth
