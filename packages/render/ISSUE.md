@@ -21,16 +21,13 @@
 
 ---
 
-## 2. fixture 缺少真实音频（已定接口，待 fixtures 提供文件）
+## 2. fixture 真实音频（A 已提供，待 J 合并）
 
-`packages/spec/fixtures/valid/*.json` 的 `measurement.asset` 只有
-`id / sampleRate / durationSamples`，没有音频文件。
+A 的 `packages/spec/fixtures/audio/demo-15s.wav`（960044 bytes，`sha256:2793f1f8…5824d1`）
+与 `packages/spec/fixtures/assets.json` 已在 `feat/a-debt-cleanup`；本分支尚未合并。
 
-当前处理：demo 已不接受占位人声，必须用真实 wav；默认优先读
-`packages/spec/fixtures/audio/demo-15s.wav`（A 的验收口径），不存在时才回退到
-`packages/render/public/assets/voice-15s.wav` 临时样例，并在日志 / `summary.json`
-标记 `finalAcceptance: false`。**请求地基 Agent** 按该路径提供 15s 真实 wav；
-到位后重跑 demo，替换 README 的耗时 / LUFS / 帧一致性数据。
+当前处理：D 已用同一份字节重跑 15s 两版并更新 README 数据；demo 默认优先读该路径。
+**请求 J** 先合并 A；合并后 demo 自动标记 `finalAcceptance: true`，无需改代码。
 
 ---
 

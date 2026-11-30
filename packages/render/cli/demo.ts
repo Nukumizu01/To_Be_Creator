@@ -151,11 +151,13 @@ if (m1.substitutions.length > 0) {
     .join(" / ");
   console.log(`${M1_DEMO_ONLY} · ${M1_RECIPE_SUBSTITUTED}: ${detail}`);
 }
-console.log(
-  `人声: ${path.relative(root, voiceInput)} (${voiceSource}${
-    voiceInput === aFixtureVoice ? " · 最终验收口径" : " · 临时样例，最终验收必须换成 A fixture"
-  })`,
-);
+const voiceNote =
+  voiceInput === aFixtureVoice
+    ? " · 最终验收口径"
+    : voiceSource === "EXPLICIT"
+      ? " · 显式指定，请确认是 A fixture"
+      : " · 临时样例，最终验收必须换成 A fixture";
+console.log(`人声: ${path.relative(root, voiceInput)} (${voiceSource}${voiceNote})`);
 console.log(`切片: ${maxFrames} 帧（${seconds}s @ ${fps}fps），${baseProps.shots.length} 镜`);
 
 for (const ratio of ratios) {

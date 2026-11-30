@@ -9,6 +9,7 @@
 ```bash
 pnpm --filter @video/render typecheck
 pnpm --filter @video/render test
+pnpm --filter @video/render test:exports      # 验证 @video/render/m1-demo 子路径可解析
 
 # fixture → 物理 props → 9:16 / 16:9 两版成片（真实人声 + 占位 BGM）
 pnpm --filter @video/render demo -- --voice public/assets/voice-15s.wav
@@ -35,18 +36,18 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 | 比例 | 总耗时 | 逐镜头渲染 | 终混 | 成片 |
 |---|---|---|---|---|
-| 9:16 1080×1920 | 50.9s（bundle 2.9s） | 45.2s（6 镜，平均 7.4s，最慢 11.0s） | 1.3s | `out/demo/9x16/demo-9x16-final.mp4` |
-| 16:9 1920×1080 | 42.7s（bundle 命中） | 40.2s（6 镜，平均 6.6s，最慢 8.1s） | 1.2s | `out/demo/16x9/demo-16x9-final.mp4` |
+| 9:16 1080×1920 | 51.0s（bundle 5.1s） | 43.4s（6 镜，平均 7.1s，最慢 8.3s） | 1.2s | `out/demo/9x16/demo-9x16-final.mp4` |
+| 16:9 1920×1080 | 43.6s（bundle 命中） | 41.0s（6 镜，平均 6.7s，最慢 8.4s） | 1.3s | `out/demo/16x9/demo-16x9-final.mp4` |
 
 CI / 快速冒烟仍用 2s 切片：`pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16 --voice <wav>`。
 
 - 单镜头重渲：warm 6–10s（bundle 命中缓存，< 20s）。
-- 逐帧一致性：`verify:frames` 重渲 450 帧，**450/450 一致**（重渲 46.6s / 41.5s）；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
-- 响度：两版均 **−14.28 LUFS**，TP −3.58 dB。
+- 逐帧一致性：`verify:frames` 重渲 450 帧，**450/450 一致**（重渲 46.5s / 39.5s）；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
+- 响度：两版均 **−14.21 LUFS**，TP −11.45 dB。
 - 文字溢出：`verify:overflow` 40 项全绿（最紧 924/946px）。
 - 截图：`out/demo/9x16/screenshots/9x16-keyword.png`、`out/demo/16x9/screenshots/16x9-keyword.png`。
-- 人声：**临时真实样例** `public/assets/voice-15s.wav`（本地 GPT-SoVITS 切片，`public/` 不入库）。
-  A 的 `packages/spec/fixtures/audio/demo-15s.wav` 到位后必须重跑 demo 并替换本节数据；当前数据不作最终验收标准。
+- 人声：**A 的 fixture** `packages/spec/fixtures/audio/demo-15s.wav`（`sha256:2793f1f8…5824d1`，960044 bytes，32kHz mono，15.0s）。
+  当前分支从 `feat/a-debt-cleanup` 提取同一份字节运行；J 合并 A 后 demo 默认路径自动命中并标记 `finalAcceptance: true`。
 
 > 首次渲染会下载 Chrome Headless Shell（约 150MB）。建议先跑
 > `pnpm --filter @video/render exec remotion browser ensure`，否则第一次 demo 要多等几分钟。
