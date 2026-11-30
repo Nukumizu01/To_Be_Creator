@@ -227,11 +227,11 @@ async function main() {
   await cdp.scrollToSelector(".player");
   await cdp.shot("03b-player-portrait");
 
-  // 四种版式：talking-card / keyword 已在上面，这里看 data-viz 与 code-demo
+  // 四种版式：talking-card / keyword 已在上面；data-viz 与 code-demo 按 M1 降级出片
   await cdp.click("信里数过的四季");
-  await cdp.shot("03c-recipe-data-viz");
+  await cdp.shot("03c-degraded-data-viz");
   await cdp.click("一行决定");
-  await cdp.shot("03d-recipe-code-demo");
+  await cdp.shot("03d-degraded-code-demo");
 
   await cdp.scrollTo("时间轴检视");
   await cdp.shot("04-timeline-inspector");

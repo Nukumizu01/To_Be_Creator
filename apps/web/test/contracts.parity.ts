@@ -37,7 +37,8 @@ import type {
   SpecShot,
   TimelineEntry,
 } from "../src/lib/contracts.ts";
-import { RENDER_RECIPE, toRenderRecipe, type RenderRecipe } from "../src/lib/recipe.ts";
+import { M1_DEMO_DEGRADE, RECIPE_COVERAGE, toRenderRecipe } from "../src/lib/recipe.ts";
+import type { RenderRecipe } from "../src/lib/contracts.ts";
 
 declare const webInterrupt: AgentInterrupt;
 declare const backendInterrupt: BackendInterrupt;
@@ -92,9 +93,9 @@ declare const specRecipe: SpecRecipe;
 const recipeToSpec: SpecRecipe = webRecipe;
 const specToRecipe: Recipe = specRecipe;
 
-const degradedToRender: RenderRecipe = toRenderRecipe("data-viz");
+const degradedToRender: RenderRecipe = toRenderRecipe("data-viz", M1_DEMO_DEGRADE);
 const renderUnion: (typeof RENDER_RECIPES)[number] = degradedToRender;
-const tableCoversAll: Record<Recipe, (typeof RENDER_RECIPES)[number]> = RENDER_RECIPE;
+const recipeCoverage: Record<Recipe, true> = RECIPE_COVERAGE;
 
 // SpecShot：前端只读投影由 spec Shot 派生（recipe 4 值一致，帧号原样透传）
 declare const specShot: SpecShotType;
@@ -110,6 +111,8 @@ const shotProjection: SpecShot = {
   ...(specShot.code ? { code: specShot.code } : {}),
   startFrame: specShot.startFrame,
   durationInFrames: specShot.durationInFrames,
+  renderRecipe: toRenderRecipe(specShot.recipe, M1_DEMO_DEGRADE),
+  degraded: toRenderRecipe(specShot.recipe, M1_DEMO_DEGRADE) !== specShot.recipe,
 };
 
 // 运行时用得着，避免 noUnusedLocals 报错（本文件只做断言）
@@ -135,6 +138,6 @@ export const __assertions = {
   recipeToSpec,
   specToRecipe,
   renderUnion,
-  tableCoversAll,
+  recipeCoverage,
   shotProjection,
 };

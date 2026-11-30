@@ -127,6 +127,9 @@ export type Resume = BriefResume | OutlineResume | RenderResume;
 
 export type Recipe = "talking-card" | "keyword" | "data-viz" | "code-demo";
 
+/** 渲染层当前只实现这两套（packages/render/src/types.ts）。 */
+export type RenderRecipe = "talking-card" | "keyword";
+
 export interface SpecWord {
   t: string;
   segId: string;
@@ -174,6 +177,10 @@ export interface SpecShot {
   image?: ShotImage;
   startFrame: number;
   durationInFrames: number;
+  /** 出片实际使用的版式（M1 演示允许降级，见 lib/recipe.ts）。 */
+  renderRecipe: RenderRecipe;
+  /** 是否发生了降级；UI 必须显示“M1 暂不支持，已降级”。 */
+  degraded: boolean;
 }
 
 export interface SpecChapter {

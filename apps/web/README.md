@@ -21,14 +21,14 @@ pnpm --filter @video/web preview    # 预览构建产物（4173）
 测试与守卫：
 
 ```bash
-pnpm --filter @video/web test          # 22 条：契约对齐 / 版式降级 / 格式化 / 帧闭合 / 三个确认点 / 幂等 / 余额不足
 pnpm --filter @video/web typecheck
-pnpm --filter @video/web check         # 令牌守卫 + 文案守卫 + 契约双向断言
+pnpm --filter @video/web test:with-spec  # 先构建一次 @video/spec，再跑 23 条测试
+pnpm --filter @video/web check           # 令牌守卫 + 文案守卫 + 契约双向断言（自带 spec 构建）
 pnpm --filter @video/web exec node scripts/demo-shots.mjs http://localhost:4173
 ```
 
-`test` 的 `pretest` 与 `check:contract` 会先构建 `@video/spec`：契约对齐测试直接用
-官方 `resolveChapterShots` 复核 mock 的帧号，所以不能让 spec 走源码猜测。
+根目录 `pnpm test / typecheck / build` 会统一先 `build:spec` 一次（根 `.npmrc` 关闭各包
+pre/post 脚本），所以 CI 里直接用根命令；单独跑 web 用上面的 `test:with-spec`。
 
 `demo-shots.mjs` 用本机 Edge 无头模式真实点击按钮，走完三个确认点，截图写到
 `apps/web/screenshots/`（该目录不入库）。
@@ -123,17 +123,21 @@ apps/web/
 > 类型等价由 tsc 断言，样例载荷由 zod 严格校验（`strictObject` 拒绝多余字段、`superRefine` 拒绝
 > “done 却没 mp4/timeline”）。任一后端契约变化，`pnpm check` 会直接红。
 
-### 3.2 Recipe：spec 4 值 → 渲染层 2 值
+### 3.2 Recipe：spec 4 值 → 渲染层 2 值（预览与出片同一个降级结果）
 
 `packages/spec` 有 4 种版式（`talking-card` / `keyword` / `data-viz` / `code-demo`），
-`packages/render` 目前只实现 2 种。前端不崩的口径：
+`packages/render` 只实现 2 种。口径与 D 线一致：
 
-- `src/lib/recipe.ts` 的 `RENDER_RECIPE` 做**显式降级**：`data-viz`、`code-demo` → `keyword`；
-  `RECIPE_DEGRADED` 标记是否发生降级（供日志/评测）。
-- 预览层（`StageView`）对 4 种版式分别渲染：数据图按 `chart.series` 画柱状图、代码演示按
-  `code.snippet` 画代码块，不需要等待渲染层补齐。
-- 测试覆盖：`RecipeSchema.options` 与 `RENDER_RECIPE` 的键集合必须相等；映射结果必须落在
-  `packages/render` 的 `RECIPES` 白名单内；mock 12 镜必须包含全部 4 种版式。
+- **默认拒绝**：`toRenderRecipe("data-viz")` 抛 `RecipeUnsupportedError`，不静默换版式；
+- **显式降级**：只有传 `M1_DEMO_DEGRADE`（M1 演示）才降为 `keyword`；
+- **同一个结果**：预览与出片都读 `shot.renderRecipe`（在 spec 生成时用同一个函数、同一份参数算好），
+  不可能出现“预览图表、出片 keyword”；`shot.chart / shot.code` 仍保留在 spec 里，M1 不入画；
+- **UI 提示**：画幅内、播放器、时间轴检视都显示「M1 暂不支持，已降级」；
+- **trace**：出片时记 `RECIPE_DEGRADED`（`src/lib/trace.ts`，含 jobId / shotId / from / to / policy），
+  评测面板会列出降级镜头。
+
+测试覆盖：默认拒绝（抛错）、显式降级落在 render 白名单、每镜 `renderRecipe` 与
+`toRenderRecipe(recipe, M1_DEMO_DEGRADE)` 完全一致、`degraded` 标记与 trace 条数。
 
 ---
 

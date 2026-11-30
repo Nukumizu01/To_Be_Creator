@@ -124,7 +124,14 @@ export function TimelineInspector({
             </div>
             <div>
               <dt>版式</dt>
-              <dd>{RECIPE_LABEL[active.recipe]}</dd>
+              <dd>
+                {RECIPE_LABEL[active.recipe]}
+                {active.degraded ? (
+                  <span className="tag amber" style={{ marginLeft: "var(--sp-2)" }}>
+                    M1 暂不支持，已降级
+                  </span>
+                ) : null}
+              </dd>
             </div>
             <div>
               <dt>字幕上限</dt>

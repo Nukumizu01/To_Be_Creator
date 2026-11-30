@@ -280,37 +280,14 @@
   );
 }
 
-/* 数据图（data-viz）与代码演示（code-demo）的舞台层 */
-.stage-chart {
-  display: flex; flex-direction: column; gap: calc(var(--stage-gap) * 0.4);
-  height: 30cqh; flex: none; min-height: 0; margin-top: calc(var(--stage-gap) * 0.3);
-}
-.stage-bars { display: flex; align-items: stretch; gap: 2.2cqw; flex: 1; min-height: 0; }
-.stage-bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: calc(var(--stage-gap) * 0.22); }
-.stage-bar-val { font-size: var(--stage-kicker); opacity: 0.86; line-height: 1; }
-.stage-bar-track { flex: 1; width: 100%; min-height: 0; display: flex; align-items: flex-end; justify-content: center; }
-.stage-bar {
-  width: 64%; max-width: 100%; border-radius: calc(var(--stage-radius) * 0.35) calc(var(--stage-radius) * 0.35) 0 0;
-  background: linear-gradient(180deg, var(--stage-accent, var(--butter)), var(--surface-solid));
-  opacity: 0.9; min-height: 2px;
-}
-.stage-bar-lbl { font-size: var(--stage-kicker); opacity: 0.78; line-height: 1; white-space: nowrap; }
-.stage-chart-unit { font-size: var(--stage-kicker); opacity: 0.62; line-height: 1; }
-
-.stage-code {
-  position: relative; flex: none; max-height: 30cqh; margin-top: calc(var(--stage-gap) * 0.3);
-  padding: 1.6cqw 1.8cqw; border-radius: calc(var(--stage-radius) * 0.5);
-  background: color-mix(in srgb, var(--code-bg) 78%, transparent);
-  border: 1px solid color-mix(in srgb, var(--surface-solid) 18%, transparent);
-  overflow: hidden;
-}
-.stage-code pre {
-  margin: 0; font-family: var(--f-mono); font-size: min(3.1cqw, 3.8cqh); line-height: 1.5;
-  color: var(--code-ink); white-space: pre; overflow: hidden;
-}
-.stage-code-lang {
-  position: absolute; top: 0.6cqw; right: 0.9cqw; font-size: var(--stage-kicker);
-  letter-spacing: 0.08em; text-transform: uppercase; color: var(--code-dim);
+/* M1 降级提示：在画幅内也要让用户看到“预览与出片同一个结果” */
+.stage-degrade {
+  align-self: flex-start; flex: none; margin-bottom: calc(var(--stage-gap) * 0.2);
+  font-size: var(--stage-body); line-height: 1.15; letter-spacing: 0.02em; white-space: nowrap;
+  padding: 0.28em 0.7em; border-radius: var(--r-pill);
+  color: var(--butter);
+  background: color-mix(in srgb, var(--frame-ink) 62%, transparent);
+  border: 1px solid color-mix(in srgb, var(--butter) 45%, transparent);
 }
 
 /* ---------- 时间轴检视 ---------- */

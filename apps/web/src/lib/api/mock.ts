@@ -32,6 +32,7 @@ import type {
   VerifyIssue,
 } from "../contracts";
 import { idempotencyKey as makeKey, clamp, uid } from "../format";
+import { resetTrace, traceSpecDegradations } from "../trace";
 import {
   CRITIQUE,
   DEFAULT_BRIEF,
@@ -139,6 +140,7 @@ function save(): void {
 export function resetMockStore(): void {
   store = emptyStore();
   store.seed = null;
+  resetTrace();
   save();
 }
 
@@ -251,6 +253,7 @@ function materializeRender(thread: ThreadRecord): void {
     voice: voiceOf(store.settings),
   });
   thread.spec = spec;
+  traceSpecDegradations(spec, thread.jobId);
   thread.issues = ISSUES;
   thread.critique = CRITIQUE;
   thread.status = "rendering";

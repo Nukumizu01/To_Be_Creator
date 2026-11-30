@@ -1,39 +1,58 @@
 /**
- * Recipe 降级映射：spec 有 4 种版式，packages/render 目前只实现 2 种。
+ * Recipe 降级策略（M1 demo 专用）。
  *
- * 规则（显式、可测，不允许静默崩）：
- *   talking-card → talking-card
- *   keyword      → keyword
- *   data-viz     → keyword（渲染层未实现；图表数据仍保留在 shot.chart 里，预览页自己画）
- *   code-demo    → keyword（同上，代码片段保留在 shot.code）
+ * spec 有 4 种版式，packages/render 只实现 2 种。口径（与 D 线约定一致）：
+ *   - 渲染层**默认拒绝**未实现的版式：`toRenderRecipe("data-viz")` 直接抛错；
+ *   - 只有显式传 `M1_DEMO_DEGRADE`（M1 演示）才降级为 keyword，并写入 trace；
+ *   - 预览与出片调用**同一个函数、同一份参数**，因此不可能出现“预览图表、出片 keyword”。
  *
- * 前端预览（StageView）按 4 种版式分别渲染；真正交给 Remotion 时走 toRenderRecipe。
+ * UI 必须显示「M1 暂不支持，已降级」，trace 记 `RECIPE_DEGRADED`。
  */
 
-import type { Recipe } from "./contracts";
+import type { Recipe, RenderRecipe } from "./contracts";
 
-/** 与 packages/render/src/types.ts 的 RECIPES 保持一致（test/contract-parity 里双向断言）。 */
-export type RenderRecipe = "talking-card" | "keyword";
-
-export const RENDER_RECIPE: Record<Recipe, RenderRecipe> = {
+/** 与 packages/render/src/types.ts 的 RECIPES 一致；这是唯一的原生映射。 */
+const NATIVE_RECIPE: Partial<Record<Recipe, RenderRecipe>> = {
   "talking-card": "talking-card",
   keyword: "keyword",
-  "data-viz": "keyword",
-  "code-demo": "keyword",
 };
 
-/** 是否发生了降级（给日志/评测用，不改变画面）。 */
-export const RECIPE_DEGRADED: Record<Recipe, boolean> = {
-  "talking-card": false,
-  keyword: false,
-  "data-viz": true,
-  "code-demo": true,
-};
+export type DegradePolicy = { allowDegrade: boolean };
 
-export function toRenderRecipe(recipe: Recipe): RenderRecipe {
-  return RENDER_RECIPE[recipe];
+/** 唯一允许降级的入口：M1 演示。D 线默认走 toRenderRecipe(recipe) 并拒绝。 */
+export const M1_DEMO_DEGRADE: DegradePolicy = { allowDegrade: true };
+
+export class RecipeUnsupportedError extends Error {
+  constructor(readonly recipe: Recipe) {
+    super(`RECIPE_UNSUPPORTED: 渲染层尚未实现 ${recipe}（默认拒绝；M1 演示需显式 degrade）`);
+    this.name = "RecipeUnsupportedError";
+  }
+}
+
+/**
+ * spec 版式 → 渲染层版式。
+ * 未实现且未显式降级时抛错——绝不静默换成别的版式。
+ */
+export function toRenderRecipe(recipe: Recipe, policy?: DegradePolicy): RenderRecipe {
+  const native = NATIVE_RECIPE[recipe];
+  if (native) return native;
+  if (!policy?.allowDegrade) throw new RecipeUnsupportedError(recipe);
+  return "keyword";
+}
+
+/** 该版式是否发生了降级（预览/出片都必须用同一个结果）。 */
+export function isDegraded(recipe: Recipe, policy?: DegradePolicy): boolean {
+  return toRenderRecipe(recipe, policy) !== recipe;
 }
 
 export function isRecipe(value: string): value is Recipe {
-  return value in RENDER_RECIPE;
+  return value === "talking-card" || value === "keyword" || value === "data-viz" || value === "code-demo";
 }
+
+/** 打字用：让 Record 覆盖全部 4 值，避免新增版式时漏掉。 */
+export const RECIPE_COVERAGE: Record<Recipe, true> = {
+  "talking-card": true,
+  keyword: true,
+  "data-viz": true,
+  "code-demo": true,
+};

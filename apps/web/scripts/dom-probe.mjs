@@ -5,6 +5,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,9 +14,14 @@ const RAW_ARGS = process.argv.slice(2);
 const url = RAW_ARGS[0];
 const EVAL_INDEX = RAW_ARGS.indexOf("--eval");
 const EVAL_EXPR = EVAL_INDEX >= 0 ? RAW_ARGS[EVAL_INDEX + 1] : null;
-const selectors = RAW_ARGS.slice(1).filter((arg) => arg !== EVAL_EXPR && !arg.startsWith("--"));
+const SHOT_INDEX = RAW_ARGS.indexOf("--shot");
+const SHOT_SELECTOR = SHOT_INDEX >= 0 ? RAW_ARGS[SHOT_INDEX + 1] : null;
+const SHOT_FILE = SHOT_INDEX >= 0 ? RAW_ARGS[SHOT_INDEX + 2] : null;
+const selectors = RAW_ARGS.slice(1).filter(
+  (arg) => arg !== EVAL_EXPR && arg !== SHOT_SELECTOR && arg !== SHOT_FILE && !arg.startsWith("--"),
+);
 if (!url) {
-  console.error("用法：node scripts/dom-probe.mjs <url> [selector...] [--eval <js>]");
+  console.error("用法：node scripts/dom-probe.mjs <url> [selector...] [--eval <js>] [--shot <selector> <file>]");
   process.exit(1);
 }
 
@@ -98,6 +104,28 @@ async function main() {
     const value = await evaluate(EVAL_EXPR);
     console.log("eval →", JSON.stringify(value));
     await sleep(500);
+  }
+
+  const shotIndex = RAW_ARGS.indexOf("--shot");
+  if (shotIndex !== -1) {
+    const selector = RAW_ARGS[shotIndex + 1];
+    const file = RAW_ARGS[shotIndex + 2];
+    const rect = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, width: r.width, height: r.height };
+    })()`);
+    if (rect) {
+      const { data } = await send("Page.captureScreenshot", {
+        format: "png",
+        clip: { ...rect, scale: 3 },
+      });
+      mkdirSync(join(APP_DIR, "screenshots"), { recursive: true });
+      const target = join(APP_DIR, "screenshots", file);
+      writeFileSync(target, Buffer.from(data, "base64"));
+      console.log("shot →", target);
+    }
   }
 
   const report = await evaluate(`(() => {

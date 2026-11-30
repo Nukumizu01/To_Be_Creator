@@ -18,11 +18,14 @@ import type {
   ProjectSummary,
   Resume,
   RunResult,
+  SpecShot,
   StageId,
   ThreadSnapshot,
   UsageEventView,
+  VideoSpecView,
   VoiceProfile,
 } from "../contracts";
+import { M1_DEMO_DEGRADE, toRenderRecipe } from "../recipe";
 
 const STAGE_BY_NODE: Record<string, StageId> = {
   understand: "understand",
@@ -60,6 +63,42 @@ export function mapUsageEvent(raw: RawUsageEvent): UsageEventView {
     reason: raw.reason,
     createdAt: raw.createdAt,
   };
+}
+
+type ShotFromWire = Omit<SpecShot, "renderRecipe" | "degraded"> & {
+  renderRecipe?: SpecShot["renderRecipe"];
+  degraded?: boolean;
+};
+
+/**
+ * 真接口回来的 spec 可能还没有 renderRecipe/degraded（那是出片侧字段）。
+ * 适配层按 M1 策略补齐，保证“预览读什么，出片就用什么”。
+ */
+export function normalizeSpec(spec: VideoSpecView | null | undefined): VideoSpecView | null {
+  if (!spec) return null;
+  return {
+    ...spec,
+    chapters: spec.chapters.map((chapter) => ({
+      ...chapter,
+      shots: chapter.shots.map((shot) => {
+        const wire = shot as unknown as ShotFromWire;
+        const renderRecipe = wire.renderRecipe ?? toRenderRecipe(wire.recipe, M1_DEMO_DEGRADE);
+        return {
+          ...shot,
+          renderRecipe,
+          degraded: wire.degraded ?? renderRecipe !== wire.recipe,
+        };
+      }),
+    })),
+  };
+}
+
+export function normalizeThreadSnapshot(snapshot: ThreadSnapshot): ThreadSnapshot {
+  return { ...snapshot, spec: normalizeSpec(snapshot.spec) };
+}
+
+export function normalizeRunResult(result: RunResult): RunResult {
+  return { ...result, thread: normalizeThreadSnapshot(result.thread) };
 }
 
 export function createHttpApi(baseUrl: string) {
@@ -135,22 +174,26 @@ export function createHttpApi(baseUrl: string) {
       await request<void>(`/assets/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
     async getThread(threadId: string): Promise<ThreadSnapshot> {
-      return request<ThreadSnapshot>(thread(threadId));
+      return normalizeThreadSnapshot(await request<ThreadSnapshot>(thread(threadId)));
     },
     async createThread(input: string): Promise<RunResult> {
-      return request<RunResult>("/threads", { method: "POST", body: JSON.stringify({ input }) });
+      return normalizeRunResult(await request<RunResult>("/threads", { method: "POST", body: JSON.stringify({ input }) }));
     },
     async resume(threadId: string, resume: Resume): Promise<RunResult> {
-      return request<RunResult>(`${thread(threadId)}/resume`, { method: "POST", body: JSON.stringify({ resume }) });
+      return normalizeRunResult(
+        await request<RunResult>(`${thread(threadId)}/resume`, { method: "POST", body: JSON.stringify({ resume }) }),
+      );
     },
     async confirmRender(threadId: string): Promise<RunResult> {
-      return request<RunResult>(`${thread(threadId)}/render/confirm`, { method: "POST" });
+      return normalizeRunResult(await request<RunResult>(`${thread(threadId)}/render/confirm`, { method: "POST" }));
     },
     async requestFix(threadId: string, prompt: string, issueId?: string): Promise<RunResult> {
-      return request<RunResult>(`${thread(threadId)}/fix`, {
-        method: "POST",
-        body: JSON.stringify({ prompt, issueId }),
-      });
+      return normalizeRunResult(
+        await request<RunResult>(`${thread(threadId)}/fix`, {
+          method: "POST",
+          body: JSON.stringify({ prompt, issueId }),
+        }),
+      );
     },
     applySeed(): void {
       // 真接口不存在演示种子。

@@ -12,7 +12,14 @@ import { BriefSchema, OutlineSchema } from "../../agent/src/schemas.ts";
 import { RecipeSchema, resolveChapterShots, type Chapter } from "@video/spec";
 import { RECIPES as RENDER_RECIPES } from "../../../packages/render/src/types.ts";
 import { DEFAULT_BRIEF, OUTLINE, QUESTION_BANK, SAMPLE_RATE, buildChapter, buildSpec, VOICES } from "../src/lib/api/fixtures.ts";
-import { RENDER_RECIPE, RECIPE_DEGRADED, toRenderRecipe } from "../src/lib/recipe.ts";
+import {
+  M1_DEMO_DEGRADE,
+  RECIPE_COVERAGE,
+  RecipeUnsupportedError,
+  toRenderRecipe,
+} from "../src/lib/recipe.ts";
+import { readTrace } from "../src/lib/trace.ts";
+import { mockApi, resetMockStore } from "../src/lib/api/mock.ts";
 import type { AgentInterrupt, Resume } from "../src/lib/contracts.ts";
 
 const briefInterrupt: AgentInterrupt = {
@@ -89,31 +96,66 @@ test("render resume 只收 done/failed，done 必须带 mp4 + timeline", () => {
   assert.equal(ResumeSchema.parse(failed).kind, "render");
 });
 
-test("Recipe：spec 4 值，渲染层 2 值，降级映射全覆盖", () => {
+test("Recipe：spec 4 值；渲染层默认拒绝未实现版式，仅 M1 显式降级", () => {
   const specRecipes = [...RecipeSchema.options].sort();
-  const webRecipes = Object.keys(RENDER_RECIPE).sort();
-  assert.deepEqual(webRecipes, specRecipes);
+  assert.deepEqual(Object.keys(RECIPE_COVERAGE).sort(), specRecipes);
   assert.deepEqual([...RENDER_RECIPES].sort(), ["keyword", "talking-card"]);
 
+  // 原生版式原样通过
+  assert.equal(toRenderRecipe("talking-card"), "talking-card");
+  assert.equal(toRenderRecipe("keyword"), "keyword");
+
+  // D 线默认仍拒绝：未实现版式必须抛错，不能静默换版式
+  assert.throws(() => toRenderRecipe("data-viz"), RecipeUnsupportedError);
+  assert.throws(() => toRenderRecipe("code-demo"), RecipeUnsupportedError);
+
+  // 只有显式 M1 演示策略才降级，且结果必须在渲染层白名单内
   for (const recipe of RecipeSchema.options) {
-    const mapped = toRenderRecipe(recipe);
+    const mapped = toRenderRecipe(recipe, M1_DEMO_DEGRADE);
     assert.ok((RENDER_RECIPES as readonly string[]).includes(mapped), `${recipe} → ${mapped} 不在渲染层白名单`);
   }
-  assert.equal(toRenderRecipe("data-viz"), "keyword");
-  assert.equal(toRenderRecipe("code-demo"), "keyword");
-  assert.equal(RECIPE_DEGRADED["data-viz"], true);
-  assert.equal(RECIPE_DEGRADED["keyword"], false);
+  assert.equal(toRenderRecipe("data-viz", M1_DEMO_DEGRADE), "keyword");
+  assert.equal(toRenderRecipe("code-demo", M1_DEMO_DEGRADE), "keyword");
 });
 
-test("mock 生成的两套画幅包含全部 4 种版式，且播放器投影字段齐全", () => {
+test("mock：4 种版式齐全，预览与出片共用同一个降级结果", () => {
   const spec = buildSpec({ id: "sp_parity01", title: "版式覆盖", ratio: "9:16", voice: VOICES[0]! });
   const shots = spec.chapters[0]!.shots;
   const recipes = new Set(shots.map((shot) => shot.recipe));
   for (const recipe of RecipeSchema.options) assert.ok(recipes.has(recipe), `缺少版式 ${recipe}`);
-  const dataShot = shots.find((shot) => shot.recipe === "data-viz")!;
-  const codeShot = shots.find((shot) => shot.recipe === "code-demo")!;
-  assert.ok(dataShot.chart && dataShot.chart.series.length >= 2);
-  assert.ok(codeShot.code && codeShot.code.snippet.length > 0);
+
+  for (const shot of shots) {
+    // 预览（StageView）与出片（mock 入队）都读这同一个字段
+    assert.equal(shot.renderRecipe, toRenderRecipe(shot.recipe, M1_DEMO_DEGRADE), `${shot.id} 版式不一致`);
+    assert.equal(shot.degraded, shot.renderRecipe !== shot.recipe, `${shot.id} 降级标记不一致`);
+    assert.ok((RENDER_RECIPES as readonly string[]).includes(shot.renderRecipe));
+  }
+
+  const degraded = shots.filter((shot) => shot.degraded);
+  assert.deepEqual(degraded.map((shot) => shot.recipe).sort(), ["code-demo", "data-viz"]);
+  for (const shot of degraded) assert.equal(shot.renderRecipe, "keyword");
+
+  // 图表/代码数据仍保留在 spec 里（渲染层补齐后可直接用），只是 M1 不入画
+  assert.ok(shots.find((shot) => shot.recipe === "data-viz")!.chart);
+  assert.ok(shots.find((shot) => shot.recipe === "code-demo")!.code);
+});
+
+test("出片 trace 记 RECIPE_DEGRADED，同一个 job 不重复记", () => {
+  resetMockStore();
+  mockApi.applySeed("render");
+  mockApi.getThread("th_rain_neon");
+
+  const events = readTrace().filter((event) => event.code === "RECIPE_DEGRADED");
+  assert.equal(events.length, 2);
+  for (const event of events) {
+    assert.equal(event.jobId, "job_seed");
+    assert.equal(event.policy, "m1-demo");
+    assert.equal(event.to, "keyword");
+    assert.ok(["data-viz", "code-demo"].includes(event.from));
+  }
+
+  mockApi.getThread("th_rain_neon");
+  assert.equal(readTrace().filter((event) => event.code === "RECIPE_DEGRADED").length, 2);
 });
 
 test("帧号由 @video/spec 的 resolveChapterShots 派生，与 mock 完全一致", () => {

@@ -165,6 +165,7 @@ export function Player({
           {timecode(frame, fps)} / {timecode(total, fps)}
         </span>
         <span className="spacer" />
+        {current?.degraded ? <span className="tag amber">M1 暂不支持，已降级</span> : null}
         <span className="tag">{current ? `第 ${shots.findIndex((shot) => shot.id === current.id) + 1} 镜` : "—"}</span>
         <span className="tag num">
           {current?.startFrame ?? 0}–{(current?.startFrame ?? 0) + (current?.durationInFrames ?? 0)} 帧

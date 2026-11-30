@@ -262,6 +262,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
   };
 
   const spec = snapshot?.spec ?? null;
+  const degradedShots = spec ? spec.chapters.flatMap((chapter) => chapter.shots).filter((shot) => shot.degraded) : [];
   const totalFrames = spec ? totalFramesOf(spec) : 0;
   const pending = snapshot?.messages.find((message) => message.interrupt && message.interruptState === "pending") ?? null;
   const hasPending = pending !== null;
@@ -571,6 +572,14 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
 
           {tab === "review" ? (
             <>
+              {degradedShots.length > 0 ? (
+                <div className="side-block" style={{ borderTop: 0 }}>
+                  <div className="banner-inline">
+                    M1 暂不支持 {degradedShots.length} 镜（
+                    {degradedShots.map((shot) => shot.id).join("、")}），已按关键词版式出片；trace 记 RECIPE_DEGRADED。
+                  </div>
+                </div>
+              ) : null}
               {snapshot?.critique ? (
                 <div className="side-block" style={{ borderTop: 0 }}>
                   <div className="side-row">

@@ -21,6 +21,10 @@ pnpm build                        # tsc 产出 dist/*.js + *.d.ts
 
 要求 Node ≥ 22、pnpm ≥ 10。首次安装后如果要在普通 Node 里 `import "@video/spec"`，先跑一次 `pnpm build`（包导出指向 `dist/`）；只做类型检查时直接读源码（`tsconfig.base.json` 里的 `paths`）。
 
+> `pnpm test` / `pnpm typecheck` / `pnpm build` 会先执行一次 `build:spec` 再递归；根 `.npmrc` 关闭了
+> pre/post 脚本，避免 `apps/agent`、`apps/web` 各自的 pretest 并行重复构建 spec。单独跑某个包的
+> 测试前，请先 `pnpm build:spec`（前端可用 `pnpm --filter @video/web test:with-spec`）。
+
 ---
 
 ## 2. 目录

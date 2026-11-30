@@ -60,7 +60,7 @@ export function OverflowPage() {
         let clipped = false;
         const measured: { cls: string; sh: number; ch: number }[] = [];
         const parts = stage.querySelectorAll<HTMLElement>(
-          ".stage-title, .stage-body, .stage-bullets, .stage-caption, .stage-chart, .stage-code",
+          ".stage-title, .stage-body, .stage-bullets, .stage-caption, .stage-degrade",
         );
         for (const part of parts) {
           const rect = part.getBoundingClientRect();
