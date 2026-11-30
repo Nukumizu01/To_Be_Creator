@@ -37,6 +37,10 @@
 `summary.json` 记录 `voice.source` / `finalAcceptance`。没有真实 wav 时直接报错，
 不再在 demo 里合成占位人声（占位音频只保留在单测与 BGM 铺底验证里）。
 
+**集成确认（integration/m1）**：A 已合入；D 用同一份字节
+（`sha256:2793f1f8…5824d1`，960044 bytes）复跑 15s 两版并更新 README 数据，
+demo 默认命中并标记 `finalAcceptance: true`。
+
 `packages/spec/fixtures/valid/*.json` 的 `measurement.asset` 只有
 `id / sampleRate / durationSamples`，不内嵌音频。
 

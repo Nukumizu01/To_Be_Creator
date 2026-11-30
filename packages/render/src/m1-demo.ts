@@ -15,12 +15,25 @@ import type { Recipe as RenderRecipe } from "./types";
 export const M1_DEMO_ONLY = "M1_DEMO_ONLY" as const;
 export const M1_RECIPE_SUBSTITUTED = "M1_RECIPE_SUBSTITUTED" as const;
 
-const M1_SUBSTITUTE: Record<string, RenderRecipe> = {
+const M1_SUBSTITUTE: Readonly<Record<string, RenderRecipe>> = {
   "talking-card": "talking-card",
   keyword: "keyword",
   "data-viz": "keyword",
   "code-demo": "talking-card",
 };
+
+/**
+ * 纯函数：M1 阶段 recipe → 已实现模板。
+ *
+ * 这是预览（G）与出片（D）唯一的映射来源；未知 recipe 直接抛错，不猜。
+ * 本模块只允许 import type 与纯函数，不得引入 Remotion / Node / ffmpeg。
+ */
+export function m1RenderRecipe(recipe: string): RenderRecipe {
+  if (!Object.prototype.hasOwnProperty.call(M1_SUBSTITUTE, recipe)) {
+    throw new Error(`M1_DEMO_ONLY 不知道 recipe "${recipe}"，不猜映射`);
+  }
+  return M1_SUBSTITUTE[recipe]!;
+}
 
 export interface M1RecipeSubstitution {
   marker: typeof M1_RECIPE_SUBSTITUTED;
@@ -47,11 +60,12 @@ export function applyM1DemoSubstitution(spec: VideoSpec): M1DemoSubstitutionResu
 
   for (const chapter of copy.chapters) {
     for (const shot of chapter.shots) {
-      const mapped = M1_SUBSTITUTE[shot.recipe];
-      if (!mapped) {
-        throw new Error(
-          `M1_DEMO_ONLY 不知道 recipe "${shot.recipe}"（${chapter.id}/${shot.id}）`,
-        );
+      let mapped: RenderRecipe;
+      try {
+        mapped = m1RenderRecipe(shot.recipe);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`M1_DEMO_ONLY ${chapter.id}/${shot.id}: ${detail}`, { cause: error });
       }
       if (mapped !== shot.recipe) {
         substitutions.push({
