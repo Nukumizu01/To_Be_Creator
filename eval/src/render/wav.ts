@@ -6,6 +6,7 @@
  */
 
 import { writeFileSync } from "node:fs";
+import { encodeWav } from "@video/tts";
 import type { Chapter } from "@video/spec";
 
 const FREQUENCIES = [174, 196, 220, 247, 262];
@@ -45,28 +46,9 @@ export function synthVoice(chapter: Chapter, durationSamples: number, sampleRate
   return out;
 }
 
+/** 16-bit mono PCM WAV：头实现只有 `@video/tts` 一份，本文件不再手写 RIFF。 */
 export function writeWav(file: string, samples: Int16Array, sampleRate: number): void {
-  const dataBytes = samples.length * 2;
-  const buffer = Buffer.alloc(44 + dataBytes);
-
-  buffer.write("RIFF", 0, "ascii");
-  buffer.writeUInt32LE(36 + dataBytes, 4);
-  buffer.write("WAVE", 8, "ascii");
-  buffer.write("fmt ", 12, "ascii");
-  buffer.writeUInt32LE(16, 16); // PCM chunk size
-  buffer.writeUInt16LE(1, 20); // PCM
-  buffer.writeUInt16LE(1, 22); // mono
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(sampleRate * 2, 28); // byte rate
-  buffer.writeUInt16LE(2, 32); // block align
-  buffer.writeUInt16LE(16, 34); // bits per sample
-  buffer.write("data", 36, "ascii");
-  buffer.writeUInt32LE(dataBytes, 40);
-
-  for (let i = 0; i < samples.length; i += 1) {
-    buffer.writeInt16LE(samples[i]!, 44 + i * 2);
-  }
-  writeFileSync(file, buffer);
+  writeFileSync(file, encodeWav(samples, sampleRate));
 }
 
 export function writeLogo(file: string, accent: string): void {

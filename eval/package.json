@@ -9,13 +9,14 @@
     "eval:gate": "tsx src/cli.ts --gate",
     "eval:all": "tsx src/cli.ts --gate --render=all",
     "baseline:md": "tsx scripts/baseline-md.ts",
-    "test": "tsx --test test/cases.test.ts test/contract.test.ts test/gate.test.ts test/decoupling.test.ts test/live.test.ts",
+    "test": "tsx --test test/cases.test.ts test/contract.test.ts test/gate.test.ts test/decoupling.test.ts test/live.test.ts test/wav.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\""
   },
   "dependencies": {
     "@video/render": "workspace:*",
     "@video/spec": "workspace:*",
+    "@video/tts": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

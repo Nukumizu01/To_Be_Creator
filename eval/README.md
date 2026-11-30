@@ -175,6 +175,7 @@ eval/
 |---|---|
 | `@video/spec` | 复用 `VideoSpec` 类型、`parseSpec` 五条恒等式、`resolveChapterShots`、整数采样点换算；自己再写一套会与契约漂移 |
 | `@video/render` | 评测必须跑真渲染链（bundle → 逐镜头 → concat → 终混 → loudnorm）；重写等于重写合成器 |
+| `@video/tts` | 占位人声轨要写 16-bit mono WAV；统一用 `encodeWav`，避免仓库里出现第四份 RIFF 头。只在评测脚本侧引用，不进浏览器组件 |
 | `zod` | golden case / 阈值 / 报告的结构校验，与仓库同版本；手写校验会静默放过缺字段 |
 | `tsx` / `typescript` | 直接跑 TS（node --test 需要 loader），与其它包一致 |
 
