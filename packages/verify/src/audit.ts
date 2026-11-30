@@ -88,6 +88,7 @@ export function sampleIssues(videos: readonly VideoResult[], size = 20): AuditEn
     shotId: issue.shotId,
     detail: issue.detail,
     evidenceFrame: issue.evidenceFrame,
+    evidencePath: issue.evidencePath,
     verdict: "unreviewed",
     note: "",
   }));
@@ -128,7 +129,7 @@ export async function fillMissingEvidence(
   const filled: AuditEntry[] = [];
 
   for (const entry of entries) {
-    if (entry.evidenceFrame) {
+    if (entry.evidencePath) {
       filled.push(entry);
       continue;
     }
@@ -142,9 +143,13 @@ export async function fillMissingEvidence(
     try {
       await capture(video.file, entry.timeMs, output);
       const relative = path.relative(outDir, output).split(path.sep).join("/");
+      const frame = Math.max(0, Math.round((entry.timeMs / 1000) * Math.max(1, video.metrics.fps)));
       const issue = video.issues.find((item) => item.id === entry.issueId);
-      if (issue) issue.evidenceFrame = relative;
-      filled.push({ ...entry, evidenceFrame: relative });
+      if (issue) {
+        issue.evidencePath = relative;
+        issue.evidenceFrame = frame;
+      }
+      filled.push({ ...entry, evidencePath: relative, evidenceFrame: frame });
     } catch {
       filled.push(entry);
     }

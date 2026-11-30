@@ -25,7 +25,8 @@ function issue(overrides: Partial<Issue> = {}): Issue {
     timeMs: 2170,
     severity: "warn",
     rule: "shot-duration",
-    evidenceFrame: "evidence/t1/shot-duration-002170.jpg",
+    evidenceFrame: 65,
+    evidencePath: "evidence/t1/shot-duration-002170.jpg",
     suggestion: "拆成两个镜头",
     detail: "镜头 0.33s @ 2.17s（下限 0.80s）",
     confidence: 0.9,
@@ -34,7 +35,7 @@ function issue(overrides: Partial<Issue> = {}): Issue {
 }
 
 test("映射：rule→code、severity、timeMs、shotId、suggestion、detail→message", () => {
-  const mapped = toAgentIssue(issue(), 30);
+  const mapped = toAgentIssue(issue());
   assert.equal(mapped.code, "SHOT_DURATION");
   assert.equal(mapped.severity, "warn");
   assert.equal(mapped.timeMs, 2170);
@@ -43,15 +44,14 @@ test("映射：rule→code、severity、timeMs、shotId、suggestion、detail→
   assert.equal(mapped.message, "镜头 0.33s @ 2.17s（下限 0.80s）");
 });
 
-test("映射：evidenceFrame 是帧号（agent 契约 number），路径保留在 evidencePath", () => {
-  const mapped = toAgentIssue(issue({ timeMs: 2170 }), 30);
+test("映射：evidenceFrame 直接透传帧号；证据图路径不进 agent 契约", () => {
+  const mapped = toAgentIssue(issue());
   assert.equal(typeof mapped.evidenceFrame, "number");
-  assert.equal(mapped.evidenceFrame, 65); // 2.17s × 30fps
-  assert.equal(mapped.evidencePath, "evidence/t1/shot-duration-002170.jpg");
+  assert.equal(mapped.evidenceFrame, 65);
+  assert.equal("evidencePath" in mapped, false, "evidencePath 只给 web/API 透传，不进 agent");
 
-  const noFrame = toAgentIssue(issue({ evidenceFrame: null }), 30);
+  const noFrame = toAgentIssue(issue({ evidenceFrame: null, evidencePath: null }));
   assert.equal(noFrame.evidenceFrame, undefined);
-  assert.equal(noFrame.evidencePath, undefined);
 });
 
 test("映射：8 条规则都有稳定 code，且互不重复", () => {
@@ -108,7 +108,7 @@ test("契约：输出覆盖 apps/agent VerifyIssue 的全部必填字段，sever
   }));
   assert.ok(fields.length >= 5);
 
-  const mapped = toAgentIssue(issue(), 30) as unknown as Record<string, unknown>;
+  const mapped = toAgentIssue(issue()) as unknown as Record<string, unknown>;
   for (const field of fields) {
     assert.ok(field.name in mapped, `agent 契约字段 ${field.name} 没有映射`);
     if (!field.optional) assert.notEqual(mapped[field.name], undefined, `必填字段 ${field.name} 为空`);

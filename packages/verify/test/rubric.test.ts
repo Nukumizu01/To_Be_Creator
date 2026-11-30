@@ -57,6 +57,7 @@ function issue(id: string, rule: Issue["rule"], severity: Issue["severity"], tim
     severity,
     rule,
     evidenceFrame: null,
+    evidencePath: null,
     suggestion: "",
     detail: "",
     confidence: 0.8,

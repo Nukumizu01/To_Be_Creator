@@ -161,7 +161,7 @@ for (const [index, file] of files.entries()) {
     const result = await verifyVideo(file, id, options);
     videos.push(result);
     console.log(
-      `  完成 ${(result.ms / 1000).toFixed(1)}s · ${result.issues.length} issue · 证据帧 ${result.issues.filter((issue) => issue.evidenceFrame).length}`,
+      `  完成 ${(result.ms / 1000).toFixed(1)}s · ${result.issues.length} issue · 证据帧 ${result.issues.filter((issue) => issue.evidencePath).length}`,
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

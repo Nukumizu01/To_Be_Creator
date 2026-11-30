@@ -1,7 +1,8 @@
 /**
  * report.json + 人读摘要（SUMMARY.md）。
  *
- * report.json 是机器契约：videos[].issues[] 的每条都带 chapterId/shotId/timeMs/evidenceFrame。
+ * report.json 是机器契约：videos[].issues[] 的每条都带
+ * chapterId / shotId / timeMs / evidenceFrame（帧号）/ evidencePath（证据图）。
  * SUMMARY.md 只做索引，不复制全部 issue（几百条时人读会失效）。
  */
 
@@ -116,7 +117,7 @@ export function renderSummary(report: VerifyReport): string {
       lines.push(
         `- \`${issue.severity}\` **${issue.rule}** @ ${(issue.timeMs / 1000).toFixed(2)}s（${issue.chapterId}/${issue.shotId}）：${issue.detail}`,
       );
-      if (issue.evidenceFrame) lines.push(`  - 证据帧：\`${issue.evidenceFrame}\``);
+      if (issue.evidencePath) lines.push(`  - 证据帧：\`${issue.evidencePath}\`（第 ${issue.evidenceFrame} 帧）`);
     }
     lines.push("");
   }
@@ -171,7 +172,7 @@ export function renderSummary(report: VerifyReport): string {
 
   lines.push("## 6. 产物");
   lines.push("");
-  lines.push("- `report.json`：全量 issue（chapterId / shotId / timeMs / severity / rule / evidenceFrame / suggestion / confidence）");
+  lines.push("- `report.json`：全量 issue（chapterId / shotId / timeMs / severity / rule / evidenceFrame / evidencePath / suggestion / confidence）");
   lines.push("- `SUMMARY.md`：本文件");
   lines.push("- `evidence/<videoId>/*.jpg`：证据帧（issue 的 timeMs 处的实际画面）");
   lines.push("- `vlm/<videoId>/*.jpg`：9 张均匀采样帧（VLM 的输入）");
@@ -233,14 +234,14 @@ export function renderAuditSheet(entries: readonly AuditEntry[]): string {
   for (const entry of entries) {
     lines.push(`### ${entry.issueId}`);
     lines.push("");
-    if (entry.evidenceFrame) {
-      lines.push(`![${entry.issueId}](${entry.evidenceFrame})`);
+    if (entry.evidencePath) {
+      lines.push(`![${entry.issueId}](${entry.evidencePath})`);
     } else {
       lines.push("（这条没有证据帧：超出每片 24 张的预算，可用 `--max-evidence` 调大后重跑）");
     }
     lines.push("");
     lines.push(`- 规则：${entry.rule}`);
-    lines.push(`- 时间：${(entry.timeMs / 1000).toFixed(2)}s（${entry.shotId}）`);
+    lines.push(`- 时间：${(entry.timeMs / 1000).toFixed(2)}s（${entry.shotId}${entry.evidenceFrame === null ? "" : ` · 第 ${entry.evidenceFrame} 帧`}）`);
     lines.push(`- 机检结论：${entry.detail}`);
     lines.push(`- 备注：${entry.note || "—"}`);
     lines.push("");

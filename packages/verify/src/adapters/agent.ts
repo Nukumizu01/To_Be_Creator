@@ -5,10 +5,8 @@
  *
  *   VerifyIssue = { id, code, severity, message, shotId?, timeMs?, evidenceFrame?: number }
  *
- * 注意 `evidenceFrame` 在 agent 契约里是**帧号（number）**，不是文件路径。
- * 所以这里把路径映射成 `round(timeMs / 1000 * fps)`，原始路径保留在扩展字段 `evidencePath`。
- * 扩展字段（suggestion / chapterId / evidencePath / confidence / rule）不破坏既有契约，
- * agent 侧可以忽略，也可以逐步收编。
+ * `Issue.evidenceFrame` 已经是帧号（number），所以这里直接透传；
+ * 证据帧的**文件路径** `Issue.evidencePath` 不进 agent 契约，由 web/API 层从 report.json 透传。
  */
 
 import { existsSync } from "node:fs";
@@ -39,14 +37,10 @@ export interface AgentVerifyIssue {
   message: string;
   shotId?: string;
   timeMs?: number;
-  /** 帧号（不是路径），与 agent 契约一致 */
+  /** 帧号（与 agent 契约一致）；证据图路径不走 agent，见 report.json 的 evidencePath */
   evidenceFrame?: number;
-  /* ---- 扩展字段：不破坏 agent 契约 ---- */
-  chapterId?: string;
+  /** 扩展字段：修复建议（agent 可忽略） */
   suggestion?: string;
-  evidencePath?: string;
-  rule?: RuleId;
-  confidence?: number;
 }
 
 export interface AgentVerifyResult {
@@ -74,7 +68,7 @@ export interface VerifyRunOptions {
 }
 
 /** 单条 Issue 的字段映射（纯函数，测试不碰 ffmpeg）。 */
-export function toAgentIssue(issue: Issue, fps: number): AgentVerifyIssue {
+export function toAgentIssue(issue: Issue): AgentVerifyIssue {
   const mapped: AgentVerifyIssue = {
     id: issue.id,
     code: RULE_CODES[issue.rule],
@@ -82,14 +76,12 @@ export function toAgentIssue(issue: Issue, fps: number): AgentVerifyIssue {
     message: issue.detail,
     shotId: issue.shotId,
     timeMs: Math.max(0, Math.round(issue.timeMs)),
-    chapterId: issue.chapterId,
-    suggestion: issue.suggestion,
-    rule: issue.rule,
-    confidence: issue.confidence,
   };
-  if (issue.evidenceFrame) {
-    mapped.evidencePath = issue.evidenceFrame;
-    mapped.evidenceFrame = Math.max(0, Math.round((issue.timeMs / 1000) * Math.max(1, fps)));
+  if (issue.evidenceFrame !== null) {
+    mapped.evidenceFrame = Math.max(0, Math.round(issue.evidenceFrame));
+  }
+  if (issue.suggestion) {
+    mapped.suggestion = issue.suggestion;
   }
   return mapped;
 }
@@ -98,7 +90,7 @@ export function toAgentIssue(issue: Issue, fps: number): AgentVerifyIssue {
 export function toAgentResult(video: VideoResult): AgentVerifyResult {
   return {
     ok: true,
-    issues: video.issues.map((issue) => toAgentIssue(issue, video.metrics.fps)),
+    issues: video.issues.map((issue) => toAgentIssue(issue)),
     score: video.vlm.status === "ok" ? video.vlm.total : null,
   };
 }

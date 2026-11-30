@@ -169,6 +169,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
       id: `${videoId}/${raw.rule}/${String(count).padStart(2, "0")}`,
       videoId,
       evidenceFrame: null,
+      evidencePath: null,
     };
   });
 
@@ -195,7 +196,8 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
         if (!issue) continue;
         try {
           await captureFrameFromVideo(file, issue.timeMs, output, { width: options.evidenceWidth });
-          issue.evidenceFrame = path.relative(options.outDir, output).split(path.sep).join("/");
+          issue.evidencePath = path.relative(options.outDir, output).split(path.sep).join("/");
+          issue.evidenceFrame = Math.max(0, Math.round((issue.timeMs / 1000) * info.fps));
         } catch (error) {
           log(`  证据帧失败 ${issueId}：${error instanceof Error ? error.message : String(error)}`);
         }

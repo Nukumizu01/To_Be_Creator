@@ -11,7 +11,8 @@ mp4 → 逐帧测量（亮度/锐度/直方图/字幕带/音量）
     → report.json + SUMMARY.md
 ```
 
-`Issue = { id, chapterId, shotId, timeMs, severity, rule, evidenceFrame, suggestion, confidence }`，
+`Issue = { id, chapterId, shotId, timeMs, severity, rule, evidenceFrame, evidencePath, suggestion, confidence }`，
+其中 `evidenceFrame` 是帧号（number|null），`evidencePath` 是证据图路径（string|null）。
 每条都能回到「章 / 镜头 / 毫秒 / 一张图」，修复只改它指向的最小单元（design-v1.0 §10.3）。
 
 ## 跑
@@ -87,7 +88,7 @@ pnpm --filter @video/verify verify -- --only "002,069" --limit 2 --no-vlm
    （`pnpm --filter @video/render still -- --props … --shot … --frame …`），
    拿到的是 Remotion 渲出来的那一帧，而不是从成片再解一次。
 
-证据帧预算默认 24 张/视频（error 优先），超出的 issue 保留定位但 `evidenceFrame=null`，
+证据帧预算默认 24 张/视频（error 优先），超出的 issue 保留定位但 `evidenceFrame` / `evidencePath` 为 `null`，
 报告里能看到「检测到 N 处，列出 M 处」。
 
 ## 误报抽查
@@ -141,12 +142,15 @@ const { ok, issues, score } = await verify.run({ mp4, spec });
 | `severity` | `severity` | 同一组 `info`/`warn`/`error` |
 | `timeMs` | `timeMs` | 整数毫秒 |
 | `shotId` | `shotId` | 镜头 id |
-| `evidenceFrame`（相对路径） | `evidenceFrame`（帧号 number） | agent 契约是 number，所以取 `round(timeMs/1000×fps)`；路径保留在扩展字段 `evidencePath` |
+| `evidenceFrame`（帧号 number） | `evidenceFrame` | 直接透传，不再做换算 |
+| `evidencePath`（相对路径） | —（不进 agent） | web/API 从 `report.json` 原样透传，用于展示证据图 |
 | `suggestion` | `suggestion` | 扩展字段（agent 可忽略） |
 | `detail` | `message` | 机检实测事实，不含建议 |
 | `id` | `id` | 全局唯一，重跑稳定 |
-| `chapterId` / `confidence` | `chapterId` / `confidence` | 扩展字段 |
 | `vlm.total` | `score` | 仅 VLM 六维总分；`skipped` 时为 `null`，不伪造 |
+
+> `evidenceFrame` 是**帧号**（整数），由评审侧用 `timeMs × fps` 算出并写进 Issue；
+> 证据图路径只在 `Issue.evidencePath` / `report.json` 里，不进 agent 契约，避免为一张图改契约。
 
 | rule | code |
 |---|---|

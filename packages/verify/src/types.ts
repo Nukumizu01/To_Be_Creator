@@ -53,8 +53,10 @@ export interface Issue {
   timeMs: number;
   severity: Severity;
   rule: RuleId;
-  /** 证据帧相对路径（相对 report.json 所在目录）；不可用时为 null */
-  evidenceFrame: string | null;
+  /** 证据帧的帧号（由 timeMs × fps 派生，整数帧）；没有证据帧时为 null */
+  evidenceFrame: number | null;
+  /** 证据帧文件路径（相对 report.json）；web/API 透传用，不进 agent 契约 */
+  evidencePath: string | null;
   suggestion: string;
   /** 机检实测值，人读摘要直接引用 */
   detail: string;
@@ -156,7 +158,10 @@ export interface AuditEntry {
   timeMs: number;
   shotId: string;
   detail: string;
-  evidenceFrame: string | null;
+  /** 证据帧帧号（整数） */
+  evidenceFrame: number | null;
+  /** 证据帧路径（相对 report.json），抽查单里用它显示图片 */
+  evidencePath: string | null;
   /** human：人工判定结果，抽样后回填 */
   verdict: "true-positive" | "false-positive" | "unreviewed";
   note: string;
