@@ -19,7 +19,11 @@ import { assertPhysicalProps } from "../src/props";
 import { runProject } from "../src/pipeline/run";
 import type { Props, SizeProps } from "../src/types";
 import { asNumber, asString, parseArgs } from "./args";
-import { toM1Fixture } from "../scripts/m1-fixture";
+import {
+  applyM1DemoSubstitution,
+  M1_DEMO_ONLY,
+  M1_RECIPE_SUBSTITUTED,
+} from "../scripts/m1-fixture";
 import { writeDemoLogo } from "../scripts/demo-logo";
 import { synthPad, writeWav } from "../scripts/wav";
 
@@ -35,7 +39,7 @@ const ratioArg = asString(args.ratio, "both");
 const force = Boolean(args.force);
 
 const parsedSpec = parseSpec(JSON.parse(readFileSync(fixturePath, "utf8")));
-const m1 = toM1Fixture(parsedSpec);
+const m1 = applyM1DemoSubstitution(parsedSpec);
 const spec = m1.spec;
 const chapter = spec.chapters[0]!;
 const { fps, width, height } = spec.size;
@@ -50,14 +54,22 @@ mkdirSync(assetsDir, { recursive: true });
  * 1. 真实人声（必须显式提供，不再合成占位人声）
  * ------------------------------------------------------------------ */
 
-const defaultVoice = path.join(assetsDir, "voice-15s.wav");
-const voiceInput = path.resolve(
-  root,
-  asString(args.voice, existsSync(defaultVoice) ? defaultVoice : ""),
+const aFixtureVoice = path.resolve(root, "..", "spec", "fixtures", "audio", "demo-15s.wav");
+const temporaryVoice = path.join(assetsDir, "voice-15s.wav");
+const requestedVoice = asString(
+  args.voice,
+  existsSync(aFixtureVoice)
+    ? aFixtureVoice
+    : existsSync(temporaryVoice)
+      ? temporaryVoice
+      : "",
 );
+const voiceInput = requestedVoice ? path.resolve(root, requestedVoice) : "";
+const voiceSource =
+  voiceInput === aFixtureVoice ? "A_FIXTURE" : voiceInput ? "EXPLICIT" : "MISSING";
 if (!voiceInput || !existsSync(voiceInput)) {
   throw new Error(
-    "demo 需要真实人声 wav：pnpm --filter @video/render demo -- --voice <path-to-15s.wav>（占位音频只用于单测）",
+    `demo 需要真实人声 wav：优先放 ${path.relative(root, aFixtureVoice)}，或显式 --voice <path-to-15s.wav>（占位音频只用于单测）`,
   );
 }
 
@@ -117,7 +129,15 @@ const ratios: Array<{ key: string; size: SizeProps }> =
 const screenshots = [{ shotId: "sh02", frame: Math.min(40, maxFrames - 1), tag: "keyword" }];
 const summary: Record<string, unknown> = {
   fixture: fixturePath,
-  voice: voiceInput,
+  voice: {
+    path: voiceInput,
+    source: voiceSource,
+    finalAcceptance: voiceInput === aFixtureVoice,
+  },
+  m1Demo: {
+    mode: m1.mode,
+    substitutions: m1.substitutions,
+  },
   fps,
   seconds,
   durationInFrames: maxFrames,
@@ -125,11 +145,17 @@ const summary: Record<string, unknown> = {
 };
 
 console.log(`fixture: ${path.relative(root, fixturePath)}`);
-if (m1.remapped.length > 0) {
-  const pairs = [...new Set(m1.remapped.map((item) => `${item.from}→${item.to}`))].join(" / ");
-  console.log(`M1 夹具显式替换（渲染器仍严格拒绝未实现 recipe）: ${pairs}`);
+if (m1.substitutions.length > 0) {
+  const detail = m1.substitutions
+    .map((item) => `${item.chapterId}/${item.shotId}:${item.from}→${item.to}`)
+    .join(" / ");
+  console.log(`${M1_DEMO_ONLY} · ${M1_RECIPE_SUBSTITUTED}: ${detail}`);
 }
-console.log(`人声: ${path.relative(root, voiceInput)}`);
+console.log(
+  `人声: ${path.relative(root, voiceInput)} (${voiceSource}${
+    voiceInput === aFixtureVoice ? " · 最终验收口径" : " · 临时样例，最终验收必须换成 A fixture"
+  })`,
+);
 console.log(`切片: ${maxFrames} 帧（${seconds}s @ ${fps}fps），${baseProps.shots.length} 镜`);
 
 for (const ratio of ratios) {

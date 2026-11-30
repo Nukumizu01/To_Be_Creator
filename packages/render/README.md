@@ -25,6 +25,8 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 `out/` 是本机中间产物，不入库。
 
 人声必须显式传入真实 wav（`--voice`）；没有真实素材时 demo 直接报错，不再合成占位人声。
+默认优先读 A 的验收素材 `packages/spec/fixtures/audio/demo-15s.wav`；不存在时才回退到
+`public/assets/voice-15s.wav` 临时样例，并在日志 / `summary.json` 标记为「非最终验收」。
 占位音频合成本只保留在 `test/` 与 BGM 铺底验证里。
 
 ## 验收（本机 RTX 4060 Laptop / 16GB）
@@ -33,15 +35,16 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 | 比例 | 总耗时 | 逐镜头渲染 | 终混 | 成片 |
 |---|---|---|---|---|
-| 9:16 1080×1920 | 275.1s（首镜 210.3s 为 Chrome/字体首次初始化；warm 49.0s） | 251.8s（6 镜） | 1.4s | `out/demo/9x16/demo-9x16-final.mp4` |
-| 16:9 1920×1080 | 47.9s（bundle 命中） | 45.1s（6 镜，平均 7.4s，最慢 10.1s） | 1.3s | `out/demo/16x9/demo-16x9-final.mp4` |
+| 9:16 1080×1920 | 48.0s（bundle 命中） | 45.3s（6 镜，平均 7.4s，最慢 9.1s） | 1.3s | `out/demo/9x16/demo-9x16-final.mp4` |
+| 16:9 1920×1080 | 46.5s（bundle 命中） | 43.8s（6 镜，平均 7.2s，最慢 8.3s） | 1.3s | `out/demo/16x9/demo-16x9-final.mp4` |
 
 - 单镜头重渲：warm 6–10s（bundle 命中缓存，< 20s）。
 - 逐帧一致性：`verify:frames` 重渲 450 帧，**450/450 一致**；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
 - 响度：两版均 **−14.28 LUFS**，TP −3.58 dB。
 - 文字溢出：`verify:overflow` 40 项全绿（最紧 924/946px）。
 - 截图：`out/demo/9x16/screenshots/9x16-keyword.png`、`out/demo/16x9/screenshots/16x9-keyword.png`。
-- 人声：真实 15s wav（`public/assets/voice-15s.wav`，本地 GPT-SoVITS 样例；`public/` 不入库）。
+- 人声：**临时真实样例** `public/assets/voice-15s.wav`（本地 GPT-SoVITS 切片，`public/` 不入库）。
+  A 的 `packages/spec/fixtures/audio/demo-15s.wav` 到位后必须重跑 demo 并替换本节数据；当前数据不作最终验收标准。
 
 > 首次渲染会下载 Chrome Headless Shell（约 150MB）。建议先跑
 > `pnpm --filter @video/render exec remotion browser ensure`，否则第一次 demo 要多等几分钟。
@@ -91,8 +94,21 @@ M1 只实现 `talking-card` / `keyword` 两套模板。`data-viz` / `code-demo` 
 直接抛 `RecipeNotImplementedError`（`code = "RECIPE_NOT_IMPLEMENTED"`，带 `shotId` 与 `recipe`），
 没有 fallback 映射；M2 再补两套模板。
 
-spec fixture 合法地包含四类 recipe，所以 demo / 单测用 `scripts/m1-fixture.ts` **显式**把未实现
-recipe 换成 M1 模板，并在日志里打印替换对。这是调用方夹具预处理，不是渲染器降级。
+需要跑 M1 demo / 预览时，只能显式调用共享函数：
+
+```ts
+import { applyM1DemoSubstitution, M1_DEMO_ONLY } from "@video/render";
+
+const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
+// mode = M1_DEMO_ONLY
+// substitutions = [{ marker: "M1_RECIPE_SUBSTITUTED", shotId: "sh03", from: "data-viz", to: "keyword" }, ...]
+```
+
+- `scripts/m1-fixture.ts` 只是该函数的 demo 入口，保留到 M2；实现完成后删除。
+- 每次替换都记录 `M1_RECIPE_SUBSTITUTED` + `shotId`，demo 日志逐条打印，不静默。
+- **G 的预览与 D 的出片必须调用同一个 `applyM1DemoSubstitution`**，不得各端自写映射；
+  这样预览与成片是同一份降级结果。
+- 生产路径不传这个函数，`specToProps` 默认继续拒绝未实现 recipe。
 
 ## 合成链（design §9.2）
 
@@ -119,6 +135,7 @@ recipe 换成 M1 模板，并在日志里打印替换对。这是调用方夹具
 | --- | --- |
 | `src/types.ts` | `Props` 物理层类型（唯一输入） |
 | `src/assets.ts` | `AssetResolver` 接口与显式失败（不实现存储） |
+| `src/m1-demo.ts` | `M1_DEMO_ONLY` 显式 recipe 替换（仅 demo / 预览） |
 | `src/props.ts` | `validateProps` / `assertPhysicalProps`，禁语义字段 |
 | `src/adapters/fromSpec.ts` | Spec → Props；`withSize` 切画幅 |
 | `src/recipes/` | `talking-card` 与 `keyword` 两套版式 |
@@ -148,4 +165,5 @@ recipe 换成 M1 模板，并在日志里打印替换对。这是调用方夹具
 ## 测试
 
 `test/` 覆盖五类：props 守卫、字幕断行与镜头布局、Spec → Props 适配、终混参数（ducking 表达式、两章后移、无写死秒数）、
-集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、bundle 键纳入 publicDir）。均为纯计算，不需要 GPU。
+集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、M1_DEMO_ONLY marker + shotId、bundle 键纳入 publicDir）。
+共 33 项，均为纯计算，不需要 GPU。

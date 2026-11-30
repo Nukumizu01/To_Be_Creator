@@ -6,11 +6,11 @@ import { specToProps, withSize } from "../src/adapters/fromSpec";
 import type { AssetResolver } from "../src/assets";
 import { canonicalJson, contentHash } from "../src/canonical";
 import { findForbiddenKeys } from "../src/props";
-import { toM1Fixture } from "../scripts/m1-fixture";
+import { applyM1DemoSubstitution } from "../scripts/m1-fixture";
 
 const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
 const canonical = parseSpec(JSON.parse(readFileSync(fixture, "utf8")));
-const spec = toM1Fixture(canonical).spec;
+const spec = applyM1DemoSubstitution(canonical).spec;
 const chapter = spec.chapters[0]!;
 const assets: AssetResolver = (assetId) => ({ src: `assets/${assetId.slice(7, 15)}.wav` });
 

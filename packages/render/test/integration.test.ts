@@ -7,12 +7,12 @@ import { parseSpec } from "@video/spec";
 import { RecipeNotImplementedError, specToProps } from "../src/adapters/fromSpec";
 import { AssetResolverError, type AssetResolver } from "../src/assets";
 import { assertBundlePublicDir, packageRoot, publicKey, sourceKey } from "../src/pipeline/bundle";
-import { toM1Fixture } from "../scripts/m1-fixture";
+import { applyM1DemoSubstitution, M1_DEMO_ONLY, M1_RECIPE_SUBSTITUTED } from "../scripts/m1-fixture";
 
 const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
 const spec = parseSpec(JSON.parse(readFileSync(fixture, "utf8")));
 const chapter = spec.chapters[0]!;
-const m1 = toM1Fixture(spec);
+const m1 = applyM1DemoSubstitution(spec);
 const m1Chapter = m1.spec.chapters[0]!;
 const assets: AssetResolver = (assetId) => ({ src: `assets/${assetId.slice(7, 15)}` });
 
@@ -83,6 +83,19 @@ test("M1 两套 recipe 正常映射", () => {
   for (const shot of props.shots) {
     assert.ok(["talking-card", "keyword"].includes(shot.recipe));
   }
+});
+
+test("M1_DEMO_ONLY：每次替换都有 marker 与 shotId，不静默", () => {
+  assert.equal(m1.mode, M1_DEMO_ONLY);
+  assert.ok(m1.substitutions.length > 0);
+  for (const item of m1.substitutions) {
+    assert.equal(item.marker, M1_RECIPE_SUBSTITUTED);
+    assert.equal(item.mode, M1_DEMO_ONLY);
+    assert.match(item.shotId, /^sh\d{2,3}$/);
+    assert.ok(["data-viz", "code-demo"].includes(item.from));
+    assert.ok(["keyword", "talking-card"].includes(item.to));
+  }
+  assert.ok(m1.substitutions.some((item) => item.shotId === "sh03"));
 });
 
 test("publicKey 由内容决定：改名/改字节都会换键", () => {

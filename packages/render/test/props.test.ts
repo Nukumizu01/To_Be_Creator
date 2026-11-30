@@ -6,10 +6,10 @@ import { specToProps } from "../src/adapters/fromSpec";
 import type { AssetResolver } from "../src/assets";
 import { assertPhysicalProps, findForbiddenKeys, PropsError, validateProps } from "../src/props";
 import type { Props } from "../src/types";
-import { toM1Fixture } from "../scripts/m1-fixture";
+import { applyM1DemoSubstitution } from "../scripts/m1-fixture";
 
 const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
-const spec = toM1Fixture(parseSpec(JSON.parse(readFileSync(fixture, "utf8")))).spec;
+const spec = applyM1DemoSubstitution(parseSpec(JSON.parse(readFileSync(fixture, "utf8")))).spec;
 const assets: AssetResolver = (assetId) => ({ src: `assets/${assetId.slice(7, 15)}.wav` });
 const base: Props = specToProps(spec, spec.chapters[0]!, {
   maxFrames: 450,

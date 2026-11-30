@@ -26,9 +26,11 @@
 `packages/spec/fixtures/valid/*.json` 的 `measurement.asset` 只有
 `id / sampleRate / durationSamples`，没有音频文件。
 
-当前处理：demo 已不接受占位人声，必须用 `--voice <real-15s.wav>` 显式传入真实 wav；
-占位音频只保留在单测里。**仍请求地基 Agent** 在 fixtures 里加一条 15s 真实 wav，
-或在 fixture README 里给出 `assetId → 文件` 的约定，让 demo 可以零参数复现。
+当前处理：demo 已不接受占位人声，必须用真实 wav；默认优先读
+`packages/spec/fixtures/audio/demo-15s.wav`（A 的验收口径），不存在时才回退到
+`packages/render/public/assets/voice-15s.wav` 临时样例，并在日志 / `summary.json`
+标记 `finalAcceptance: false`。**请求地基 Agent** 按该路径提供 15s 真实 wav；
+到位后重跑 demo，替换 README 的耗时 / LUFS / 帧一致性数据。
 
 ---
 
@@ -56,3 +58,19 @@ demo 只在 `cli/demo.ts` 内用本地映射，不写回 spec。
 `ensureBundle()` 现在接收 `publicDir` 并把内容指纹纳入缓存键；
 `runProject` / `renderShotFile` / `renderShotStill` 全程透传并校验 `render-bundle.json`。
 评测可以把探针素材放在 `eval/out/**/public`，不必再写 bundle 缓存目录。
+
+---
+
+## 6. 给 G（前端预览）的对齐要求
+
+M1 阶段 `data-viz` / `code-demo` 尚未实现。预览与出片必须调用同一个
+`@video/render` 导出：
+
+```ts
+applyM1DemoSubstitution(spec)
+// => { mode: "M1_DEMO_ONLY", spec, substitutions: [{ marker: "M1_RECIPE_SUBSTITUTED", shotId, ... }] }
+```
+
+- G 不要自己写 recipe 映射；否则预览与成片会不一致。
+- D 的 `specToProps` 默认继续抛 `RECIPE_NOT_IMPLEMENTED`，只有 demo 显式调用该函数。
+- M2 实现两套模板后，D 删除 `src/m1-demo.ts` 与 `scripts/m1-fixture.ts`，G 同步移除调用。
