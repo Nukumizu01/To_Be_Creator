@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "LangGraph Agent：对话 → 稿子（前半段），预留 TTS / 渲染 / 评审接口",
+  "description": "LangGraph Agent：对话 → 稿件 → timed VideoSpec（中段），TTS/align/render/verify 只留接口",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -14,7 +14,7 @@
   },
   "scripts": {
     "pretest": "pnpm --filter @video/spec build",
-    "test": "tsx --test test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/replay.test.ts",
+    "test": "tsx --test test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "pnpm --filter @video/spec build && tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
@@ -23,6 +23,7 @@
     "@langchain/core": "^1.3.4",
     "@langchain/langgraph": "1.7.5",
     "@video/spec": "workspace:*",
+    "@video/tts": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -1,21 +1,25 @@
 /**
  * 对外的运行时：把 LangGraph 的 stream/Command 细节收在这里。
- *
- * v1 的 `invoke` 不返回 __interrupt__；必须用 streamMode: "updates" 捕获中断。
  */
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Command, INTERRUPT } from "@langchain/langgraph";
+import type { VideoSpec, Voice } from "@video/spec";
 import type { AgentInterrupt, Resume } from "./contracts.js";
 import { parseAgentInterrupt, parseRenderResume } from "./contracts.js";
 import type { AgentDeps, AgentTools } from "./deps.js";
 import { buildAgentGraph, type AgentGraph } from "./graph.js";
 import { MockLedger, type CreditPricing, type Ledger } from "./ledger/ledger.js";
 import { requireChatModelFromEnv, type ChatModel } from "./llm/provider.js";
+import { DEFAULT_SAMPLE_RATE, DEFAULT_VOICE } from "./spec/draft.js";
 import {
+  FakeAlignTool,
   FakeCreativeBriefTool,
   FakeRenderTool,
   FakeTtsTool,
   FakeVerifyTool,
+  type AlignTool,
   type CreativeBriefTool,
   type RenderTool,
   type TtsTool,
@@ -26,8 +30,9 @@ import type { AgentStateType } from "./state.js";
 export interface AgentRunResult {
   threadId: string;
   status: "interrupt" | "completed" | "aborted";
-  /** 只有 status=interrupt 时存在。 */
   interrupt?: AgentInterrupt;
+  /** 只有 validate 通过后存在；timed VideoSpec。 */
+  spec?: VideoSpec;
   state: AgentStateType;
 }
 
@@ -35,6 +40,9 @@ export interface CreateAgentOptions {
   model?: ChatModel;
   ledger?: Ledger;
   tools?: Partial<AgentTools>;
+  assetDir?: string;
+  voice?: Voice;
+  sampleRate?: number;
   creditPricing?: CreditPricing;
   now?: () => number;
 }
@@ -58,24 +66,25 @@ export class AgentRuntime {
   }
 
   async run(input: { threadId: string; input: string }): Promise<AgentRunResult> {
-    if (!input.threadId) throw new Error("run 需要 threadId");
-    return this.execute(input.threadId, { userInput: input.input });
+    return this.execute(threadIdOrThrow(input.threadId), { userInput: input.input });
   }
 
   async resume(input: { threadId: string; resume: Resume }): Promise<AgentRunResult> {
-    // LangGraph 的 Command 泛型带着节点名联合；运行时边界统一收窄一次。
-    return this.execute(threadIdOrThrow(input.threadId), new Command({ resume: input.resume }) as unknown);
+    return this.execute(
+      threadIdOrThrow(input.threadId),
+      new Command({ resume: input.resume }) as unknown,
+    );
   }
 
-  /** render 回调专用：只接受 render resume，避免前端误用。 */
-  async resumeRender(input: {
-    threadId: string;
-    resume: unknown;
-  }): Promise<AgentRunResult> {
+  async resumeRender(input: { threadId: string; resume: unknown }): Promise<AgentRunResult> {
     return this.resume({
       threadId: input.threadId,
       resume: parseRenderResume(input.resume),
     });
+  }
+
+  getSpec(specId: string): VideoSpec | undefined {
+    return this.deps.validatedSpecs.get(specId);
   }
 
   async getState(threadId: string): Promise<AgentStateType> {
@@ -89,11 +98,12 @@ export class AgentRuntime {
     const config = { configurable: { thread_id: threadId } };
     let interruptValue: unknown = null;
 
-    // graph.stream 的重载类型与 Command 泛型耦合；这里只把运行时值透传，边界外已校验。
-    const stream = await (this.graph.stream as (input: unknown, options: unknown) => Promise<AsyncIterable<unknown>>)(
-      graphInput,
-      { ...config, streamMode: "updates" },
-    );
+    const stream = await (
+      this.graph.stream as (
+        input: unknown,
+        options: unknown,
+      ) => Promise<AsyncIterable<unknown>>
+    )(graphInput, { ...config, streamMode: "updates" });
 
     for await (const chunk of stream) {
       const record = chunk as unknown as Record<string, unknown>;
@@ -106,12 +116,14 @@ export class AgentRuntime {
 
     const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
     const state = snapshot.values as AgentStateType;
+    const spec = state.specId ? this.deps.validatedSpecs.get(state.specId) : undefined;
 
     if (interruptValue !== null) {
       return {
         threadId,
         status: "interrupt",
         interrupt: parseAgentInterrupt(interruptValue),
+        ...(spec ? { spec } : {}),
         state,
       };
     }
@@ -119,14 +131,22 @@ export class AgentRuntime {
     return {
       threadId,
       status: state.abortReason ? "aborted" : "completed",
+      ...(spec ? { spec } : {}),
       state,
     };
   }
 }
 
 export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
+  const assetDir = options.assetDir ?? join(tmpdir(), "video-agent-assets");
+  const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
+  const voice = options.voice ?? { ...DEFAULT_VOICE };
+
   const tools: AgentTools = {
-    tts: (options.tools?.tts ?? new FakeTtsTool()) as TtsTool,
+    tts: (options.tools?.tts ??
+      new FakeTtsTool({ assetDir, sampleRate })) as TtsTool,
+    align: (options.tools?.align ??
+      new FakeAlignTool({ sampleRate })) as AlignTool,
     render: (options.tools?.render ?? new FakeRenderTool()) as RenderTool,
     verify: (options.tools?.verify ?? new FakeVerifyTool()) as VerifyTool,
     goodVido: (options.tools?.goodVido ?? new FakeCreativeBriefTool()) as CreativeBriefTool,
@@ -136,6 +156,11 @@ export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
     model: options.model ?? requireChatModelFromEnv(),
     ledger: options.ledger ?? new MockLedger(),
     tools,
+    assetDir,
+    voice,
+    sampleRate,
+    pcmCache: new Map<string, Int16Array>(),
+    validatedSpecs: new Map<string, VideoSpec>(),
     ...(options.creditPricing ? { creditPricing: options.creditPricing } : {}),
     ...(options.now ? { now: options.now } : {}),
   };

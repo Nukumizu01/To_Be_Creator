@@ -65,9 +65,9 @@ export function makeLlmCallBudget(budget: BudgetState): LlmCallBudget {
 }
 
 export class BudgetExceededError extends Error {
-  readonly kind: "turns" | "llmCalls";
+  readonly kind: "turns" | "llmCalls" | "ttsCalls";
 
-  constructor(kind: "turns" | "llmCalls", message: string) {
+  constructor(kind: "turns" | "llmCalls" | "ttsCalls", message: string) {
     super(message);
     this.name = "BudgetExceededError";
     this.kind = kind;
@@ -83,5 +83,15 @@ export function assertLlmCallAllowed(budget: LlmCallBudget): void {
 export function assertTurnAllowed(turns: number): void {
   if (turns > LIMITS.maxTurns) {
     throw new BudgetExceededError("turns", `对话轮次预算已用完（${turns}/${LIMITS.maxTurns}）`);
+  }
+}
+
+/** TTS 预算是段级的（design §8.4 maxTtsCalls）。 */
+export function assertTtsCallsAllowed(current: number, additional: number): void {
+  if (current + additional > LIMITS.maxTtsCalls) {
+    throw new BudgetExceededError(
+      "ttsCalls",
+      `TTS 调用预算不足：已用 ${current}，本次 ${additional}，上限 ${LIMITS.maxTtsCalls}`,
+    );
   }
 }

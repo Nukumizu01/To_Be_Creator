@@ -1,7 +1,8 @@
 /**
  * 条件边（纯函数，可单测）。
  *
- * 铁律：节点里不写门槛判断；预算、拒绝回环、abort 都在这里决定。
+ * 前半段：intake → brief → outline → script；
+ * 中段：script → split → synth → concat → align → shots → resolve → validate。
  */
 
 import { END } from "@langchain/langgraph";
@@ -13,6 +14,13 @@ export type RouteTarget =
   | "writeOutline"
   | "confirmOutline"
   | "writeScript"
+  | "split"
+  | "synth"
+  | "concat"
+  | "align"
+  | "shots"
+  | "resolve"
+  | "validate"
   | typeof END;
 
 export function afterIntake(state: AgentStateType): RouteTarget {
@@ -20,10 +28,6 @@ export function afterIntake(state: AgentStateType): RouteTarget {
   return "confirmBrief";
 }
 
-/**
- * brief 拒绝 → 回 confirmBrief（带 patch 的草稿会再次展示）；
- * 批准 → outline。没有 brief 说明 intake 失败过，直接结束。
- */
 export function afterConfirmBrief(state: AgentStateType): RouteTarget {
   if (state.abortReason) return END;
   if (state.briefApproved && state.brief) return "writeOutline";
@@ -31,17 +35,12 @@ export function afterConfirmBrief(state: AgentStateType): RouteTarget {
   return END;
 }
 
-/** 第一次生成或重生成后，都必须再确认一次。 */
 export function afterOutline(state: AgentStateType): RouteTarget {
   if (state.abortReason) return END;
   if (!state.outline) return END;
   return "confirmOutline";
 }
 
-/**
- * outline 拒绝 → **必须回 outline 重生成**，不能回到 confirmOutline 空转。
- * confirmOutline 节点会保证拒绝时至少写入一条重生成指令。
- */
 export function afterConfirmOutline(state: AgentStateType): RouteTarget {
   if (state.abortReason) return END;
   if (state.outlineApproved && state.outline) return "writeScript";
@@ -49,8 +48,43 @@ export function afterConfirmOutline(state: AgentStateType): RouteTarget {
   return END;
 }
 
-/** 前半段到 script 结束；后续 tts / render / verify 由下一段图接。 */
 export function afterScript(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.script ? "split" : END;
+}
+
+export function afterSplit(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.specDraft ? "synth" : END;
+}
+
+export function afterSynth(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.specDraft ? "concat" : END;
+}
+
+export function afterConcat(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.specDraft?.chapter.segments ? "align" : END;
+}
+
+export function afterAlign(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  const words = state.specDraft?.chapter.measurement?.words;
+  return words && words.length > 0 ? "shots" : END;
+}
+
+export function afterShots(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.specDraft?.chapter.shots ? "resolve" : END;
+}
+
+export function afterResolve(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.specDraft?.chapter.shots ? "validate" : END;
+}
+
+export function afterValidate(state: AgentStateType): RouteTarget {
   if (state.abortReason) return END;
   return END;
 }
