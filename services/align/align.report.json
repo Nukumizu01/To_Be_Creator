@@ -1,0 +1,111 @@
+{
+  "ok": true,
+  "wavPath": "C:\\Users\\ASUS\\.local\\share\\opencode\\worktree\\ce94d0\\sunny-river\\services\\align\\out\\acceptance_3seg.wav",
+  "sampleRate": 32000,
+  "durationSamples": 650847,
+  "durationMs": 20339,
+  "model": "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn",
+  "device": "cpu",
+  "elapsedMs": 3417,
+  "partial": false,
+  "checks": {
+    "wordsMonotonic": true,
+    "coverageComplete": true,
+    "expectedWords": 76,
+    "actualWords": 76,
+    "firstWordAtSegmentStart": true,
+    "lastWordAtSegmentEnd": true,
+    "globalAdjustments": 0
+  },
+  "warnings": [],
+  "errors": [],
+  "segments": [
+    {
+      "id": "s001",
+      "text": "人们为何选择沉睡？我想。 是因为害怕从梦中醒来。",
+      "spokenChars": 20,
+      "window": {
+        "startMs": 0,
+        "endMs": 5763,
+        "startSample": 0,
+        "endSample": 184415,
+        "padMs": 60
+      },
+      "segment": {
+        "startMs": 0,
+        "endMs": 5703,
+        "startSample": 0,
+        "endSample": 182495
+      },
+      "words": 20,
+      "measured": 20,
+      "estimated": 0,
+      "hitRate": 1.0,
+      "meanScore": 0.9727,
+      "minScore": 0.908,
+      "leadOffsetMs": 100,
+      "tailOffsetMs": 201,
+      "rawChars": 20,
+      "elapsedMs": 1190,
+      "warnings": []
+    },
+    {
+      "id": "s002",
+      "text": "别回头。我确定他的目标就是你，从我们和加拉赫先生告别起就没跟丢过",
+      "spokenChars": 30,
+      "window": {
+        "startMs": 6243,
+        "endMs": 13963,
+        "startSample": 199775,
+        "endSample": 446815,
+        "padMs": 60
+      },
+      "segment": {
+        "startMs": 6303,
+        "endMs": 13903,
+        "startSample": 201695,
+        "endSample": 444895
+      },
+      "words": 30,
+      "measured": 30,
+      "estimated": 0,
+      "hitRate": 1.0,
+      "meanScore": 0.9749,
+      "minScore": 0.854,
+      "leadOffsetMs": 40,
+      "tailOffsetMs": 181,
+      "rawChars": 30,
+      "elapsedMs": 1240,
+      "warnings": []
+    },
+    {
+      "id": "s003",
+      "text": "前面就是苏乐达主题休闲区艾迪恩公园。这里人多，要跟紧我哦。",
+      "spokenChars": 26,
+      "window": {
+        "startMs": 14143,
+        "endMs": 20339,
+        "startSample": 452575,
+        "endSample": 650847,
+        "padMs": 60
+      },
+      "segment": {
+        "startMs": 14203,
+        "endMs": 20339,
+        "startSample": 454495,
+        "endSample": 650847
+      },
+      "words": 26,
+      "measured": 25,
+      "estimated": 1,
+      "hitRate": 0.9615,
+      "meanScore": 0.8833,
+      "minScore": 0.009,
+      "leadOffsetMs": 100,
+      "tailOffsetMs": 201,
+      "rawChars": 26,
+      "elapsedMs": 985,
+      "warnings": []
+    }
+  ]
+}
