@@ -1,0 +1,56 @@
+{
+  "ok": true,
+  "wavPath": "out/voice.wav",
+  "sampleRate": 32000,
+  "durationSamples": 64000,
+  "durationMs": 2000,
+  "model": "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn",
+  "device": "cpu",
+  "elapsedMs": 812,
+  "partial": false,
+  "checks": {
+    "wordsMonotonic": true,
+    "coverageComplete": true,
+    "expectedWords": 6,
+    "actualWords": 6,
+    "firstWordAtSegmentStart": true,
+    "lastWordAtSegmentEnd": true,
+    "globalAdjustments": 0,
+    "segmentsComplete": true,
+    "requestedSegments": 1,
+    "failedSegments": []
+  },
+  "warnings": [],
+  "errors": [],
+  "segments": [
+    {
+      "id": "s001",
+      "text": "今天天气不错。",
+      "spokenChars": 6,
+      "window": {
+        "startMs": 0,
+        "endMs": 2000,
+        "startSample": 0,
+        "endSample": 64000,
+        "padMs": 60
+      },
+      "segment": {
+        "startMs": 0,
+        "endMs": 2000,
+        "startSample": 0,
+        "endSample": 64000
+      },
+      "words": 6,
+      "measured": 6,
+      "estimated": 0,
+      "hitRate": 1.0,
+      "meanScore": 0.9317,
+      "minScore": 0.9,
+      "leadOffsetMs": 0,
+      "tailOffsetMs": 0,
+      "rawChars": 6,
+      "elapsedMs": 812,
+      "warnings": []
+    }
+  ]
+}

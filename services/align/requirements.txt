@@ -1,0 +1,25 @@
+# services/align — WhisperX forced alignment sidecar (CPU only)
+#
+# Install with setup.ps1, which runs:
+#   uv pip install -r requirements.txt --torch-backend=cpu
+# so every torch* package comes from the CPU wheel index.
+#
+# 为什么标准库不够: 强制对齐需要 wav2vec2 CTC 声学模型推理（torch），
+# 逐字帧级对齐算法在 whisperx 内部实现，纯 Python 标准库无法完成。
+
+# --- 对齐核心（固定版本，避免 resolver 漂移） ---
+torch==2.8.0
+torchaudio==2.8.0
+torchvision==0.23.0
+whisperx==3.8.6
+
+# --- 音频读取（不依赖 ffmpeg；本机没有 ffmpeg） ---
+soundfile==0.13.1
+numpy==2.2.6
+
+# --- HTTP sidecar ---
+fastapi==0.121.2
+uvicorn==0.38.0
+
+# --- 测试 ---
+pytest==9.0.1

@@ -1,0 +1,14 @@
+{
+  "wavPath": "D:\\work\\voice.wav",
+  "language": "zh",
+  "windowPadMs": 60,
+  "minScore": 0.5,
+  "segments": [
+    {
+      "id": "s001",
+      "text": "今天天气不错。",
+      "startSample": 0,
+      "endSample": 64000
+    }
+  ]
+}

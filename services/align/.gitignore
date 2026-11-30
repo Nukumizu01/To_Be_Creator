@@ -1,0 +1,7 @@
+# services/align 只允许测试与脚本写 out/，产物不进 git
+.venv/
+out/
+__pycache__/
+*.pyc
+.pytest_cache/
+install.log
