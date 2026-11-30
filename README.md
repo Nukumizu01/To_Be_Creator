@@ -94,7 +94,8 @@ pnpm eval                             # 评测 golden set + CI 门禁；eval/ �
 
 ### 3.1 TTS 推理服务启动（M1 试运行前置）
 
-TTS 不是 Node 服务，而是 GPT-SoVITS 的 `api_v2.py`。**必须从 GPT-SoVITS 引擎根目录启动**，
+TTS 不是 Node 服务，而是 GPT-SoVITS 的 `api_v2.py`。引擎根目录不在仓库内，用
+`GSV_ROOT` / `GSV_PYTHON` 环境变量定位，**不要把 worktree 路径写死**。
 `-c` 指向本仓库的 profile 配置；权重路径相对引擎根目录，换机器不要改成绝对路径。
 
 | profile | 配置文件 | version | GPT 权重 | SoVITS 权重 |
@@ -102,16 +103,22 @@ TTS 不是 Node 服务，而是 GPT-SoVITS 的 `api_v2.py`。**必须从 GPT-SoV
 | `firefly` | `packages/tts/config/tts_infer.firefly.yaml` | `v2` | `GPT_weights/Firefly-e15.ckpt` | `SoVITS_weights/Firefly_e12_s1404.pth` |
 | `silverwolf` | `packages/tts/config/tts_infer.silverwolf.yaml` | `v2Pro` | `GPT_weights_v2Pro/SliverWolf-e15.ckpt` | `SoVITS_weights_v2Pro/SliverWolf_e8_s160.pth` |
 
-```bash
-# 在 GPT-SoVITS 引擎根目录执行；<repo> 换成本仓库绝对路径
-python api_v2.py -c <repo>/packages/tts/config/tts_infer.firefly.yaml -p 9880
-python api_v2.py -c <repo>/packages/tts/config/tts_infer.silverwolf.yaml -p 9880
+```powershell
+# 引擎路径按本机安装填写；<repo> 换成本仓库根目录
+$env:GSV_ROOT="D:\Soft\GPT-SoVITS\GPT-SoVITS-v2pro-20250604-nvidia50"
+$env:GSV_PYTHON="$env:GSV_ROOT\runtime\python.exe"
+
+# Firefly v2
+& $env:GSV_PYTHON "$env:GSV_ROOT\api_v2.py" -c <repo>\packages\tts\config\tts_infer.firefly.yaml -p 9880
+
+# SliverWolf v2Pro
+& $env:GSV_PYTHON "$env:GSV_ROOT\api_v2.py" -c <repo>\packages\tts\config\tts_infer.silverwolf.yaml -p 9880
 ```
 
+- `GSV_ROOT` / `GSV_PYTHON` 由运行环境注入，不提交到仓库；换机器只改环境变量。
 - 端口固定 `9880`，调用入口是 `POST http://127.0.0.1:9880/tts`。
-- Windows 也可用引擎自带解释器：`runtime\python.exe -I api_v2.py -c <repo>\packages\tts\config\tts_infer.<profile>.yaml -p 9880`。
-- GPT-SoVITS 自带的默认 `tts_infer.yaml` **只作兜底，不作为生产真相源**；生产必须显式 `-c` 上表 profile。
-- 推荐用 `pnpm --filter @video/tts gsv:serve -- firefly 9880` 或 `pnpm --filter @video/tts gsv:serve -- silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
+- GPT-SoVITS 自带的默认 `tts_infer.yaml` **只作兜底，不作为生产真相源**；生产调用必须用 `-c` 显式指定上表 profile。
+- 也可用封装命令 `pnpm --filter @video/tts gsv:serve -- firefly 9880` / `pnpm --filter @video/tts gsv:serve -- silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
 
 ---
 
