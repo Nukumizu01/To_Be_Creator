@@ -92,6 +92,27 @@ pnpm eval                             # 评测 golden set + CI 门禁；eval/ �
 待合并模块（不在本 README 承诺可用）：`@video/align`、`infra`、`@video/verify`、`@video/eval`、`@video/web`。
 各模块自己的命令、输入契约与性能数据以对应目录的 `README.md` 为准。
 
+### 3.1 TTS 推理服务启动（M1 试运行前置）
+
+TTS 不是 Node 服务，而是 GPT-SoVITS 的 `api_v2.py`。**必须从 GPT-SoVITS 引擎根目录启动**，
+`-c` 指向本仓库的 profile 配置；权重路径相对引擎根目录，换机器不要改成绝对路径。
+
+| profile | 配置文件 | version | GPT 权重 | SoVITS 权重 |
+|---|---|---|---|---|
+| `firefly` | `packages/tts/config/tts_infer.firefly.yaml` | `v2` | `GPT_weights/Firefly-e15.ckpt` | `SoVITS_weights/Firefly_e12_s1404.pth` |
+| `silverwolf` | `packages/tts/config/tts_infer.silverwolf.yaml` | `v2Pro` | `GPT_weights_v2Pro/SliverWolf-e15.ckpt` | `SoVITS_weights_v2Pro/SliverWolf_e8_s160.pth` |
+
+```bash
+# 在 GPT-SoVITS 引擎根目录执行；<repo> 换成本仓库绝对路径
+python api_v2.py -c <repo>/packages/tts/config/tts_infer.firefly.yaml -p 9880
+python api_v2.py -c <repo>/packages/tts/config/tts_infer.silverwolf.yaml -p 9880
+```
+
+- 端口固定 `9880`，调用入口是 `POST http://127.0.0.1:9880/tts`。
+- Windows 也可用引擎自带解释器：`runtime\python.exe -I api_v2.py -c <repo>\packages\tts\config\tts_infer.<profile>.yaml -p 9880`。
+- GPT-SoVITS 自带的默认 `tts_infer.yaml` **只作兜底，不作为生产真相源**；生产必须显式 `-c` 上表 profile。
+- 推荐用 `pnpm --filter @video/tts gsv:serve -- firefly 9880` 或 `pnpm --filter @video/tts gsv:serve -- silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
+
 ---
 
 ## 4. Spec v0.3：一条音频、一条词流、一组镜头
@@ -260,6 +281,7 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 | `@fontsource/noto-sans-sc` | runtime | 中文字体随 bundle 打包，避免依赖系统字体导致跨机渲染不一致 |
 | `zod` | runtime | props 严格校验（未知字段直接拒），与 `@video/spec` 同版本 |
 | `@video/spec`（workspace） | dev | demo 适配器读 fixture / `sampleToFrame`；运行时不查库 |
+| `@video/tts`（workspace） | runtime | **唯一 WAV 编码器**：`encodeWav` / `writeWav` / `parseWav`，render 不再自带 RIFF 写入 |
 | `typescript` / `tsx` / `@types/node` / `@types/react` / `@types/react-dom` | dev | 类型与测试工具链 |
 
 ### 7.4 `@video/agent`
@@ -270,6 +292,17 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 | `@video/spec`（workspace） | runtime | `MAX_SEGMENT_CHARS` 与 `VideoSpec` 类型，保证 32 字/时间口径不漂 |
 | `zod` | runtime | LLM 结构化输出与 Agent state 校验，同 spec 版本 |
 | `typescript` / `tsx` / `@types/node` | dev | 类型与测试工具链 |
+
+### 7.5 `@video/tts` 作为跨包 WAV 编码器
+
+`@video/tts` 不只服务 TTS：它同时是 `@video/render` 与 `@video/eval` 的 workspace 依赖，
+提供**唯一**的 WAV 编码/解析实现（`encodeWav` / `writeWav` / `parseWav`）。
+44 字节 RIFF 头、PCM16 写入、data chunk 边界只维护一份，避免 render / eval 各自实现后字节漂移。
+
+| 引用方 | 依赖类型 | 用途 |
+|---|---|---|
+| `@video/render` | runtime workspace | 写测试/占位 WAV、读回 fragment，保证 mux 前字节一致 |
+| `@video/eval` | runtime workspace | 合成与评分时写 WAV，保证与 render 使用同一编码器 |
 
 没有引入测试框架（统一 `node:test` + `node:assert`），也没有引入 bundler。
 
