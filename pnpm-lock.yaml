@@ -37,6 +37,18 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  infra:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/render:
     dependencies:
       '@fontsource/noto-sans-sc':
