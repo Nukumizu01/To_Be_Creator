@@ -57,7 +57,7 @@ const voice = resolveVoiceProfile(getVoiceProfile(profileName), DEFAULT_GSV_PARA
 const expected = expectedHandshake(voice);
 
 const root = engineRoot();
-const pythonPath = path.join(root, "runtime", "python.exe");
+const pythonPath = process.env["GSV_PYTHON"]?.trim() || path.join(root, "runtime", "python.exe");
 const python = existsSync(pythonPath) ? pythonPath : "python";
 const configPath = voice.configPath;
 // api_v2 的 TTS_Config.save_configs() 会在启动时**原地重写** -c 指向的文件

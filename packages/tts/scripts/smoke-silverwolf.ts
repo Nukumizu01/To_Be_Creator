@@ -90,6 +90,7 @@ const summary = {
   })),
   firstRun: {
     synthCalls: first.synthCalls,
+    fragmentCount: first.fragmentCount,
     httpCalls: firstHttpCalls,
     synthElapsedMs: first.synthElapsedMs,
     elapsedMs: first.elapsedMs,
