@@ -3,3 +3,7 @@ dist/
 *.db
 *.db-wal
 *.db-shm
+
+# 根 .gitignore 的 `assets/` 是“素材产物”规则；这里放行源码目录 infra/src/assets
+!src/assets/
+!src/assets/**

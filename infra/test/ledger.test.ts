@@ -313,6 +313,43 @@ test("totals 对账：扣费/退款/发放/平台成本分列", () => {
   }
 });
 
+test("provider 成本：整数微美元落库，不参与扣费", () => {
+  const db = memoryDb();
+  try {
+    const { userId, ledger } = seedUser(db, { balanceMicro: 10_000 });
+    const result = ledger.chargeOnce("call-provider", { in: 10, out: 5 }, "0.1", {
+      ...ctx,
+      userId,
+      providerCostMicroUsd: 12_345,
+    });
+    assert.equal(result.status, "charged");
+    assert.equal(balanceOf(db, userId), 9_000);
+
+    const event = ledger.listUsage({ userId, reason: "llm" })[0]!;
+    assert.equal(event.providerCostMicroUsd, 12_345);
+    assert.equal(ledger.totals({ userId }).providerCostMicroUsd, 12_345);
+
+    assert.throws(
+      () =>
+        ledger.chargeOnce("call-provider-bad", { in: 1, out: 1 }, "0.0001", {
+          ...ctx,
+          userId,
+          providerCostMicroUsd: 1.5,
+        }),
+      /非负整数微美元/,
+    );
+    assert.throws(
+      () =>
+        db
+          .prepare("UPDATE usage_events SET provider_cost_micro_usd = 1.5 WHERE call_id = 'call-provider'")
+          .run(),
+      /CHECK constraint failed/,
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test("账本实例可复用 prepared statement；外部直接改负数被 CHECK 拦下", () => {
   const db = memoryDb();
   try {

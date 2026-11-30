@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { LocalStorage } from "../src/storage/local.js";
@@ -10,6 +10,7 @@ import { signRequest, presignUrl } from "../src/storage/sigv4.js";
 import { ObjectNotFoundError, StorageError, assertValidKey } from "../src/storage/types.js";
 import { parseListObjectsV2 } from "../src/storage/xml.js";
 import { tempDir } from "./helpers.js";
+import { startMockS3 } from "./mock-s3.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -100,114 +101,6 @@ test("预签名 URL：包含签名四件套且有效期受限", () => {
   assert.equal(parsed.searchParams.get("X-Amz-SignedHeaders"), "content-type;host");
   assert.match(parsed.searchParams.get("X-Amz-Signature")!, /^[0-9a-f]{64}$/);
 });
-
-interface MockObject {
-  body: Uint8Array;
-  contentType: string;
-}
-
-function startMockS3(bucket: string) {
-  const objects = new Map<string, MockObject>();
-  const requests: { method: string; url: string; headers: IncomingMessage["headers"]; body?: Uint8Array }[] = [];
-
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
-      const body = Buffer.concat(chunks);
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      requests.push({ method: req.method ?? "", url: req.url ?? "", headers: req.headers, body: new Uint8Array(body) });
-
-      const path = decodeURIComponent(url.pathname);
-      const key = path.split("/").slice(2).join("/");
-
-      if (req.method === "GET" && url.searchParams.get("list-type") === "2") {
-        const prefix = url.searchParams.get("prefix") ?? "";
-        const contents = [...objects.entries()]
-          .filter(([objectKey]) => objectKey.startsWith(prefix))
-          .map(
-            ([objectKey, object]) =>
-              `<Contents><Key>${escapeXml(objectKey)}</Key><LastModified>2026-01-01T00:00:00.000Z</LastModified>` +
-              `<ETag>"${sha256(object.body)}"</ETag><Size>${object.body.byteLength}</Size></Contents>`,
-          )
-          .join("");
-        const xml = `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${bucket}</Name><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`;
-        res.writeHead(200, { "content-type": "application/xml" });
-        res.end(xml);
-        return;
-      }
-
-      if (req.method === "PUT") {
-        objects.set(key, { body: new Uint8Array(body), contentType: String(req.headers["content-type"] ?? "") });
-        res.writeHead(200, { etag: `"${sha256(new Uint8Array(body))}"` });
-        res.end();
-        return;
-      }
-
-      const object = objects.get(key);
-      if (req.method === "HEAD") {
-        if (!object) {
-          res.writeHead(404);
-          res.end();
-          return;
-        }
-        res.writeHead(200, {
-          "content-length": String(object.body.byteLength),
-          etag: `"${sha256(object.body)}"`,
-          "last-modified": "Thu, 01 Jan 2026 00:00:00 GMT",
-          "content-type": object.contentType,
-        });
-        res.end();
-        return;
-      }
-
-      if (req.method === "GET") {
-        if (!object) {
-          res.writeHead(404, { "content-type": "application/xml" });
-          res.end("<Error><Code>NoSuchKey</Code></Error>");
-          return;
-        }
-        res.writeHead(200, { "content-length": String(object.body.byteLength), "content-type": object.contentType });
-        res.end(Buffer.from(object.body));
-        return;
-      }
-
-      if (req.method === "DELETE") {
-        if (!object) {
-          res.writeHead(404);
-          res.end();
-          return;
-        }
-        objects.delete(key);
-        res.writeHead(204);
-        res.end();
-        return;
-      }
-
-      res.writeHead(405);
-      res.end();
-    });
-  });
-
-  return new Promise<{
-    endpoint: string;
-    requests: typeof requests;
-    close: () => Promise<void>;
-  }>((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      resolve({
-        endpoint: `http://127.0.0.1:${port}`,
-        requests,
-        close: () => new Promise<void>((done) => server.close(() => done())),
-      });
-    });
-  });
-}
-
-function escapeXml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 test("S3 兼容适配器：真实 HTTP 往返（PUT/GET/HEAD/LIST/DELETE）+ 请求已签名", async () => {
   const mock = await startMockS3("bucket");

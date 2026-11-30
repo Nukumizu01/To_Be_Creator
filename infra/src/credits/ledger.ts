@@ -48,6 +48,8 @@ export interface ChargeContext {
   projectId?: string;
   /** 是否允许使用试用券（默认 true） */
   allowTrial?: boolean;
+  /** 供应商成本（整数微美元，1 USD = 1_000_000）；只记账，不参与扣费 */
+  providerCostMicroUsd?: number;
 }
 
 export interface ChargeResult {
@@ -82,6 +84,8 @@ export interface UsageEvent {
   balanceAfterMicro: number;
   trialAfterMicro: number;
   platformCostMicro: number;
+  /** 供应商成本（整数微美元）；llm/platform 行都可能非 0，与扣费无关 */
+  providerCostMicroUsd: number;
   createdAt: number;
 }
 
@@ -156,6 +160,7 @@ interface UsageRow {
   balance_after_micro: number;
   trial_after_micro: number;
   platform_cost_micro: number;
+  provider_cost_micro_usd: number;
   created_at: number;
 }
 
@@ -177,6 +182,7 @@ interface NewUsageEvent {
   balanceAfterMicro: number;
   trialAfterMicro: number;
   platformCostMicro: number;
+  providerCostMicroUsd: number;
   createdAt: number;
 }
 
@@ -210,6 +216,7 @@ function mapEvent(row: UsageRow): UsageEvent {
     balanceAfterMicro: row.balance_after_micro,
     trialAfterMicro: row.trial_after_micro,
     platformCostMicro: row.platform_cost_micro,
+    providerCostMicroUsd: row.provider_cost_micro_usd,
     createdAt: row.created_at,
   };
 }
@@ -291,6 +298,7 @@ export class Ledger {
     const amount = parseCredits(cost);
     if (!context.userId) throw new LedgerError("chargeOnce 需要 context.userId");
     if (!context.node) throw new LedgerError("chargeOnce 需要 context.node（trace 归属）");
+    const providerCostMicroUsd = assertMicroUsd(context.providerCostMicroUsd ?? 0, "providerCostMicroUsd");
 
     return withBusyRetry(() =>
       withTransaction(this.#db, () => {
@@ -335,6 +343,7 @@ export class Ledger {
           balanceAfterMicro: balanceAfter,
           trialAfterMicro: trialAfter,
           platformCostMicro: 0,
+          providerCostMicroUsd,
           createdAt: now,
         });
 
@@ -473,6 +482,7 @@ export class Ledger {
           balanceAfterMicro: balanceAfter,
           trialAfterMicro: trialAfter,
           platformCostMicro: 0,
+          providerCostMicroUsd: original.provider_cost_micro_usd,
           createdAt: this.#now(),
         });
 
@@ -553,6 +563,7 @@ export class Ledger {
           balanceAfterMicro: balanceAfter,
           trialAfterMicro: trialAfter,
           platformCostMicro: 0,
+          providerCostMicroUsd: 0,
           createdAt: now,
         });
 
@@ -580,6 +591,8 @@ export class Ledger {
     model?: string;
     jobId?: string;
     projectId?: string;
+    /** 供应商成本（整数微美元）；只记账，不参与扣费 */
+    providerCostMicroUsd?: number;
   }): { status: "recorded" | "duplicate"; eventId: string; platformCostMicro: number; balanceAfterMicro: number } {
     assertCallId(request.callId);
     assertTokenUsage(request.tokens);
@@ -620,6 +633,7 @@ export class Ledger {
           balanceAfterMicro: account.balanceMicro,
           trialAfterMicro: account.trialMicro,
           platformCostMicro: platformCost,
+          providerCostMicroUsd: assertMicroUsd(request.providerCostMicroUsd ?? 0, "providerCostMicroUsd"),
           createdAt: this.#now(),
         });
 
@@ -642,8 +656,9 @@ export class Ledger {
       `INSERT INTO usage_events
          (id, call_id, user_id, project_id, job_id, node, model, reason,
           tokens_in, tokens_out, credits_micro, paid_micro, trial_micro,
-          balance_after_micro, trial_after_micro, platform_cost_micro, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          balance_after_micro, trial_after_micro, platform_cost_micro,
+          provider_cost_micro_usd, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       row.id,
       row.callId,
@@ -661,6 +676,7 @@ export class Ledger {
       row.balanceAfterMicro,
       row.trialAfterMicro,
       row.platformCostMicro,
+      row.providerCostMicroUsd,
       row.createdAt,
     );
   }
@@ -725,6 +741,7 @@ export class Ledger {
            COALESCE(SUM(CASE WHEN reason = 'llm' THEN -credits_micro END), 0) AS charged_micro,
            COALESCE(SUM(CASE WHEN reason = 'refund' THEN credits_micro END), 0) AS refunded_micro,
            COALESCE(SUM(platform_cost_micro), 0) AS platform_cost_micro,
+           COALESCE(SUM(provider_cost_micro_usd), 0) AS provider_cost_micro_usd,
            COALESCE(SUM(CASE WHEN reason = 'grant' THEN credits_micro END), 0) AS granted_micro
          FROM usage_events ${where}`,
       )
@@ -733,6 +750,7 @@ export class Ledger {
       charged_micro: number;
       refunded_micro: number;
       platform_cost_micro: number;
+      provider_cost_micro_usd: number;
       granted_micro: number;
     };
     return {
@@ -740,8 +758,23 @@ export class Ledger {
       chargedMicro: row.charged_micro,
       refundedMicro: row.refunded_micro,
       platformCostMicro: row.platform_cost_micro,
+      providerCostMicroUsd: row.provider_cost_micro_usd,
       grantedMicro: row.granted_micro,
     };
+  }
+
+  /** 幂等键是否已存在（任意 reason）。 */
+  hasCallId(callId: string): boolean {
+    const row = this.#db.prepare("SELECT 1 AS found FROM usage_events WHERE call_id = ?").get(callId) as
+      | { found: number }
+      | undefined;
+    return row !== undefined;
+  }
+
+  /** 按 callId 读事件（Agent 适配器在 duplicate 时需要原始金额）。 */
+  getEventByCallId(callId: string): UsageEvent | null {
+    const row = this.#findByCallId(callId);
+    return row ? mapEvent(row) : null;
   }
 }
 
@@ -750,6 +783,13 @@ function assertCallId(callId: string): void {
     throw new LedgerError("callId 不能为空（幂等键）");
   }
   if (callId.length > 256) throw new LedgerError(`callId 过长（>256）: ${callId.slice(0, 32)}…`);
+}
+
+function assertMicroUsd(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new LedgerError(`${label} 必须是非负整数微美元，收到 ${String(value)}`);
+  }
+  return value;
 }
 
 /** node:sqlite 的 run() 返回 { changes }（number | bigint 视版本而定） */

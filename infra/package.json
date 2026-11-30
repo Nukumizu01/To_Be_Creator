@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
     "./credits": "./src/credits/index.ts",
+    "./assets": "./src/assets/index.ts",
     "./auth": "./src/auth/index.ts",
     "./storage": "./src/storage/index.ts",
     "./trace": "./src/trace/index.ts"
@@ -20,7 +21,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/units.test.ts test/migrate.test.ts test/repos.test.ts test/ledger.test.ts test/ledger-concurrency.test.ts test/auth.test.ts test/storage.test.ts test/trace.test.ts",
+    "test": "tsx --test test/units.test.ts test/migrate.test.ts test/repos.test.ts test/ledger.test.ts test/ledger-concurrency.test.ts test/agent-ledger.test.ts test/auth.test.ts test/storage.test.ts test/assets.test.ts test/trace.test.ts",
     "db:up": "tsx src/cli/db.ts up",
     "db:down": "tsx src/cli/db.ts down",
     "db:status": "tsx src/cli/db.ts status",

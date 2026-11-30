@@ -12,7 +12,7 @@
 ```bash
 pnpm install                                   # 根目录；infra 已加入 pnpm-workspace
 pnpm --filter @video/infra typecheck
-pnpm --filter @video/infra test                # 51 个测试，含 4 进程 × 25 并发扣费
+pnpm --filter @video/infra test                # 63 个测试，含 4 进程 × 25 并发扣费
 
 pnpm --filter @video/infra db:up               # 迁移（默认 .data/vibe.db）
 pnpm --filter @video/infra db:status
@@ -39,7 +39,8 @@ pnpm --filter @video/infra db:reset            # 删库 + 重新迁移
 infra/
 ├─ migrations/
 │  ├─ 0001_init.up.sql        # 7 张业务表 + 索引 + CHECK
-│  └─ 0001_init.down.sql      # 完全对称的 down
+│  ├─ 0001_init.down.sql      # 完全对称的 down
+│  └─ 0002_usage_provider_cost.up.sql / .down.sql   # provider_cost_micro_usd
 ├─ src/
 │  ├─ db/
 │  │  ├─ open.ts              # node:sqlite 连接 + PRAGMA（WAL/busy_timeout/foreign_keys）
@@ -48,7 +49,11 @@ infra/
 │  │  └─ repos/{users,specs,jobs}.ts
 │  ├─ credits/
 │  │  ├─ units.ts             # 整数微积分：解析/格式化/代价换算
-│  │  └─ ledger.ts            # chargeOnce / canAfford / refund / grant / platform 重试
+│  │  ├─ ledger.ts            # chargeOnce / canAfford / refund / grant / platform 重试
+│  │  └─ agent-ledger.ts      # apps/agent Ledger 适配器（callId 透传）
+│  ├─ assets/
+│  │  ├─ store.ts             # putAsset / resolveAsset / assetPath（内容寻址）
+│  │  └─ render.ts            # 给 packages/render 的 {src,file?} 解析器
 │  ├─ auth/
 │  │  ├─ identifiers.ts       # 邮箱/手机号归一化
 │  │  ├─ passwords.ts         # scrypt
@@ -102,8 +107,9 @@ infra/
 - 状态机单向：`queued → running → succeeded | failed`，`queued|running → canceled`
 
 ### usage_events（计费唯一真相，只追加）
-`id, call_id UNIQUE, user_id, project_id, job_id, node, model, reason, tokens_in, tokens_out, credits_micro, paid_micro, trial_micro, balance_after_micro, trial_after_micro, platform_cost_micro, created_at`
+`id, call_id UNIQUE, user_id, project_id, job_id, node, model, reason, tokens_in, tokens_out, credits_micro, paid_micro, trial_micro, balance_after_micro, trial_after_micro, platform_cost_micro, provider_cost_micro_usd, created_at`
 - `reason ∈ llm | platform | refund | grant`
+- `provider_cost_micro_usd`：供应商成本（整数微美元，1 USD = 1_000_000），只做内部核算，不参与扣费
 - 恒等式：`credits_micro =`（llm: `-(paid+trial)`；platform: `0`；refund/grant: `paid+trial`）
 - `platform` 行强制 `credits_micro = 0 AND platform_cost_micro > 0`
 - `llm` 行强制 `platform_cost_micro = 0`
@@ -179,6 +185,56 @@ ledger.recordPlatformRetry({
 ```
 - `reason=platform`、`credits_micro=0`、`platform_cost_micro>0`
 - 不动余额；同一 callId 幂等；与已存在的 `llm` callId 冲突时抛 `IdempotencyConflictError`
+
+---
+
+## 4.5 素材（assets）与 Agent Ledger 适配器
+
+### 素材：内容寻址 + 复用存储
+
+```ts
+const assets = new AssetStore(storageFromEnv());
+
+const assetId = await assets.putAsset(bytes, "audio", { filename: "voice.wav" });
+// → "sha256:<64 hex>"；同一份字节永远同一个 id
+
+await assets.resolveAsset(assetId);
+// → { key, contentType, size, localPath? }   // localPath 仅 local
+assets.assetPath(assetId);                    // 纯函数：存储键
+await assets.getBytes(assetId);               // 读回原始字节
+```
+
+布局：`assets/sha256/<前2位>/<hash>` + 同名 `.meta.json`。哈希复用 `storage/hash.ts`，
+读写复用 `StorageAdapter`；不新增第二套存储或哈希实现。
+
+给 render（D 线）的解析器：
+
+```ts
+const resolve = createRenderAssetResolver(assets, { expiresIn: 3600 });
+await resolve(assetId);   // local: { src: "file:///...", file: "D:\\...\\<hash>" }
+                          // R2/OSS: { src: "<预签名 URL>" }
+```
+
+`packages/render` 一行不改；接线与差异见 `infra/ISSUE.md` §5。
+
+### Agent Ledger 适配器
+
+```ts
+const ledger = createAgentLedger({
+  ledger: new Ledger(db),
+  userId,
+  threadId,
+  createInsufficientCreditsError: (callId, required, balance) =>
+    new InsufficientCreditsError(callId, required, balance), // apps/agent 的类
+});
+// 直接塞进 AgentDeps.ledger / createAgent({ ledger })
+```
+
+- callId 原样透传（`llm_<sha256>`），不重写
+- `threadId → project_id`；试用券按 thread 绑定
+- `credits`（4 位小数 number）在边界一次性换成整数微积分
+- `platformCostUsd → provider_cost_micro_usd`
+- 对齐细节与接线点见 `infra/ISSUE.md` §6
 
 ---
 
@@ -292,14 +348,16 @@ API（`DatabaseSync`）在 22.x 稳定，升级 Node 时需复跑本包测试。
 | 100 并发同一 callId | **1 次成功 + 99 次 duplicate**；1 条事件；余额只减 1 次 | 同上 |
 | 同一 callId 调 5 次 | 1 次 charged + 4 次 duplicate；1 条 usage_event；只扣 1 次 | `test/ledger.test.ts` |
 | 余额 0 时 canAfford | `false`；charge 抛 `InsufficientCreditsError`；usage_events 0 条；余额仍 0 | 同上 |
-| 迁移 up/down 反复 | 3 轮 up→down→up 全绿；CLI 实测 `up → status → up(空) → down → status(·) → up` | `test/migrate.test.ts` |
-| 无浮点余额 | `balance_micro` / `credits_micro` 等列 `typeof = 'integer'`；写 `1.5` 直接 CHECK 失败 | `test/migrate.test.ts` |
+| 迁移 up/down 反复 | 0001+0002 共 3 轮 up→down→up 全绿；CLI 实测 `up → status → down → up` | `test/migrate.test.ts` |
+| 无浮点余额 | `balance_micro` / `credits_micro` / `provider_cost_micro_usd` 等列 `typeof = 'integer'`；写 `1.5` 直接 CHECK 失败 | `test/migrate.test.ts` |
 | 无负余额 | 列级 `balance_micro >= 0`；绕过账本直接减到负数被 CHECK 拦下 | 同上 |
 | 系统重试 | credits=0、platformCost>0、余额不变、幂等 | `test/ledger.test.ts` |
 | 存储三实现 | local 全链路；S3 兼容实现走真实 HTTP mock（PUT/GET/HEAD/LIST/DELETE + 签名头）；SigV4 通过 AWS 官方向量 | `test/storage.test.ts` |
+| asset 回路 | `putAsset → resolveAsset → getBytes`；local 返回 `{src,file}`、R2 只返回 `{src}`；同字节重复上传只占一份 | `test/assets.test.ts` |
+| Agent Ledger | callId 原样透传、4 位小数精确换算、duplicate 不重扣、platform 不扣费、余额不足抛 agent 形状错误 | `test/agent-ledger.test.ts` |
 | trace | 节点耗时/token/积分/帧数落 `jobs.trace_json` 并可读回 | `test/trace.test.ts` |
 
-全部测试：`pnpm --filter @video/infra test` → **51 pass / 0 fail**。
+全部测试：`pnpm --filter @video/infra test` → **63 pass / 0 fail**。
 
 ---
 
@@ -314,5 +372,9 @@ API（`DatabaseSync`）在 22.x 稳定，升级 Node 时需复跑本包测试。
 6. **trace 的 `creditsMicro` 是有符号变化量**（llm 为负），和 `usage_events` 口径一致；
    UI 展示"消耗"时取相反数。
 7. `node:sqlite` 仍属 experimental；升级 Node 大版本需复跑全量测试。
+8. **平台成本汇率是占位**：Agent 适配器默认 1 USD = 100 积分（`platformCostMicroPerUsd` 可配），
+   只用于内部核算，M1 实测后校准；`provider_cost_micro_usd` 才是供应商真实成本。
+9. **local 的 render `src` 是 `file://` URL**：Remotion 预览若只接受 public 相对路径，
+   需要 D 侧把 `resolved.key` 映射到自己的 `public/`（infra 不写 render 目录）。见 ISSUE §5。
 
 跨目录改动（仅一行 `pnpm-workspace.yaml`）登记在 `infra/ISSUE.md`。

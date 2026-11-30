@@ -10,8 +10,11 @@
  *   GET https://iam.amazonaws.com/?Action=ListUsers&Version=2010-05-08
  *   -> 5d672d79c15b13162d9279b0855cfba6789a8edb4c82c400e06b5924a6f2b5d7
  */
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { rfc3986 } from "./types.js";
+import { sha256Hex } from "./hash.js";
+
+export { sha256Hex };
 
 export interface AwsCredentials {
   accessKeyId: string;
@@ -45,10 +48,6 @@ export interface SignedRequest {
   stringToSign: string;
   signature: string;
   amzDate: string;
-}
-
-export function sha256Hex(data: string | Uint8Array): string {
-  return createHash("sha256").update(data).digest("hex");
 }
 
 export function amzDate(date: Date): { short: string; full: string } {

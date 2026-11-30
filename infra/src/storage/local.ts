@@ -6,11 +6,11 @@
  * signedUrl 返回 file:// URL（仅本机可用），不是网络地址 —— 这是 local 与云端的
  * 唯一行为差异，调用方不要把它当成可分享链接。
  */
-import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { sha256Hex } from "./hash.js";
 import {
   type ListOptions,
   type ListResult,
@@ -139,6 +139,12 @@ export class LocalStorage implements StorageAdapter {
     return pathToFileURL(this.#path(key)).toString();
   }
 
+  /** 绝对路径（不检查存在性；assets 解析与 ffmpeg 用）。 */
+  localPath(key: string): string {
+    assertValidKey(key);
+    return this.#path(key);
+  }
+
   /** 流式读取（渲染器读大文件用，不进内存） */
   createReadStream(key: string) {
     assertValidKey(key);
@@ -154,8 +160,9 @@ export class LocalStorage implements StorageAdapter {
   }
 }
 
+/** 内容哈希即 ETag（与 R2/OSS 的 ETag 语义一致）。 */
 export function etagOf(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
+  return sha256Hex(bytes);
 }
 
 function isNotFound(error: unknown): boolean {

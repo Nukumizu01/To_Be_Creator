@@ -48,6 +48,8 @@ export interface StorageAdapter {
   delete(key: string): Promise<boolean>;
   list(options?: ListOptions): Promise<ListResult>;
   signedUrl(key: string, options?: SignedUrlOptions): Promise<string>;
+  /** 仅本地实现：返回可直接给 ffmpeg/文件系统用的绝对路径 */
+  localPath?(key: string): string;
 }
 
 export class StorageError extends Error {
