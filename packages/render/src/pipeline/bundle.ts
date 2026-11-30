@@ -42,10 +42,26 @@ export function packageRoot(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 }
 
+/** 只有会被 webpack 打进浏览器 bundle 的源码参与哈希；改 CLI / 合成链不该重打包。 */
+const BUNDLE_FILES = [
+  "src/entry.tsx",
+  "src/root.tsx",
+  "src/anim.ts",
+  "src/theme.ts",
+  "src/types.ts",
+  "src/defaults.ts",
+  "src/styles.css",
+];
+const BUNDLE_DIRS = ["src/components", "src/recipes", "src/compositions", "src/text"];
+
 export function sourceKey(root = packageRoot()): string {
   const hash = createHash("sha256");
   hash.update("render-bundle-v1");
-  hashTree(path.join(root, "src"), listFiles(path.join(root, "src")), hash);
+  const browserFiles = [
+    ...BUNDLE_FILES,
+    ...BUNDLE_DIRS.flatMap((dir) => listFiles(path.join(root, dir)).map((file) => path.join(dir, file))),
+  ];
+  hashTree(root, browserFiles, hash);
   for (const file of ["remotion.config.ts", "package.json"]) {
     const full = path.join(root, file);
     if (existsSync(full)) {
