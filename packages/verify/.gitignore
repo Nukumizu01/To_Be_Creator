@@ -1,0 +1,5 @@
+out/
+*.png
+*.jpg
+!fixtures/**/*.png
+!fixtures/**/*.jpg
