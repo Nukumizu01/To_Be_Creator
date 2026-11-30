@@ -46,6 +46,7 @@ test("trace：节点耗时 + token + 积分 + 帧数，一次任务一条并持�
       tokensOut: 50,
       creditsMicro: -500,
       platformCostMicro: 0,
+      providerCostMicroUsd: 2_000,
     });
     tracer.addUsage({
       reason: "platform",
@@ -54,6 +55,7 @@ test("trace：节点耗时 + token + 积分 + 帧数，一次任务一条并持�
       tokensOut: 5,
       creditsMicro: 0,
       platformCostMicro: 300,
+      providerCostMicroUsd: 300_000,
     });
     tracer.addCompute({ kind: "render", node: "render:ch01", frames: 1_800, gpuMs: 4_000 });
     tracer.setRepairRounds(1);
@@ -66,6 +68,7 @@ test("trace：节点耗时 + token + 积分 + 帧数，一次任务一条并持�
     assert.equal(trace.totals.tokensOut, 55);
     assert.equal(trace.totals.creditsMicro, -500);
     assert.equal(trace.totals.platformCostMicro, 300);
+    assert.equal(trace.totals.providerCostMicroUsd, 302_000, "trace 保留供应商原始微美元");
     assert.equal(trace.totals.llmCalls, 1);
     assert.equal(trace.totals.frames, 1_800);
     assert.equal(trace.totals.gpuMs, 4_000);
@@ -78,6 +81,7 @@ test("trace：节点耗时 + token + 积分 + 帧数，一次任务一条并持�
     const script = trace.nodes.find((node) => node.key === "script")!;
     assert.equal(script.totalDurationMs, 200);
     assert.equal(script.tokensIn, 110);
+    assert.equal(script.providerCostMicroUsd, 302_000);
     const render = trace.nodes.find((node) => node.key === "render:ch01")!;
     assert.equal(render.frames, 1_800);
 
@@ -146,6 +150,7 @@ test("trace：渲染节点必须带帧数；坏 trace 读回报错", () => {
         tokensOut: 0,
         creditsMicro: 0,
         platformCostMicro: 0,
+        providerCostMicroUsd: 0,
         calls: 0,
         frames: 0,
         gpuMs: 0,

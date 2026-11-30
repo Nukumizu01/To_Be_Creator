@@ -35,6 +35,7 @@ export class TraceStore {
       `nodes=${totals.nodes}`,
       `tokens=${totals.tokensIn}+${totals.tokensOut}`,
       `credits=${totals.creditsMicro}micro`,
+      `provider=$${(totals.providerCostMicroUsd / 1_000_000).toFixed(6)}`,
       `frames=${totals.frames}`,
       `issues=${trace.issues}`,
     ].join(" ");
@@ -48,6 +49,12 @@ export function assertTrace(trace: TaskTrace): void {
   if (!Array.isArray(trace.nodes)) throw new TraceError("trace.nodes 必须是数组");
   if (!trace.totals || !Number.isInteger(trace.totals.frames)) {
     throw new TraceError("trace.totals 损坏");
+  }
+  if (
+    !Number.isInteger(trace.totals.providerCostMicroUsd) ||
+    trace.totals.providerCostMicroUsd < 0
+  ) {
+    throw new TraceError(`trace provider 成本非法: ${String(trace.totals.providerCostMicroUsd)}`);
   }
   for (const node of trace.nodes) {
     if (!Number.isInteger(node.totalDurationMs) || node.totalDurationMs < 0) {

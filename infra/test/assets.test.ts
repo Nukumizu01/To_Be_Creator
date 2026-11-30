@@ -94,6 +94,9 @@ test("assets：render resolver（local）返回 {src,file} 且指向同一文件
   assert.ok(ref.file, "local 必须带 file");
   assert.equal(fileURLToPath(ref.src), ref.file);
   assert.deepEqual(new Uint8Array(readFileSync(ref.file!)), bytes);
+
+  // 两种调用方式等价（决策 A：resolveAsset 是显式名字）
+  assert.deepEqual(await resolver.resolveAsset(assetId), ref);
 });
 
 test("assets/R2：resolve 走 storage head+meta，render resolver 只返回 {src}", async () => {

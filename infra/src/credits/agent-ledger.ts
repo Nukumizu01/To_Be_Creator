@@ -65,6 +65,20 @@ export interface AgentLedger {
 
 const MICRO_USD_PER_USD = 1_000_000;
 
+/**
+ * 占位汇率：1 USD = 100 积分。
+ *
+ * 只用于把 Agent 传来的 `platformCostUsd` 折算成 `platform_cost_micro`（内部核算口径）；
+ * **不影响** 用户余额、`usage_events.credits_micro`、`balance_after_micro`。
+ * 原始供应商成本另存 `provider_cost_micro_usd`（整数微美元），trace 也保留原始值。
+ * M1 实测后校准；调用方可传 `platformCostMicroPerUsd` 覆盖。
+ */
+export const PLACEHOLDER_RATE = {
+  label: "PLACEHOLDER_RATE",
+  microPerUsd: 1_000_000,
+  creditsPerUsd: 100,
+} as const;
+
 export class AgentInsufficientCreditsError extends Error {
   override readonly name = "InsufficientCreditsError";
   readonly callId: string;
@@ -109,7 +123,7 @@ export class SqlAgentLedger implements AgentLedger {
     this.#userId = options.userId;
     this.#threadId = options.threadId;
     this.#createError = options.createInsufficientCreditsError;
-    this.#microPerUsd = options.platformCostMicroPerUsd ?? 1_000_000;
+    this.#microPerUsd = options.platformCostMicroPerUsd ?? PLACEHOLDER_RATE.microPerUsd;
     this.#now = options.now ?? (() => Date.now());
     if (!Number.isSafeInteger(this.#microPerUsd) || this.#microPerUsd <= 0) {
       throw new Error(`platformCostMicroPerUsd 必须是正整数: ${this.#microPerUsd}`);

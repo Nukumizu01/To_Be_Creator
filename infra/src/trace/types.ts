@@ -16,6 +16,8 @@ export interface TraceNodeUsage {
   tokensOut: number;
   creditsMicro: number;
   platformCostMicro: number;
+  /** 供应商成本（整数微美元，1 USD = 1_000_000）；trace 保留原始值，不按汇率折算 */
+  providerCostMicroUsd: number;
   calls: number;
 }
 
@@ -31,6 +33,7 @@ export interface TraceNode {
   tokensOut: number;
   creditsMicro: number;
   platformCostMicro: number;
+  providerCostMicroUsd: number;
   calls: number;
   frames: number;
   gpuMs: number;
@@ -44,6 +47,7 @@ export interface TraceTotals {
   tokensOut: number;
   creditsMicro: number;
   platformCostMicro: number;
+  providerCostMicroUsd: number;
   llmCalls: number;
   frames: number;
   gpuMs: number;
@@ -77,6 +81,8 @@ export interface UsageLike {
   /** llm 为负，refund/grant 为正，platform 为 0（与 usage_events 一致） */
   creditsMicro: number;
   platformCostMicro: number;
+  /** 供应商原始成本（整数微美元）；不参与汇率折算 */
+  providerCostMicroUsd?: number;
 }
 
 export class TraceError extends Error {

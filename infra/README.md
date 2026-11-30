@@ -12,7 +12,7 @@
 ```bash
 pnpm install                                   # 根目录；infra 已加入 pnpm-workspace
 pnpm --filter @video/infra typecheck
-pnpm --filter @video/infra test                # 63 个测试，含 4 进程 × 25 并发扣费
+pnpm --filter @video/infra test                # 64 个测试，含 4 进程 × 25 并发扣费
 
 pnpm --filter @video/infra db:up               # 迁移（默认 .data/vibe.db）
 pnpm --filter @video/infra db:status
@@ -211,10 +211,13 @@ await assets.getBytes(assetId);               // 读回原始字节
 
 ```ts
 const resolve = createRenderAssetResolver(assets, { expiresIn: 3600 });
-await resolve(assetId);   // local: { src: "file:///...", file: "D:\\...\\<hash>" }
-                          // R2/OSS: { src: "<预签名 URL>" }
+await resolve.resolveAsset(assetId);   // 也可直接 resolve(assetId)
+// local: { src: "file:///...", file: "D:\\...\\<hash>" }
+// R2/OSS: { src: "<预签名 URL>" }
 ```
 
+决策 A：local 的 `src` 是**预览定位符**（`file://`），不要直接当 Remotion `staticFile`；
+`file` 是给 ffmpeg 的绝对路径。预览侧映射到 `public/` 由 D 负责（infra 不写 render 目录）。
 `packages/render` 一行不改；接线与差异见 `infra/ISSUE.md` §5。
 
 ### Agent Ledger 适配器
@@ -234,6 +237,9 @@ const ledger = createAgentLedger({
 - `threadId → project_id`；试用券按 thread 绑定
 - `credits`（4 位小数 number）在边界一次性换成整数微积分
 - `platformCostUsd → provider_cost_micro_usd`
+- `platformCostMicroPerUsd` 默认取 `PLACEHOLDER_RATE`（1 USD = 100 积分，占位值）：
+  只影响 `platform_cost_micro` 内部核算，**不影响**用户余额 / `credits_micro`；
+  原始供应商成本始终以整数微美元保存在 `provider_cost_micro_usd`，trace 也保留该原始值
 - 对齐细节与接线点见 `infra/ISSUE.md` §6
 
 ---
@@ -301,8 +307,9 @@ new TraceStore(jobs).save(trace);                  // 唯一写者：该 job 的
 ```
 
 `TaskTrace` 包含：`jobId / specId / specVersion / status / durationMs`、按节点聚合的
-`totalDurationMs + tokensIn/Out + creditsMicro + platformCostMicro + frames + gpuMs`、
+`totalDurationMs + tokensIn/Out + creditsMicro + platformCostMicro + providerCostMicroUsd + frames + gpuMs`、
 `totals`、`repairRounds`、`issues`、`error`。同名节点（重试/循环）自动聚合 `count`。
+`providerCostMicroUsd` 是供应商原始成本（整数微美元），不按 `PLACEHOLDER_RATE` 折算。
 落库位置：`jobs.trace_json`（一条任务一条，不另建表）。
 
 ---
@@ -355,9 +362,10 @@ API（`DatabaseSync`）在 22.x 稳定，升级 Node 时需复跑本包测试。
 | 存储三实现 | local 全链路；S3 兼容实现走真实 HTTP mock（PUT/GET/HEAD/LIST/DELETE + 签名头）；SigV4 通过 AWS 官方向量 | `test/storage.test.ts` |
 | asset 回路 | `putAsset → resolveAsset → getBytes`；local 返回 `{src,file}`、R2 只返回 `{src}`；同字节重复上传只占一份 | `test/assets.test.ts` |
 | Agent Ledger | callId 原样透传、4 位小数精确换算、duplicate 不重扣、platform 不扣费、余额不足抛 agent 形状错误 | `test/agent-ledger.test.ts` |
+| PLACEHOLDER_RATE | 只改 `platform_cost_micro`；余额/`credits_micro` 不变；`provider_cost_micro_usd` 保留原始值 | 同上 |
 | trace | 节点耗时/token/积分/帧数落 `jobs.trace_json` 并可读回 | `test/trace.test.ts` |
 
-全部测试：`pnpm --filter @video/infra test` → **63 pass / 0 fail**。
+全部测试：`pnpm --filter @video/infra test` → **64 pass / 0 fail**。
 
 ---
 
@@ -372,8 +380,10 @@ API（`DatabaseSync`）在 22.x 稳定，升级 Node 时需复跑本包测试。
 6. **trace 的 `creditsMicro` 是有符号变化量**（llm 为负），和 `usage_events` 口径一致；
    UI 展示"消耗"时取相反数。
 7. `node:sqlite` 仍属 experimental；升级 Node 大版本需复跑全量测试。
-8. **平台成本汇率是占位**：Agent 适配器默认 1 USD = 100 积分（`platformCostMicroPerUsd` 可配），
-   只用于内部核算，M1 实测后校准；`provider_cost_micro_usd` 才是供应商真实成本。
+8. **平台成本汇率是 PLACEHOLDER_RATE**：`PLACEHOLDER_RATE = 1 USD = 100 积分`（可配
+   `platformCostMicroPerUsd`）。只影响 `platform_cost_micro` 的内部核算，**不影响**用户余额 /
+   `credits_micro`；原始供应商成本另存 `provider_cost_micro_usd`（整数微美元），trace 保留原始值，
+   M1 实测后校准。
 9. **local 的 render `src` 是 `file://` URL**：Remotion 预览若只接受 public 相对路径，
    需要 D 侧把 `resolved.key` 映射到自己的 `public/`（infra 不写 render 目录）。见 ISSUE §5。
 

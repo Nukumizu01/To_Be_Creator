@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   AgentInsufficientCreditsError,
+  PLACEHOLDER_RATE,
   SqlAgentLedger,
   creditsToMicro,
   microToCredits,
@@ -229,6 +230,69 @@ test("Agent 适配器：platform 重试 credits=0、余额不变、provider 成�
     });
     assert.equal(duplicate.duplicate, true);
     assert.equal(usageCount(db, userId, "platform"), 1);
+  } finally {
+    db.close();
+  }
+});
+
+test("PLACEHOLDER_RATE：只影响 platform_cost_micro，不影响余额/credits/provider", () => {
+  const { db, userId, ledger, baseLedger } = setup({ balanceMicro: 1_000 });
+  try {
+    assert.equal(PLACEHOLDER_RATE.label, "PLACEHOLDER_RATE");
+    assert.equal(PLACEHOLDER_RATE.creditsPerUsd, 100);
+
+    ledger.chargeOnce({
+      callId: "llm_placeholder_1",
+      threadId: THREAD,
+      node: "script",
+      model: "m",
+      tokensIn: 1,
+      tokensOut: 1,
+      credits: 0,
+      platformCostUsd: 0.5,
+      reason: "platform",
+    });
+
+    const custom = new SqlAgentLedger({
+      ledger: baseLedger,
+      userId,
+      threadId: THREAD,
+      platformCostMicroPerUsd: 2_000_000,
+    });
+    custom.chargeOnce({
+      callId: "llm_placeholder_2",
+      threadId: THREAD,
+      node: "script",
+      model: "m",
+      tokensIn: 1,
+      tokensOut: 1,
+      credits: 0,
+      platformCostUsd: 0.25,
+      reason: "platform",
+    });
+
+    const rows = db
+      .prepare(
+        `SELECT call_id, credits_micro, platform_cost_micro, provider_cost_micro_usd
+           FROM usage_events WHERE call_id LIKE 'llm_placeholder_%' ORDER BY call_id`,
+      )
+      .all() as unknown as {
+      call_id: string;
+      credits_micro: number;
+      platform_cost_micro: number;
+      provider_cost_micro_usd: number;
+    }[];
+
+    // 占位汇率只改 platform_cost_micro；credits 恒为 0、provider 始终是原始微美元
+    assert.deepEqual(
+      rows.map((row) => [row.call_id, row.credits_micro, row.platform_cost_micro, row.provider_cost_micro_usd]),
+      [
+        ["llm_placeholder_1", 0, 500_000, 500_000],
+        ["llm_placeholder_2", 0, 500_000, 250_000],
+      ],
+    );
+    assert.equal(balanceOf(db, userId), 1_000, "平台成本不得影响用户余额");
+    assert.equal(ledger.getBalance(), 0.1);
   } finally {
     db.close();
   }

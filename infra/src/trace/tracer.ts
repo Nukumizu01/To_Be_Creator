@@ -121,7 +121,13 @@ export class Tracer {
 
   /** 喂一条账本事件（llm/platform/refund/grant 都会进 totals，便于对账）。 */
   addUsage(event: UsageLike): void {
-    for (const value of [event.tokensIn, event.tokensOut, event.creditsMicro, event.platformCostMicro]) {
+    for (const value of [
+      event.tokensIn,
+      event.tokensOut,
+      event.creditsMicro,
+      event.platformCostMicro,
+      event.providerCostMicroUsd ?? 0,
+    ]) {
       if (!Number.isSafeInteger(value)) throw new TraceError(`usage 必须是整数: ${value}`);
     }
     const state = this.#node(event.node, event.node);
@@ -129,6 +135,7 @@ export class Tracer {
     state.tokensOut += event.tokensOut;
     state.creditsMicro += event.creditsMicro;
     state.platformCostMicro += event.platformCostMicro;
+    state.providerCostMicroUsd += event.providerCostMicroUsd ?? 0;
     if (event.reason === "llm") state.calls += 1;
     this.#onUpdate?.(this.snapshot());
   }
@@ -189,6 +196,7 @@ export class Tracer {
         acc.tokensOut += node.tokensOut;
         acc.creditsMicro += node.creditsMicro;
         acc.platformCostMicro += node.platformCostMicro;
+        acc.providerCostMicroUsd += node.providerCostMicroUsd;
         acc.llmCalls += node.calls;
         acc.frames += node.frames;
         acc.gpuMs += node.gpuMs;
@@ -202,6 +210,7 @@ export class Tracer {
         tokensOut: 0,
         creditsMicro: 0,
         platformCostMicro: 0,
+        providerCostMicroUsd: 0,
         llmCalls: 0,
         frames: 0,
         gpuMs: 0,
@@ -245,6 +254,7 @@ export class Tracer {
       tokensOut: 0,
       creditsMicro: 0,
       platformCostMicro: 0,
+      providerCostMicroUsd: 0,
       calls: 0,
     };
     this.#nodes.set(key, created);
@@ -263,6 +273,7 @@ export class Tracer {
       tokensOut: state.tokensOut,
       creditsMicro: state.creditsMicro,
       platformCostMicro: state.platformCostMicro,
+      providerCostMicroUsd: state.providerCostMicroUsd,
       calls: state.calls,
       frames: state.frames,
       gpuMs: state.gpuMs,

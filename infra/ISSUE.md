@@ -32,26 +32,26 @@ import { storageFromEnv } from "@video/infra";
 const assets = new AssetStore(storageFromEnv());
 const resolve = createRenderAssetResolver(assets, { expiresIn: 3600 });
 
-const audio = await resolve(chapter.measurement.asset.id); // {src, file?}
-const logo  = await resolve(spec.theme.logo.assetId);      // 只用 .src
-const bgm   = spec.audio.bgm ? await resolve(spec.audio.bgm.assetId) : null;
+const audio = await resolve.resolveAsset(chapter.measurement.asset.id); // {src, file?}
+const logo  = await resolve.resolveAsset(spec.theme.logo.assetId);      // 只用 .src
+const bgm   = spec.audio.bgm ? await resolve.resolveAsset(spec.audio.bgm.assetId) : null;
 const props = specToProps(spec, chapter, { audio, bgm, logo });
 ```
 
-返回形状：
+返回形状（决策 A）：
 
 | 驱动 | 返回 | 说明 |
 |---|---|---|
-| local | `{ src: "file:///.../assets/sha256/xx/<hash>", file: "<绝对路径>" }` | `file` 给 ffmpeg；`src` 与 `file` 指向同一文件 |
+| local | `{ src: "file:///.../assets/sha256/xx/<hash>", file: "<绝对路径>" }` | `file` 给 ffmpeg；`src` 只是预览定位符 |
 | R2 / OSS | `{ src: "<预签名 URL>" }` | 默认 1 小时；无 `file` |
 
-需要 D 侧确认/适配的两点（都不在 infra 改）：
+D 侧职责（不在 infra 改）：
 
-1. `packages/render/src/types.ts` 注释写的是 `src` 为 public 相对路径。local 下我们给的是
-   `file://` URL；如果 Remotion 预览只接受 `staticFile`，D 可以把 `resolved.key`
-   映射/复制到自己的 `public/`（`assetPath` 是纯函数，可直接用）。
+1. **local 的 `src` 是 `file://`，不要直接当 Remotion `staticFile` 用**。D 负责把
+   `assetId`/`key` 映射到自己的 `public/`（`AssetStore.assetPath(assetId)` 是纯函数，
+   可直接用于复制/软链），预览再用 `staticFile`。
 2. `mix.ts` 在 `file` 缺失时用 `path.join(publicDir, src)`；R2/OSS 的 `src` 是 http(s)，
-   ffmpeg 可直接读 URL，但需要 D 改成“有 `file` 用 file，否则直接用 `src`”。
+   ffmpeg 可直接读 URL，需要 D 改成“有 `file` 用 file，否则直接用 `src`”。
 
 `assetId` 校验与文件缺失分别抛 `InvalidAssetIdError` / `AssetNotFoundError`。
 
@@ -92,8 +92,10 @@ const ledger = createAgentLedger({
 
 1. 默认的 `AgentInsufficientCreditsError` 与 agent 的类同名但不是同一个类；
    **接线时必须传 `createInsufficientCreditsError`**。
-2. 平台成本（积分口径）默认按 1 USD = 100 积分折算，占位值，M1 校准；
-   `provider_cost_micro_usd` 才是供应商真实成本。
+2. 平台成本（积分口径）默认取 `PLACEHOLDER_RATE`（1 USD = 100 积分，占位值，可配
+   `platformCostMicroPerUsd`）。它只影响 `platform_cost_micro` 的内部核算，**不影响**
+   用户余额 / `credits_micro`；供应商原始成本始终是整数微美元
+   （`provider_cost_micro_usd`，1 USD = 1_000_000），trace 也保留该原始值，M1 实测后校准。
 3. 适配器不处理 `refund` / `grant`（运维动作，走 `Ledger.refund/grant`）。
 4. `threadId` 必须与构造参数一致，否则余额会算错（适配器直接报错）。
 
