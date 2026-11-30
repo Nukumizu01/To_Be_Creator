@@ -12,6 +12,7 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "eval": "pnpm --filter @video/eval eval",
     "build": "pnpm -r build",
     "build:schema": "pnpm --filter @video/spec build:schema",
     "fixtures:gen": "pnpm --filter @video/spec fixtures:gen",

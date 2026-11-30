@@ -1,0 +1,37 @@
+{
+  "id": "business-03",
+  "domain": "business",
+  "title": "订阅制为什么更赚钱",
+  "input": "订阅制为什么比一次性买断更赚钱",
+  "brief": {
+    "targetSeconds": 150,
+    "audience": "SaaS 与内容创业者",
+    "tone": "犀利",
+    "aspect": "16:9",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 2,
+      "max": 2
+    },
+    "durationSec": {
+      "min": 138,
+      "max": 165
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 5,
+      "motion": 4,
+      "texture": 4,
+      "style": 4,
+      "creativity": 5,
+      "layout": 4
+    },
+    "note": "把续费率讲成生死线，反例也有；节奏紧凑。"
+  },
+  "seed": 20261113
+}

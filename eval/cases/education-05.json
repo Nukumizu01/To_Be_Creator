@@ -1,0 +1,37 @@
+{
+  "id": "education-05",
+  "domain": "education",
+  "title": "从错题本到知识图谱",
+  "input": "从错题本到知识图谱，复盘应该怎么做",
+  "brief": {
+    "targetSeconds": 300,
+    "audience": "高中生与考研党",
+    "tone": "犀利",
+    "aspect": "9:16",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 3,
+      "max": 3
+    },
+    "durationSec": {
+      "min": 280,
+      "max": 320
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 4,
+      "style": 3,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "把归因讲成方法论，有操作步骤；风格偏保守。"
+  },
+  "seed": 20261120
+}

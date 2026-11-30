@@ -1,0 +1,37 @@
+{
+  "id": "tech-02",
+  "domain": "tech",
+  "title": "电池为什么越用越不耐用",
+  "input": "手机电池为什么越用越不耐用",
+  "brief": {
+    "targetSeconds": 90,
+    "audience": "换机前想搞明白的普通用户",
+    "tone": "科普",
+    "aspect": "9:16",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 82,
+      "max": 100
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 3,
+      "style": 4,
+      "creativity": 3,
+      "layout": 4
+    },
+    "note": "选题高频，循环次数讲得清楚；质感偏平。"
+  },
+  "seed": 20261102
+}

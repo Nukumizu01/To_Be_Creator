@@ -1,0 +1,37 @@
+{
+  "id": "business-01",
+  "domain": "business",
+  "title": "景区咖啡为什么贵三倍",
+  "input": "为什么同一杯咖啡在景区能卖三倍价",
+  "brief": {
+    "targetSeconds": 60,
+    "audience": "做小生意与定价的人",
+    "tone": "犀利",
+    "aspect": "16:9",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 54,
+      "max": 70
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 3,
+      "texture": 3,
+      "style": 4,
+      "creativity": 3,
+      "layout": 4
+    },
+    "note": "租金与客流讲清楚；视觉一般。"
+  },
+  "seed": 20261111
+}

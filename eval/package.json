@@ -1,0 +1,26 @@
+{
+  "name": "@video/eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "评测：20 条 golden set + 契约/渲染评分 + CI 门禁（一条命令出报告）",
+  "scripts": {
+    "eval": "tsx src/cli.ts",
+    "eval:gate": "tsx src/cli.ts --gate",
+    "eval:all": "tsx src/cli.ts --gate --render=all",
+    "baseline:md": "tsx scripts/baseline-md.ts",
+    "test": "tsx --test test/cases.test.ts test/contract.test.ts test/gate.test.ts test/decoupling.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@video/render": "workspace:*",
+    "@video/spec": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

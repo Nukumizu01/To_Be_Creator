@@ -1,0 +1,37 @@
+{
+  "id": "tech-04",
+  "domain": "tech",
+  "title": "点开链接之后发生了什么",
+  "input": "从点击链接到页面出现，中间到底发生了什么",
+  "brief": {
+    "targetSeconds": 240,
+    "audience": "刚入行的前端与运维",
+    "tone": "叙事",
+    "aspect": "9:16",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 3,
+      "max": 3
+    },
+    "durationSec": {
+      "min": 220,
+      "max": 260
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 3,
+      "texture": 4,
+      "style": 3,
+      "creativity": 3,
+      "layout": 4
+    },
+    "note": "链路完整，但中段 DNS 与 TLS 略堆信息，动效偏少。"
+  },
+  "seed": 20261104
+}

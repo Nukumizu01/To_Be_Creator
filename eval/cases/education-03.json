@@ -1,0 +1,37 @@
+{
+  "id": "education-03",
+  "domain": "education",
+  "title": "怎么讲清楚函数",
+  "input": "怎么给一个初中生讲清楚函数",
+  "brief": {
+    "targetSeconds": 150,
+    "audience": "初中生与辅导作业的家长",
+    "tone": "科普",
+    "aspect": "9:16",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 2,
+      "max": 2
+    },
+    "durationSec": {
+      "min": 138,
+      "max": 165
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 4,
+      "style": 4,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "用自动售货机做比喻，两章从直觉过渡到符号。"
+  },
+  "seed": 20261118
+}

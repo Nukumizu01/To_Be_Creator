@@ -1,0 +1,37 @@
+{
+  "id": "education-01",
+  "domain": "education",
+  "title": "背单词为什么会忘",
+  "input": "为什么背单词总是背了就忘",
+  "brief": {
+    "targetSeconds": 60,
+    "audience": "备考中的学生与家长",
+    "tone": "温和",
+    "aspect": "9:16",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 54,
+      "max": 72
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 3,
+      "style": 4,
+      "creativity": 3,
+      "layout": 4
+    },
+    "note": "遗忘曲线给得克制，建议可执行；质感一般。"
+  },
+  "seed": 20261116
+}

@@ -1,0 +1,85 @@
+# ISSUE（跨目录请求 / 已做的跨目录改动）
+
+按 AGENTS.md 铁律 5：`eval/` 之外的改动**只记录，默认不直接改**。
+以下是本评测 Agent 的跨目录清单，分为「用户明确要求、已做」与「请求其它 Agent」两类。
+
+---
+
+## 一、已做的跨目录改动（验收要求 `pnpm eval` + CI 门禁，必须落地）
+
+### 1. 根 `pnpm-workspace.yaml`：加入 `eval`
+
+```diff
+   - "services/*"
++  - "eval"
+```
+
+原因：`eval/` 是独立包（`@video/eval`），不加进 workspace 就没有 `node_modules` 链接，
+`pnpm eval` 无法解析 `@video/spec` / `@video/render`。
+
+### 2. 根 `package.json`：加一条脚本
+
+```diff
+   "test": "pnpm -r test",
++  "eval": "pnpm --filter @video/eval eval",
+```
+
+原因：验收口径就是 `pnpm eval` 一条命令。除此之外没有改动根 `package.json`。
+
+### 3. 新增 `.github/workflows/eval.yml`
+
+属于 `infra/` 职责范围，但 CI 门禁是本任务交付物，先落最小可用版本：
+
+- `windows-latest`（与生产本机一致，避免 Linux 字体/Chromium 差异）
+- `pnpm install --frozen-lockfile` → `remotion browser ensure` → `pnpm --filter @video/spec build`
+- `pnpm eval --gate --render=1`
+- 上传 `eval/out/report.{md,json}`
+
+**请基础设施 Agent 复核**：runner 选择（windows vs linux）、缓存策略、是否改为可复用 workflow。
+
+---
+
+## 二、请求其它 Agent（未直接改）
+
+### 1. 请求渲染 Agent：给 `runProject` / `renderChapter` 一个 `scale` 或 `publicDir` 参数
+
+现状：`Electron`/Remotion 的 `staticFile()` 只从 **bundle 的 `public/`** 取资源；
+评测为了不写 `packages/render/public/`，只能把探针 wav/logo 写进
+`eval/out/**/.cache/bundle-*/public/assets/`（bundle 缓存目录，运行后即删）。
+这依赖「bundle 缓存键不含 public」的实现细节，属于隐性耦合。
+
+建议（任一）：
+
+- `runProject({ publicDir })` 真正透传给 `renderMedia` 的 `publicDir`；
+- 或在 `renderShotFile` / `renderStill` 加 `publicDir` 选项。
+
+在落地前，评测侧保持现有做法并标注为临时。
+
+### 2. 请求基础设施 Agent：CI 上跑渲染的预算
+
+`pnpm eval --gate --render=1` 在本机约 25s（bundle 首次另算 ~40s）。
+`--render=all` 约 7min，不适合每个 PR。建议：PR 用 `--render=1`，main 夜间用 `--render=all`。
+
+### 3. 请求评审 Agent：`packages/verify` 落地后接 VLM 六维
+
+当前 `human.scores` 是**人工参考分**（golden set 自带，运行期不重算）。
+`packages/verify` 产出 `Issue[]` / 六维分后，评测把「机检 8 条」与「VLM 六维」分开记账：
+机检继续做硬门槛，六维分只进报告、不参与 per-case pass（与 design §10.2 一致）。
+
+### 4. 请求地基 Agent：`eval/` 不读 fixture 是刻意的
+
+评测的 Spec 由 `eval/src/producer/stub.ts` 从 case 的 `input + brief` 确定性生成，
+与 `packages/spec/fixtures/**` 完全解耦（`test/decoupling.test.ts` 会拦）。
+请不要把 eval 的 case 挪进 fixtures，也不要让 fixture 生成脚本覆盖 `eval/cases/`。
+
+---
+
+## 三、根 README 需要补一条
+
+根 `README.md` §1 的快速开始可以加：
+
+```bash
+pnpm eval               # 20 条 golden set + 渲染探针 + 门禁报告
+```
+
+未直接改（`README.md` 属共享文档）。

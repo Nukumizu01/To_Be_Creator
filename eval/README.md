@@ -1,0 +1,162 @@
+# @video/eval —— 评测与 CI 门禁
+
+一句话：**20 条 golden set + 一条命令 + 退化即红**。
+
+```bash
+pnpm install
+pnpm --filter @video/spec build          # eval 通过 @video/spec 的 dist 取类型/常量
+pnpm --filter @video/render exec remotion browser ensure   # 首次渲染需要 Chromium
+pnpm eval                                # 契约 20 条 + 渲染探针 4 条（每领域 1 条）
+pnpm eval --gate                         # 同上；门禁失败退出码 1（CI 用）
+```
+
+`pnpm eval` 会在 `eval/out/` 产出 `report.md` 与 `report.json`，终端同时打印四项验收指标。
+
+| 参数 | 作用 |
+|---|---|
+| `--gate` | 门禁失败退出码 1（CI 必须带） |
+| `--render=off` | 只跑契约层（毫秒级；不能过门禁，用于本地排查） |
+| `--render=1` / `--render=N` | 只渲前 N 条（CI 建议 1） |
+| `--render=domain` | 每领域 1 条（默认，4 条） |
+| `--render=all` | 20 条全渲（本机约 7min，夜间跑） |
+| `--record` | 覆盖 `eval/baseline/report.json`（只写基线，不动 `cases/`） |
+| `--timing-baseline` | 耗时也跟基线比（跨机器默认关闭，避免假红） |
+| `--out=DIR` / `--baseline=FILE` / `--thresholds=FILE` | 覆盖默认路径 |
+| `--producer=stub` | 目前只有离线 stub；真实管线接入点见 §6 |
+
+---
+
+## 1. 什么叫「完成」
+
+一次 PR 必须同时满足（数字全部来自 `eval/thresholds.json`）：
+
+| 指标 | 目标 | 红线（门禁） |
+|---|---|---|
+| 一次通过率（无 major issue） | ≥50% | <40% |
+| 人工六维参考中位数 | ≥22/30 | <20 |
+| ≥26 分占比 | ≥15% | <15% |
+| 预览耗时（45 帧 @0.5 分辨率，p90） | ≤4s | >12s |
+| 渲染耗时（90 帧 @0.5 分辨率，p90） | ≤8s | >25s |
+| 同 spec + 同音频一致性 | 100% | <100% |
+| 与基线比：通过率 | — | 下降 >5 个百分点 |
+| 与基线比：一致性 | — | 低于基线 |
+
+另外两条硬约束：
+
+- 渲染样本数 < `consistency.requireSamples`（默认 1）→ 红；`--render=off` 只能本地排查。
+- 任一 case 渲染异常 → 红。
+
+这对应 `docs/design-v1.0.md` §17 与 `docs/PRD-v0.1.md` §8 的发布门槛；耗时是**固定探针口径**，
+不是 60s 全片（全片口径在真实管线接入后由 `--render=all` + 基线对比覆盖）。
+
+## 2. 目录
+
+```
+eval/
+├─ cases/                 20 条 golden set（tech/life/business/education 各 5）
+├─ thresholds.json        门禁唯一数字来源（改坏它，CI 必红）
+├─ baseline/report.json   基线报告（--record 生成，用于退化对比）
+├─ src/
+│  ├─ cli.ts              一条命令的入口
+│  ├─ cases.ts            加载 + 结构校验（20 条 / 每域 5 条 / id 唯一）
+│  ├─ producer/stub.ts    离线确定性 producer：一句话 + brief → 合法 VideoSpec
+│  ├─ graders/contract.ts 机检 8 条 + 稿件五规则 + 作者预期
+│  ├─ graders/render.ts   预览/渲染耗时、同 spec 一致性、响度、字幕结构
+│  ├─ aggregate.ts        汇总 + 门禁（含基线退化对比）
+│  ├─ report.ts           终端 / Markdown / JSON
+│  └─ text.ts, corpus.ts  评测侧文本规则与 stub 语料
+└─ test/                  node:test（25 条：结构、契约、门禁、解耦、只读）
+```
+
+## 3. 每条 golden case 的字段
+
+```json
+{
+  "id": "tech-01",
+  "domain": "tech",
+  "title": "天空为什么是蓝的",
+  "input": "为什么天空是蓝的，而不是紫色的",
+  "brief": { "targetSeconds": 60, "audience": "…", "tone": "科普", "aspect": "9:16", "voice": "vp_firefly" },
+  "expect": { "chapters": { "min": 1, "max": 1 }, "durationSec": { "min": 55, "max": 70 } },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": { "topic": 5, "motion": 4, "texture": 4, "style": 4, "creativity": 3, "layout": 4 },
+    "note": "选题干净，瑞利散射解释到位；动效只有高亮，创意一般。"
+  },
+  "seed": 20261101
+}
+```
+
+- `input`：用户原话（一句话），评测时原样交给 producer。
+- `expect.chapters` / `expect.durationSec`：**作者独立写的预期**，producer 不读；`cases.test.ts` 有专门测试证明改预期不改产物。
+- `human.scores`：`design §10.2` 六维（选题/动效/质感/风格/创意/排版），各 5 分；`humanTotal` 由代码求和，不落盘。
+- `seed`：producer 的确定性种子（同一 case 每次产出同一 spec）。
+
+### 加一条 case
+
+1. 新建 `cases/<domain>-NN.json`，填上面的字段（文件名必须等于 `id`）。
+2. `pnpm --filter @video/eval test` —— 结构、20 条/每域 5 条、预期自洽三项会先卡住。
+3. `pnpm eval --record` 更新基线（**只写 `baseline/`**）。
+
+## 4. 分数不可手改
+
+- 报告里的每个数字都由 `pnpm eval` 重新计算；`report.json` / `report.md` 是产物，不是数字来源。
+- `--record` 只覆盖 `baseline/report.json`，不写 `cases/`；`test/decoupling.test.ts` 会在运行前后比对 `cases/` 目录签名，被改写就红。
+- 人工六维分只在 `cases/*.json` 里出现；改分必须走 PR diff，和代码一起评审。
+- `thresholds.json` 有 zod 校验（负数、>100% 直接拒），避免把红线改成「永远绿」。
+
+## 5. 与 fixtures 解耦
+
+- eval 不读 `packages/spec/fixtures/**`（没有 import，也没有路径引用；`test/decoupling.test.ts` 静态扫描 + 运行期只读校验）。
+- eval 的 Spec 由 `producer/stub.ts` 从 case 自己的 `input + brief` 生成，音频由 case 自己的词流合成。
+- 因此改 fixture 不会改变评分；改 **契约 / 渲染 / 阈值** 才会。
+
+## 6. 接入真实管线（M1 之后）
+
+`producer` 是一个窄接口（`ProducedArtifact`）：
+
+```ts
+{ caseId, producer, spec: VideoSpec, usage: { tokensIn, tokensOut, credits } | null, producerMs, notes }
+```
+
+替换顺序建议：
+
+1. 在 `src/producer/` 加 `live.ts`：跑 `@video/agent`（真 LLM）→ `packages/tts` → `packages/render` 的 resolve，
+   产出 `VideoSpec`；把 ledger 的 token/积分填进 `usage`。
+2. `cli.ts` 里只改 producer 选择（`--producer=live`），评分器、阈值、报告格式一律不动。
+3. 用 `--render=all` 跑一次，`--record` 生成新基线；之后 CI 继续用 `--render=1` 控成本。
+4. 等 `packages/verify` 落地后，把 VLM 六维接进 `graders/contract.ts` 的 minor 项（当前人工分是参考分，不冒充模型评分）。
+
+## 7. CI
+
+`.github/workflows/eval.yml`（windows-latest，与生产本机一致）：
+
+```yaml
+- run: pnpm install --frozen-lockfile
+- run: pnpm --filter @video/render exec remotion browser ensure
+- run: pnpm --filter @video/spec build
+- run: pnpm eval --gate --render=1
+```
+
+「退化即红」的证据链：
+
+- `thresholds.json` 任一红线被改坏 → `evaluateGate` 失败 → 退出码 1（`test/gate.test.ts` 覆盖）。
+- 通过率 / 一致性相对基线下降 → 红（默认比较；耗时比较需 `--timing-baseline`）。
+- 渲染异常、样本不足、`--render=off` → 红。
+
+## 8. 依赖（AGENTS.md 铁律 7）
+
+| 依赖 | 为什么标准库不够 |
+|---|---|
+| `@video/spec` | 复用 `VideoSpec` 类型、`parseSpec` 五条恒等式、`resolveChapterShots`、整数采样点换算；自己再写一套会与契约漂移 |
+| `@video/render` | 评测必须跑真渲染链（bundle → 逐镜头 → concat → 终混 → loudnorm）；重写等于重写合成器 |
+| `zod` | golden case / 阈值 / 报告的结构校验，与仓库同版本；手写校验会静默放过缺字段 |
+| `tsx` / `typescript` | 直接跑 TS（node --test 需要 loader），与其它包一致 |
+
+## 9. 已知限制
+
+- **离线 stub 不是模型质量**：它只产生结构合法的 Spec，用来守住契约、渲染与门禁；报告里以 `producer=offline-stub` 标注。
+- **token/积分为 0** 是这一层的正常值（不调 LLM）；接入 `live` 后由 ledger 填。
+- 一致性是抽样 5 帧 + 总帧数 + props 哈希；逐帧全量比对在 `packages/render` 的 `verify:frames` 里做（450/450），不在每次 CI 里跑。
+- 渲染耗时是固定探针，不是 60s 全片；跨机器耗时回归需 `--timing-baseline` + 合适的 `timeFactor`。

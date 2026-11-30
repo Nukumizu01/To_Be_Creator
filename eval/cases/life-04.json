@@ -1,0 +1,37 @@
+{
+  "id": "life-04",
+  "domain": "life",
+  "title": "租房签约前要确认的事",
+  "input": "租房签合同之前必须确认哪几件事",
+  "brief": {
+    "targetSeconds": 180,
+    "audience": "第一次租房的年轻人",
+    "tone": "犀利",
+    "aspect": "16:9",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 2,
+      "max": 2
+    },
+    "durationSec": {
+      "min": 168,
+      "max": 195
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 5,
+      "motion": 5,
+      "texture": 4,
+      "style": 4,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "清单密度高但不乱，16:9 排版更舒服；两章分工清楚。"
+  },
+  "seed": 20261109
+}
