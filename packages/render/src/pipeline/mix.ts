@@ -150,7 +150,7 @@ export async function finalMix(options: {
       .join(",");
     graphParts.push(`[1:a]aresample=48000,${volumeChain}[bgm]`);
     graphParts.push(
-      `[voice][bgm]amix=inputs=2:duration=first:dropout_transition=0,${loudnorm}[aout]`,
+      `[voice][bgm]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,${loudnorm}[aout]`,
     );
   } else {
     graphParts.push(`[voice]${loudnorm}[aout]`);
@@ -161,6 +161,8 @@ export async function finalMix(options: {
   writeFileSync(graphFile, `${graph}\n`, "utf8");
 
   mkdirSync(path.dirname(output), { recursive: true });
+  const totalFrames = chapters.reduce((sum, chapter) => sum + chapter.durationInFrames, 0);
+  const totalSeconds = (totalFrames / first.fps).toFixed(6);
   await runFfmpeg([
     "-y",
     "-i",
@@ -182,7 +184,8 @@ export async function finalMix(options: {
     "48000",
     "-ac",
     "2",
-    "-shortest",
+    "-t",
+    totalSeconds,
     "-movflags",
     "+faststart",
     output,

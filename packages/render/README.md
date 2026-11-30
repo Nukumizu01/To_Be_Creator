@@ -24,6 +24,24 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 `demo` 的产物落在 `out/demo/<ratio>/`：`props.json`、`ch01-video.mp4`、`ch01.mp4`、`<name>-final.mp4`、`manifest.json`。
 `out/` 是本机中间产物，不入库。
 
+## 验收（本机 RTX 4060 Laptop / 16GB）
+
+`demo` 默认渲 fixture 前 450 帧（15s @ 30fps），两版都跑：
+
+| 比例 | 总耗时 | 逐镜头渲染 | 终混 | 成片 |
+|---|---|---|---|---|
+| 9:16 1080×1920 | 71.9s | 61.9s（6 镜，平均 10.1s，最慢 11.8s） | 1.8s | `out/demo/9x16/demo-9x16-final.mp4` |
+| 16:9 1920×1080 | 64.3s | 60.7s（平均 9.9s，最慢 11.7s） | 1.8s | `out/demo/16x9/demo-16x9-final.mp4` |
+
+- 单镜头重渲：`sh03` 83 帧 **11.7s**（bundle 命中缓存，< 20s）。
+- 逐帧一致性：重渲 450 帧，**450/450 一致**；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
+- 响度：两版均 **−14.16 LUFS**，TP −11.41 dB。
+- 文字溢出：`verify:overflow` 40 项全绿（最紧 924/946px）。
+- 截图：`out/demo/9x16/screenshots/9x16-keyword.png`、`out/demo/16x9/screenshots/16x9-keyword.png`。
+
+> 首次渲染会下载 Chrome Headless Shell（约 150MB）。建议先跑
+> `pnpm --filter @video/render exec remotion browser ensure`，否则第一次 demo 要多等几分钟。
+
 ## 输入契约
 
 ```ts
