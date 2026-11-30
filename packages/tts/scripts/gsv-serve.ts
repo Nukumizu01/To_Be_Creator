@@ -19,6 +19,7 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -49,6 +50,8 @@ const cacheRoot = process.env["GSV_CACHE_DIR"] ?? "D:\\cache\\vibe-video\\gsv";
 mkdirSync(cacheRoot, { recursive: true });
 const logPath = path.join(cacheRoot, `${profileName}.log`);
 const healthPath = path.join(cacheRoot, `${profileName}.health.json`);
+// 防止启动失败时读到上一轮 health，误判为已就绪。
+rmSync(healthPath, { force: true });
 
 const voice = resolveVoiceProfile(getVoiceProfile(profileName), DEFAULT_GSV_PARAMS);
 const expected = expectedHandshake(voice);

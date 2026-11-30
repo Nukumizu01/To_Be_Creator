@@ -85,6 +85,10 @@ parseWav(bytes: Uint8Array): { pcm, sampleRate, channels, bitsPerSample }
 
 **影响面**：只影响 demo/评测音轨生成；生产 TTS 音轨已由 `synthesizeChapter()` 落盘。
 
+**状态（2026-11-30）**：已在 `feat/d-render`（`536f9f3`）与 `feat/i-eval`（`f80ef9e`）
+落地：两份本地 RIFF 头删除，改为 `import { encodeWav } from "@video/tts"`，
+并增加字节级测试。根 README 的依赖登记见本文件第 7 条。
+
 ### 2. `apps/agent` 的 TTS tool 应改为调用 runtime 管线
 
 **现状**：`packages/tts` 现在导出 `GsvClient` / `synthesizeChapter()`，一次返回
