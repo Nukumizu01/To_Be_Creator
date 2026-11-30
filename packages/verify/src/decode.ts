@@ -37,6 +37,17 @@ export interface DecodeResult {
 }
 
 export async function decodeFrames(options: DecodeOptions): Promise<DecodeResult> {
+  // 精简版 ffmpeg 在 Windows 上偶发 muxer 写管道失败（-22），重试一次即可；
+  // 复核/证据帧每次都单开进程，重试不会污染已有结果。
+  try {
+    return await decodeFramesOnce(options);
+  } catch (error) {
+    if (options.maxSeconds !== undefined) throw error;
+    return await decodeFramesOnce(options);
+  }
+}
+
+async function decodeFramesOnce(options: DecodeOptions): Promise<DecodeResult> {
   const frameBytes = options.width * options.height * 3;
   const nativeFps = options.fps > 0 ? options.fps : 30;
   const step = Math.max(1, Math.round(nativeFps / options.sampleFps));
@@ -108,6 +119,14 @@ export interface AudioDecodeOptions {
 
 /** 解音频成等长窗口的 dBFS 序列，用于静音检测与「声音落点」增量。 */
 export async function decodeAudioWindows(options: AudioDecodeOptions): Promise<AudioWindow[]> {
+  try {
+    return await decodeAudioWindowsOnce(options);
+  } catch {
+    return await decodeAudioWindowsOnce(options);
+  }
+}
+
+async function decodeAudioWindowsOnce(options: AudioDecodeOptions): Promise<AudioWindow[]> {
   const windowMs = options.windowMs ?? 100;
   const sampleRate = options.sampleRate ?? 8000;
   const samplesPerWindow = Math.max(1, Math.round((sampleRate * windowMs) / 1000));
