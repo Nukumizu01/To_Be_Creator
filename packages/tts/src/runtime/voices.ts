@@ -1,38 +1,55 @@
 /**
- * 音色 profile：把「角色 → 权重 + 参考音频 + 提示文本」钉成一份可校验的记录。
+ * 音色 profile：把「角色 → 配置 + 权重 + 参考音频 + 提示文本」钉成一份可校验的记录。
  *
- * 两条硬约束：
+ * 四条硬约束：
  * 1. **同角色校验**：weight.json 曾经出现 GPT=Firefly + SoVITS=SliverWolf 的跨角色错配，
- *    这里在解析 profile 和读 weight.json 时都必须先比对角色名，错配直接抛错。
- * 2. **voiceVersion 是内容哈希**：权重文件 + 参考音频 + promptText + 采样参数 + 引擎版本，
- *    任一变化都换 key，缓存不会把另一个角色的音频当成同一条。
+ *    解析 profile 和读 weight.json 时都必须先比对角色名，错配直接抛错。
+ * 2. **配置一致**：profile 必须与 `packages/tts/config/tts_infer.<profile>.yaml` 的
+ *    version / device / is_half / t2s / vits 完全一致；配置本身也是缓存键的一部分。
+ * 3. **voiceVersion 是内容哈希**：configHash + gptHash + sovitsHash + 参考音频 +
+ *    promptText + 采样参数 + engineBuild，任一变化都换版本。
+ * 4. **CUDA 不许静默回退**：config 必须是 cuda + half；真正是否回退由启动握手检查。
  *
  * 权重/参考音频都在 `D:\Soft\GPT-SoVITS`（不 vendor 进仓库）；可用
  * `GSV_ENGINE_ROOT` / `GSV_DATA_ROOT` 覆盖。
  */
 
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readSync, readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  readSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 
 import { contentHash } from "@video/spec";
 
+import { gsvConfigPath, loadGsvEngineConfig } from "./config.js";
 import { TtsRuntimeError } from "./errors.js";
-import { GSV_ENGINE_VERSION, cacheParamsOf, type GsvBaseParams } from "./params.js";
+import { GSV_ENGINE_BUILD, dataRoot, engineRoot } from "./paths.js";
+import { cacheParamsOf, type GsvBaseParams } from "./params.js";
 import { parseWav } from "./wav.js";
 
-export const VOICE_VERSION_ALGORITHM = "tts-voice.v1";
+export { dataRoot, engineRoot };
 
-const DEFAULT_ENGINE_ROOT = "D:\\Soft\\GPT-SoVITS\\GPT-SoVITS-v2pro-20250604-nvidia50";
-const DEFAULT_DATA_ROOT = "D:\\Soft\\GPT-SoVITS";
+export const VOICE_VERSION_ALGORITHM = "tts-voice.v2";
 
 export type GsvLanguage = "zh" | "all_zh" | "en" | "ja" | "auto";
+export type EngineVariant = "v2" | "v2Pro";
 
 export interface VoiceProfileSpec {
   /** spec.Voice.profileId 的唯一来源（vp_xxx）。 */
   readonly profileId: string;
   /** 角色名，用于 GPT/SoVITS 同角色校验。 */
   readonly role: string;
+  /** 引擎版本块：Firefly=v2，SliverWolf=v2Pro。 */
+  readonly engineVariant: EngineVariant;
+  /** 仓库内启动配置（`packages/tts/config/...`）。 */
+  readonly configPath: string;
   readonly gptWeightsPath: string;
   readonly sovitsWeightsPath: string;
   readonly refAudioPath: string;
@@ -54,18 +71,11 @@ export interface VoiceHashReport {
 }
 
 export interface ResolvedVoiceProfile extends VoiceProfileSpec {
-  readonly engineVersion: string;
+  readonly engineBuild: string;
   readonly voiceVersion: string;
+  readonly configHash: string;
   readonly refAudioSampleRate: number;
   readonly hashes: VoiceHashReport;
-}
-
-export function engineRoot(): string {
-  return process.env["GSV_ENGINE_ROOT"]?.trim() || DEFAULT_ENGINE_ROOT;
-}
-
-export function dataRoot(): string {
-  return process.env["GSV_DATA_ROOT"]?.trim() || DEFAULT_DATA_ROOT;
 }
 
 /**
@@ -186,6 +196,8 @@ export function fireflyProfile(): VoiceProfileSpec {
   return {
     profileId: "vp_firefly",
     role: "Firefly",
+    engineVariant: "v2",
+    configPath: gsvConfigPath("firefly"),
     gptWeightsPath: path.join(engineRoot(), "GPT_weights", "Firefly-e15.ckpt"),
     sovitsWeightsPath: path.join(engineRoot(), "SoVITS_weights", "Firefly_e12_s1404.pth"),
     refAudioPath: ref.path,
@@ -201,6 +213,8 @@ export function silverWolfProfile(): VoiceProfileSpec {
   return {
     profileId: "vp_silverwolf",
     role: "SliverWolf",
+    engineVariant: "v2Pro",
+    configPath: gsvConfigPath("silverwolf"),
     gptWeightsPath: path.join(engineRoot(), "GPT_weights_v2Pro", "SliverWolf-e15.ckpt"),
     sovitsWeightsPath: path.join(engineRoot(), "SoVITS_weights_v2Pro", "SliverWolf_e8_s160.pth"),
     refAudioPath: ref.path,
@@ -248,14 +262,50 @@ function fingerprint(filePath: string): FileFingerprint {
   return { path: filePath, bytes, sha256: hashFileSha256(filePath) };
 }
 
+function samePath(left: string, right: string): boolean {
+  return path.resolve(left).toLowerCase() === path.resolve(right).toLowerCase();
+}
+
 /**
- * 解析 profile：校验文件存在、GPT/SoVITS 同角色、参考音频可读，
- * 并算出 `voiceVersion`（内容哈希）。
+ * 解析 profile：校验文件存在、配置一致、GPT/SoVITS 同角色、参考音频可读，
+ * 并算出 `voiceVersion`（configHash + 权重哈希 + 参数 + engineBuild）。
  */
 export function resolveVoiceProfile(
   profile: VoiceProfileSpec,
   baseParams: GsvBaseParams,
 ): ResolvedVoiceProfile {
+  const config = loadGsvEngineConfig(profile.configPath);
+
+  if (config.version !== profile.engineVariant) {
+    throw new TtsRuntimeError(
+      "VOICE_PROFILE_INVALID",
+      `配置 version=${config.version} 与 profile ${profile.profileId} 要求的 ${profile.engineVariant} 不一致`,
+      { profileId: profile.profileId, configPath: profile.configPath },
+    );
+  }
+  if (config.device !== "cuda" || !config.isHalf) {
+    throw new TtsRuntimeError(
+      "VOICE_PROFILE_INVALID",
+      `生产配置必须是 device=cuda + is_half=true（当前 ${config.device} / ${String(config.isHalf)}），` +
+        `不允许静默回退 CPU`,
+      { profileId: profile.profileId, configPath: profile.configPath },
+    );
+  }
+  if (!samePath(config.t2sWeightsPath, profile.gptWeightsPath)) {
+    throw new TtsRuntimeError(
+      "VOICE_PROFILE_INVALID",
+      `配置 GPT 权重与 profile 不一致：${config.t2sWeightsPath} ≠ ${profile.gptWeightsPath}`,
+      { profileId: profile.profileId },
+    );
+  }
+  if (!samePath(config.vitsWeightsPath, profile.sovitsWeightsPath)) {
+    throw new TtsRuntimeError(
+      "VOICE_PROFILE_INVALID",
+      `配置 SoVITS 权重与 profile 不一致：${config.vitsWeightsPath} ≠ ${profile.sovitsWeightsPath}`,
+      { profileId: profile.profileId },
+    );
+  }
+
   for (const [label, filePath] of [
     ["GPT 权重", profile.gptWeightsPath],
     ["SoVITS 权重", profile.sovitsWeightsPath],
@@ -279,7 +329,8 @@ export function resolveVoiceProfile(
     v: VOICE_VERSION_ALGORITHM,
     profileId: profile.profileId,
     role,
-    engineVersion: GSV_ENGINE_VERSION,
+    engineBuild: GSV_ENGINE_BUILD,
+    configHash: config.configHash,
     gptSha256: gpt.sha256,
     sovitsSha256: sovits.sha256,
     refAudioSha256: refAudio.sha256,
@@ -292,8 +343,9 @@ export function resolveVoiceProfile(
 
   return {
     ...profile,
-    engineVersion: GSV_ENGINE_VERSION,
+    engineBuild: GSV_ENGINE_BUILD,
     voiceVersion,
+    configHash: config.configHash,
     refAudioSampleRate: refWav.sampleRate,
     hashes: { gpt, sovits, refAudio },
   };

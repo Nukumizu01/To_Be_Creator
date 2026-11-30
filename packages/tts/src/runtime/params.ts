@@ -11,7 +11,14 @@
  * - `batchSize = 1`：一次只合一段，避免 batch 里长短句互相影响。
  */
 
-export const GSV_ENGINE_VERSION = "20250606v2pro@d7c2210";
+import { GSV_ENGINE_BUILD } from "./paths.js";
+
+export { GSV_ENGINE_BUILD };
+/**
+ * @deprecated 用 `GSV_ENGINE_BUILD`；旧名保留避免下游 import 断裂。
+ * 构建号就是本机实际值，不再写上游的 20250606。
+ */
+export const GSV_ENGINE_VERSION = GSV_ENGINE_BUILD;
 
 export interface GsvBaseParams {
   readonly textSplitMethod: "cut0";
@@ -122,7 +129,7 @@ export function paramsForStep(
 /** 写进 `segmentKey` 的参数；只放会影响波形的部分，别把 URL/超时塞进来。 */
 export function cacheParamsOf(base: GsvBaseParams): Readonly<Record<string, unknown>> {
   return {
-    engineVersion: GSV_ENGINE_VERSION,
+    engineBuild: GSV_ENGINE_BUILD,
     textSplitMethod: base.textSplitMethod,
     fragmentInterval: base.fragmentInterval,
     batchSize: base.batchSize,

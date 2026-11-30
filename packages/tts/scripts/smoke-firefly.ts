@@ -40,7 +40,9 @@ console.log(
       cacheDir,
       profile: {
         profileId: voice.profileId,
+        engineBuild: voice.engineBuild,
         voiceVersion: voice.voiceVersion,
+        configHash: voice.configHash,
         refAudioSampleRate: voice.refAudioSampleRate,
         gpt: voice.hashes.gpt.sha256,
         sovits: voice.hashes.sovits.sha256,

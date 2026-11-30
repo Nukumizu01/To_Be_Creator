@@ -18,6 +18,7 @@ export {
 
 export {
   DEFAULT_GSV_PARAMS,
+  GSV_ENGINE_BUILD,
   GSV_ENGINE_VERSION,
   RETRY_LADDER,
   cacheParamsOf,
@@ -27,6 +28,25 @@ export {
   type GsvRetryStep,
   type GsvRetryStepName,
 } from "./params.js";
+
+export {
+  PACKAGE_CONFIG_DIR,
+  gsvConfigPath,
+  loadGsvEngineConfig,
+  parseGsvConfigYaml,
+  type GsvConfigValues,
+  type GsvEngineConfig,
+} from "./config.js";
+
+export {
+  expectedHandshake,
+  handshakeJson,
+  parseGsvStartup,
+  verifyHandshake,
+  type GsvHandshake,
+  type GsvStartupInfo,
+  type VerifyHandshakeOptions,
+} from "./health.js";
 
 export {
   DEFAULT_GSV_BASE_URL,
@@ -75,6 +95,7 @@ export {
   silverWolfProfile,
   type FileFingerprint,
   type GsvLanguage,
+  type EngineVariant,
   type ResolvedVoiceProfile,
   type VoiceHashReport,
   type VoiceProfileSpec,

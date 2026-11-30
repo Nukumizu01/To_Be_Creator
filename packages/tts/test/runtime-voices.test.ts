@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   DEFAULT_GSV_PARAMS,
   TtsRuntimeError,
+  VOICE_VERSION_ALGORITHM,
   assertSameRole,
   assertWeightJsonConsistent,
   encodeWav,
@@ -27,6 +28,31 @@ const BUGGY_WEIGHT_JSON = {
     v1: "SoVITS_weights/Firefly_e12_s1404.pth",
   },
 };
+
+function writeConfig(
+  dir: string,
+  options: {
+    version?: string;
+    device?: string;
+    isHalf?: string;
+    t2s: string;
+    vits: string;
+    suffix?: string;
+  },
+): string {
+  const configPath = path.join(dir, `tts_infer.test${options.suffix ?? ""}.yaml`);
+  const yaml = [
+    "custom:",
+    `  version: ${options.version ?? "v2"}`,
+    `  device: ${options.device ?? "cuda"}`,
+    `  is_half: ${options.isHalf ?? "true"}`,
+    `  t2s_weights_path: ${options.t2s.replace(/\\/g, "/")}`,
+    `  vits_weights_path: ${options.vits.replace(/\\/g, "/")}`,
+    "",
+  ].join("\n");
+  writeFileSync(configPath, yaml, "utf8");
+  return configPath;
+}
 
 test("roleOfWeightsFile：从权重文件名提取角色", () => {
   assert.equal(roleOfWeightsFile("GPT_weights/Firefly-e15.ckpt"), "firefly");
@@ -70,7 +96,7 @@ test("assertSameRole：同角色返回角色名，跨角色抛错", () => {
   assert.throws(() => assertSameRole("a/Firefly-e15.ckpt", "b/SliverWolf_e8_s160.pth"), /同一角色/);
 });
 
-test("resolveVoiceProfile：内容哈希稳定，改一个字节即换 voiceVersion", () => {
+test("resolveVoiceProfile：configHash/权重哈希进 voiceVersion，改配置或权重即换版本", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "tts-voice-"));
   try {
     const gptPath = path.join(dir, "Firefly-e15.ckpt");
@@ -83,9 +109,12 @@ test("resolveVoiceProfile：内容哈希稳定，改一个字节即换 voiceVers
     for (let i = 0; i < pcm.length; i += 1) pcm[i] = i % 2 === 0 ? 1_000 : -1_000;
     writeFileSync(refPath, encodeWav(pcm, 32_000));
 
+    const configPath = writeConfig(dir, { t2s: gptPath, vits: sovitsPath });
     const profile: VoiceProfileSpec = {
       profileId: "vp_firefly",
       role: "Firefly",
+      engineVariant: "v2",
+      configPath,
       gptWeightsPath: gptPath,
       sovitsWeightsPath: sovitsPath,
       refAudioPath: refPath,
@@ -96,21 +125,44 @@ test("resolveVoiceProfile：内容哈希稳定，改一个字节即换 voiceVers
 
     const first = resolveVoiceProfile(profile, DEFAULT_GSV_PARAMS);
     assert.match(first.voiceVersion, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(first.configHash, `sha256:${hashFileSha256(configPath)}`);
     assert.equal(first.hashes.gpt.sha256, hashFileSha256(gptPath));
     assert.equal(first.refAudioSampleRate, 32_000);
+    assert.equal(first.engineBuild, "20250604-nvidia50");
+    assert.equal(VOICE_VERSION_ALGORITHM, "tts-voice.v2");
 
     const second = resolveVoiceProfile(profile, DEFAULT_GSV_PARAMS);
     assert.equal(second.voiceVersion, first.voiceVersion);
 
+    // 权重变一字节 → 换版本。
     writeFileSync(gptPath, "gpt-weights-changed");
-    const changed = resolveVoiceProfile(profile, DEFAULT_GSV_PARAMS);
-    assert.notEqual(changed.voiceVersion, first.voiceVersion);
+    const changedWeights = resolveVoiceProfile(profile, DEFAULT_GSV_PARAMS);
+    assert.notEqual(changedWeights.voiceVersion, first.voiceVersion);
+
+    // 配置变一字节（加注释）→ configHash 变 → 换版本。
+    writeFileSync(
+      configPath,
+      `${[
+        "custom:",
+        "  version: v2",
+        "  device: cuda",
+        "  is_half: true",
+        `  t2s_weights_path: ${gptPath.replace(/\\/g, "/")}`,
+        `  vits_weights_path: ${sovitsPath.replace(/\\/g, "/")}`,
+        "# comment",
+        "",
+      ].join("\n")}`,
+      "utf8",
+    );
+    const changedConfig = resolveVoiceProfile(profile, DEFAULT_GSV_PARAMS);
+    assert.notEqual(changedConfig.voiceVersion, changedWeights.voiceVersion);
+    assert.notEqual(changedConfig.configHash, first.configHash);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("resolveVoiceProfile：GPT/SoVITS 跨角色直接拒绝（不读 155MB 权重之外的东西）", () => {
+test("resolveVoiceProfile：GPT/SoVITS 跨角色直接拒绝", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "tts-voice-"));
   try {
     const gptPath = path.join(dir, "Firefly-e15.ckpt");
@@ -121,6 +173,7 @@ test("resolveVoiceProfile：GPT/SoVITS 跨角色直接拒绝（不读 155MB 权�
 
     const pcm = new Int16Array(320).fill(1_000);
     writeFileSync(refPath, encodeWav(pcm, 32_000));
+    const configPath = writeConfig(dir, { t2s: gptPath, vits: sovitsPath });
 
     assert.throws(
       () =>
@@ -128,6 +181,8 @@ test("resolveVoiceProfile：GPT/SoVITS 跨角色直接拒绝（不读 155MB 权�
           {
             profileId: "vp_bad",
             role: "bad",
+            engineVariant: "v2",
+            configPath,
             gptWeightsPath: gptPath,
             sovitsWeightsPath: sovitsPath,
             refAudioPath: refPath,
@@ -142,6 +197,41 @@ test("resolveVoiceProfile：GPT/SoVITS 跨角色直接拒绝（不读 155MB 权�
         assert.equal(error.code, "VOICE_ROLE_MISMATCH");
         return true;
       },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolveVoiceProfile：device=cpu 或 is_half=false 的配置直接拒绝", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "tts-voice-"));
+  try {
+    const gptPath = path.join(dir, "Firefly-e15.ckpt");
+    const sovitsPath = path.join(dir, "Firefly_e12_s1404.pth");
+    const refPath = path.join(dir, "ref.wav");
+    writeFileSync(gptPath, "gpt");
+    writeFileSync(sovitsPath, "sovits");
+    writeFileSync(refPath, encodeWav(new Int16Array(320).fill(1_000), 32_000));
+
+    const configPath = writeConfig(dir, { t2s: gptPath, vits: sovitsPath, device: "cpu" });
+    assert.throws(
+      () =>
+        resolveVoiceProfile(
+          {
+            profileId: "vp_firefly",
+            role: "Firefly",
+            engineVariant: "v2",
+            configPath,
+            gptWeightsPath: gptPath,
+            sovitsWeightsPath: sovitsPath,
+            refAudioPath: refPath,
+            promptText: "x",
+            promptLang: "zh",
+            textLang: "zh",
+          },
+          DEFAULT_GSV_PARAMS,
+        ),
+      /device=cuda/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -108,6 +108,7 @@ assetKey(pcm, { sampleRate: 32_000 });                 // PCM 内容哈希
 | 失败 | 400 + `{"message":"tts failed","Exception":"…"}` |
 | 固定参数 | `text_split_method=cut0`、`fragment_interval=0`、`batch_size=1`、`media_type=wav`、`streaming_mode=0` |
 | 默认采样参数 | `repetition_penalty=1.35`、`temperature=1`、`top_k=15`、`top_p=1`、`speed_factor=1`、`seed=20261129` |
+| engineBuild | `20250604-nvidia50`（本机实际构建，不写成上游的 20250606） |
 
 **1 fragment 断言**：`parseWav()` 只接受“RIFF 长度与文件长度完全一致、只有一个 data chunk、
 dataSize > 0”的 WAV。api_v2 的流式模式会先写 `dataSize=0` 的头再追加多段，正好被拒绝，
@@ -183,15 +184,60 @@ cacheDir/chapters/<sampleRate>/<chapterKey>.json   # 账本 + 上次运行统计
 TTS 合成默认在锁内执行；渲染侧只要用**同一个 lockPath**，就能实现 design §2.1 的
 “TTS 与渲染不并发”。锁超时 10 分钟；2 小时以上且持有进程已不存在的残留锁会被自动清理。
 
-### 6.6 音色 profile 与权重哈希
+### 6.6 启动配置与握手
+
+生产启动必须用仓库内的 profile 配置：
+
+```bash
+# Firefly v2
+pnpm --filter @video/tts gsv:serve -- firefly 9880
+# SliverWolf v2Pro
+pnpm --filter @video/tts gsv:serve -- silverwolf 9880
+```
+
+等价命令（从 GPT-SoVITS 引擎根目录）：
+
+```bash
+runtime\python.exe -I api_v2.py -c <repo>\packages\tts\config\tts_infer.firefly.yaml -p 9880
+```
+
+- `packages/tts/config/tts_infer.firefly.yaml`：v2 / Firefly-e15 / Firefly_e12_s1404；
+- `packages/tts/config/tts_infer.silverwolf.yaml`：v2Pro / SliverWolf-e15 / SliverWolf_e8_s160；
+- 两份配置都固定 `device: cuda`、`is_half: true`；权重路径相对引擎根目录；
+- 引擎默认 `tts_infer.yaml` 的 `custom:` 只做兜底，已与 silverwolf 口径对齐。
+
+> **引擎会改写 `-c` 文件**：api_v2 的 `TTS_Config.save_configs()` 在
+> `init_t2s_weights` / `init_vits_weights` 时会把配置原地重写（还会按权重元数据
+> 改写 version）。因此 `gsv:serve` 会先把 repo 配置字节复制到
+> `D:\cache\vibe-video\gsv\<profile>.run.yaml`，把运行副本交给 `-c`；
+> repo 配置始终是唯一真相源，`configHash` 也按 repo 文件算。
+> 手工直接用 `-c <repo>/packages/tts/config/...` 会被引擎改写，不要这样做。
+
+**握手**：`gsv:serve` 解析 api_v2 启动日志里的 `TTS Config` 块，返回并校验
+`profileId / gpt / sovits / device / is_half / engineBuild / configHash`。
+以下任一情况直接 fail-fast 并杀进程：
+
+- `TTS_Config` 检测到 CUDA 不可用并回退 CPU（`device=cpu` 或日志出现 warning）；
+- version / is_half / GPT / SoVITS 路径与 profile 配置不一致；
+- 180s 内没有 `Uvicorn running on http`。
+
+health JSON 落在 `D:\cache\vibe-video\gsv\<profile>.health.json`；对已有日志可离线复核：
+
+```bash
+pnpm --filter @video/tts gsv:health -- firefly D:\cache\vibe-video\gsv\firefly.log
+```
+
+### 6.7 音色 profile 与权重哈希
 
 - `vp_firefly`：`GPT_weights/Firefly-e15.ckpt` + `SoVITS_weights/Firefly_e12_s1404.pth`，
   参考音频取 `流萤/参考音频/人们为何选择沉睡…wav`（32kHz）。
 - `vp_silverwolf`：`GPT_weights_v2Pro/SliverWolf-e15.ckpt` +
   `SoVITS_weights_v2Pro/SliverWolf_e8_s160.pth`，参考音频与转写取
   `DATA/SliverWolf/asr_opt/slicer_opt.list`。
-- `resolveVoiceProfile()` 会先做 **GPT/SoVITS 同角色校验**，再对权重、参考音频做 SHA-256，
-  算出 `voiceVersion`。`assertWeightJsonConsistent()` 可直接检查 weight.json。
+- `resolveVoiceProfile()` 先做 **配置一致性 + GPT/SoVITS 同角色校验**，再对配置、
+  权重、参考音频做 SHA-256，算出 `voiceVersion`：
+  `configHash + gptHash + sovitsHash + refAudioHash + promptText + 参数 + engineBuild`。
+  改配置、换权重、改参考音频都会换版本。`assertWeightJsonConsistent()` 可直接检查 weight.json。
 - 路径默认 `D:\Soft\GPT-SoVITS\...`，可用 `GSV_ENGINE_ROOT` / `GSV_DATA_ROOT` 覆盖；
   权重不 vendor 进仓库。
 
@@ -201,14 +247,15 @@ TTS 合成默认在锁内执行；渲染侧只要用**同一个 lockPath**，就
 pnpm --filter @video/tts voice:report
 ```
 
-### 6.7 验收命令
+### 6.8 验收命令
 
 ```bash
 pnpm --filter @video/tts typecheck
 pnpm --filter @video/tts test
 
-# 真实 3 句 Firefly（需先启动 api_v2，见脚本头注释）
+# 真实合成（先 gsv:serve 对应 profile）
 pnpm --filter @video/tts smoke:firefly
+pnpm --filter @video/tts smoke:silverwolf
 ```
 
 ## 依赖（AGENTS.md 铁律 7）

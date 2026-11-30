@@ -107,7 +107,8 @@ export type TtsRuntimeErrorCode =
   | "PIPELINE_CACHE_CORRUPT"
   | "PIPELINE_LOCK_TIMEOUT"
   | "VOICE_PROFILE_INVALID"
-  | "VOICE_ROLE_MISMATCH";
+  | "VOICE_ROLE_MISMATCH"
+  | "GSV_HANDSHAKE_MISMATCH";
 
 export class TtsRuntimeError extends Error {
   readonly code: TtsRuntimeErrorCode;

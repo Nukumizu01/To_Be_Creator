@@ -16,10 +16,12 @@ const SAMPLE_RATE = 32_000;
 
 test("wav 头：44 字节、RIFF/PCM/mono/16-bit，字段逐个对齐", () => {
   const pcm = new Int16Array([0, 1, -1, 32_767, -32_768, 1_234]);
-  const buffer = encodeWav(pcm, SAMPLE_RATE);
+  const encoded = encodeWav(pcm, SAMPLE_RATE);
+  const buffer = Buffer.from(encoded);
   const dataSize = pcm.length * 2;
 
-  assert.equal(buffer.length, WAV_HEADER_BYTES + dataSize);
+  assert.ok(encoded instanceof Uint8Array);
+  assert.equal(encoded.length, WAV_HEADER_BYTES + dataSize);
   assert.equal(buffer.toString("ascii", 0, 4), "RIFF");
   assert.equal(buffer.readUInt32LE(4), 36 + dataSize);
   assert.equal(buffer.toString("ascii", 8, 12), "WAVE");
@@ -77,7 +79,7 @@ test("parseWav：data 后面多字节 → 拒绝（疑似多 fragment 拼接）"
 });
 
 test("parseWav：dataSize=0（流式头）→ 拒绝", () => {
-  const broken = encodeWav(new Int16Array([1, 2, 3]), SAMPLE_RATE);
+  const broken = Buffer.from(encodeWav(new Int16Array([1, 2, 3]), SAMPLE_RATE));
   broken.writeUInt32LE(0, 40);
   broken.writeUInt32LE(36, 4);
 
@@ -89,7 +91,7 @@ test("parseWav：dataSize=0（流式头）→ 拒绝", () => {
 });
 
 test("parseWav：立体声 / 8-bit → 拒绝", () => {
-  const stereo = encodeWav(new Int16Array([1, 2, 3, 4]), SAMPLE_RATE);
+  const stereo = Buffer.from(encodeWav(new Int16Array([1, 2, 3, 4]), SAMPLE_RATE));
   stereo.writeUInt16LE(2, 22);
   assert.throws(
     () => parseWav(stereo),
@@ -97,7 +99,7 @@ test("parseWav：立体声 / 8-bit → 拒绝", () => {
       error instanceof WavFormatError && error.code === "WAV_UNSUPPORTED_FORMAT",
   );
 
-  const eightBit = encodeWav(new Int16Array([1, 2, 3, 4]), SAMPLE_RATE);
+  const eightBit = Buffer.from(encodeWav(new Int16Array([1, 2, 3, 4]), SAMPLE_RATE));
   eightBit.writeUInt16LE(8, 34);
   assert.throws(
     () => parseWav(eightBit),
@@ -108,7 +110,7 @@ test("parseWav：立体声 / 8-bit → 拒绝", () => {
 
 test("parseWav：两个 data chunk → 拒绝", () => {
   const pcm = new Int16Array([1, 2, 3, 4]);
-  const first = encodeWav(pcm, SAMPLE_RATE);
+  const first = Buffer.from(encodeWav(pcm, SAMPLE_RATE));
   // 在文件尾部再贴一个完整 data chunk，并同步 RIFF 长度。
   const extra = Buffer.alloc(8 + 4);
   extra.write("data", 0, "ascii");
@@ -132,5 +134,46 @@ test("encodeWav：拒绝空采样率区间外的值与非 Int16Array", () => {
   assert.throws(
     () => encodeWav(new Float32Array([0.1]) as unknown as Int16Array, SAMPLE_RATE),
     /Int16Array/,
+  );
+});
+
+test("encodeWav：同 PCM 同采样率 → 字节完全相同（纯函数）", () => {
+  const pcm = new Int16Array(1_000);
+  for (let i = 0; i < pcm.length; i += 1) pcm[i] = (i * 7919) % 60_000 - 30_000;
+
+  const first = encodeWav(pcm, SAMPLE_RATE);
+  const second = encodeWav(Int16Array.from(pcm), SAMPLE_RATE);
+  assert.deepEqual(Buffer.from(first), Buffer.from(second));
+
+  // 输入不被修改。
+  assert.equal(pcm[0], (0 * 7919) % 60_000 - 30_000);
+});
+
+test("encodeWav：空 PCM → 合法 44 字节头（dataSize=0），parseWav 拒绝空数据", () => {
+  const encoded = encodeWav(new Int16Array(0), SAMPLE_RATE);
+  const buffer = Buffer.from(encoded);
+
+  assert.equal(encoded.length, WAV_HEADER_BYTES);
+  assert.equal(buffer.readUInt32LE(4), 36);
+  assert.equal(buffer.readUInt32LE(40), 0);
+  assert.throws(
+    () => parseWav(encoded),
+    (error: unknown) =>
+      error instanceof WavFormatError && error.code === "WAV_EMPTY_DATA",
+  );
+});
+
+test("parseWav：奇数 data 长度 → 拒绝（16-bit PCM 必须是偶数）", () => {
+  const pcm = new Int16Array([1, 2]);
+  const buffer = Buffer.from(encodeWav(pcm, SAMPLE_RATE));
+  // 手工把 data 声明成 3 字节、文件也补到 3 字节，模拟损坏文件。
+  const broken = Buffer.concat([buffer.subarray(0, WAV_HEADER_BYTES), Buffer.from([0, 0, 0])]);
+  broken.writeUInt32LE(39, 4);
+  broken.writeUInt32LE(3, 40);
+
+  assert.throws(
+    () => parseWav(broken),
+    (error: unknown) =>
+      error instanceof WavFormatError && error.code === "WAV_UNSUPPORTED_FORMAT",
   );
 });

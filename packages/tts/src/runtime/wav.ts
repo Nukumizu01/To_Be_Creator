@@ -45,7 +45,7 @@ function assertPcm(pcm: Int16Array): void {
  * 头布局与 render/eval 的现有实现逐字节一致：
  * `RIFF | size | WAVE | fmt  | 16 | 1 | channels | sampleRate | byteRate | blockAlign | 16 | data | dataSize`
  */
-export function encodeWav(pcm: Int16Array, sampleRate: number): Buffer {
+export function encodeWav(pcm: Int16Array, sampleRate: number): Uint8Array {
   assertPcm(pcm);
   assertSampleRate(sampleRate);
 
@@ -75,7 +75,8 @@ export function encodeWav(pcm: Int16Array, sampleRate: number): Buffer {
     buffer.writeInt16LE(pcm[i]!, WAV_HEADER_BYTES + i * 2);
   }
 
-  return buffer;
+  // 返回普通 Uint8Array 视图（不是 Buffer），调用方不需要依赖 Node Buffer 类型。
+  return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 }
 
 /** 落盘：自动建目录；先写临时文件再 rename，避免半截 wav 被缓存命中。 */

@@ -74,3 +74,26 @@ TTS Runtime 验收时**没有改引擎配置**，而是用独立 yaml
 
 原文件备份为 `weight.json.bak-tts-runtime`。该文件在引擎目录，不提交仓库。
 `assertWeightJsonConsistent()` 会在启动/报告时继续做同角色校验。
+
+### 6. api_v2 会原地重写 `-c` 配置（TTS 侧已绕过，需引擎 owner 知悉）
+
+**现象**：`TTS_Config.save_configs()` 在 `init_t2s_weights` / `init_vits_weights`
+（以及 `set_device` / `set_half_precision`）时调用，把 `-c` 指向的 YAML **原地重写**，
+并且会按权重文件里的 `model.version` 改写 `custom.version`（Firefly v2 权重会被写成 v1）。
+
+**TTS 侧处理**：`pnpm gsv:serve` 先把仓库配置字节复制到
+`D:\cache\vibe-video\gsv\<profile>.run.yaml`，再把运行副本传给 `api_v2.py -c`；
+repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手校验的是运行副本实际加载结果。
+
+**建议（引擎 owner 决策）**：
+
+1. 给 `api_v2.py` 加 `--config-readonly` / 环境变量，加载后不再 `save_configs()`；**建议**。
+2. 或接受“运行副本”约定，所有启动脚本统一走 `gsv:serve`，禁止直接 `-c` 仓库文件。
+
+**影响面**：不改引擎也能跑；但不了解这一点的人会看到仓库配置被改成 v1。
+
+### 7. 根 README 依赖表需要登记 `@video/tts` 与两套配置（owner: A）
+
+`packages/tts` 新增了 runtime 子层与 `packages/tts/config/*.yaml`；根 README 的目录树/
+依赖表需要补：`@video/tts` 同时被 render / eval 作为 workspace 依赖引用（wav 编码器），
+以及 `tts_infer.firefly.yaml` / `tts_infer.silverwolf.yaml` 的启动约定。本 Agent 不改根 README。

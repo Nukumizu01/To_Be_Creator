@@ -12,6 +12,7 @@ import path from "node:path";
 
 import {
   DEFAULT_GSV_PARAMS,
+  GSV_ENGINE_BUILD,
   assertWeightJsonConsistent,
   dataRoot,
   engineRoot,
@@ -24,8 +25,11 @@ function summarize(profile: ResolvedVoiceProfile): Record<string, unknown> {
   return {
     profileId: profile.profileId,
     role: profile.role,
-    engineVersion: profile.engineVersion,
+    engineBuild: profile.engineBuild,
+    engineVariant: profile.engineVariant,
     voiceVersion: profile.voiceVersion,
+    configPath: profile.configPath,
+    configHash: profile.configHash,
     refAudioSampleRate: profile.refAudioSampleRate,
     promptText: profile.promptText,
     gpt: profile.hashes.gpt,
@@ -37,6 +41,7 @@ function summarize(profile: ResolvedVoiceProfile): Record<string, unknown> {
 const report: Record<string, unknown> = {
   engineRoot: engineRoot(),
   dataRoot: dataRoot(),
+  engineBuild: GSV_ENGINE_BUILD,
   weightJson: null,
   weightJsonRoles: null,
   profiles: [],
