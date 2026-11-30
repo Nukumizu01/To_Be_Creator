@@ -153,7 +153,10 @@ const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
 - `zod`：props 结构校验与严格对象（未知字段直接拒），与 `@video/spec` 同版本；
 - `@fontsource/noto-sans-sc`：中文字体随包自带，避免依赖系统字体导致跨机渲染不一致；
 - `tsx`：直接跑 TS 测试与 CLI，不引入额外构建链；
-- `@video/spec`（workspace）：只作为 fixture 与 `Spec → Props` 的类型来源，运行时不读库。
+- `@video/spec`（workspace）：只作为 fixture 与 `Spec → Props` 的类型来源，运行时不读库；
+- `@video/tts`（workspace）：demo/CLI 的占位音轨需要 16-bit mono WAV，统一用它的
+  `encodeWav`，避免在 render 里维护第三份 RIFF 头。**只在 CLI/scripts/test 引用，
+  不进 Remotion 浏览器组件**。
 
 ## 不变量
 
