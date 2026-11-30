@@ -141,12 +141,15 @@ dataSize > 0”的 WAV。api_v2 的流式模式会先写 `dataSize=0` 的头再�
 ```ts
 import { encodeWav, writeWav, parseWav } from "@video/tts";
 
-writeWav("out/ch01.wav", int16Pcm, 32_000); // 16-bit mono，自动建目录
+const bytes: Uint8Array = encodeWav(int16Pcm, 32_000); // 纯函数，同一 PCM 同一字节
+writeWav("out/ch01.wav", int16Pcm, 32_000);            // Node 薄封装，自动建目录
 ```
 
-44 字节头与 `packages/render/scripts/wav.ts`、`eval/src/render/wav.ts` 的布局逐字节一致，
-但吃 `Int16Array`（`concatSegments()` 的产物），不是 Float32。`ISSUE.md` 已登记：
-render/eval 应改为依赖 `@video/tts`，不要再留第三份头。
+44 字节头与旧的 render/eval 实现逐字节一致，但吃 `Int16Array`（`concatSegments()` 的产物），
+不是 Float32；`encodeWav` 返回 `Uint8Array`，`writeWav` 只做落盘。
+`packages/render/scripts/wav.ts` 与 `eval/src/render/wav.ts` 已改为 import 这个函数，
+本地 RIFF 头删除，只保留占位音频合成逻辑；引用只出现在 CLI/scripts/test，不进 Remotion 浏览器组件。
+字节级测试覆盖：44 字节头、PCM16/mono、采样率、data size、同 PCM 同字节、空 PCM、奇数 data 边界。
 
 ### 6.4 一条 chapter 的管线
 
