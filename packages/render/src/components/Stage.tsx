@@ -124,7 +124,13 @@ const Logo: React.FC<{
 
   const fade = ramp(frame, 0, Math.max(1, Math.round(durationInFrames * 0.15)));
   const opacity = logo.opacity * (isWatermark ? 1 : fade);
-  const bottom = isOutro ? tokens.safe.captionBottom : undefined;
+  // outro 放在字幕区上方，避免压住字幕（9:16 尤其明显）。
+  const captionBlock =
+    tokens.caption.fontSize * tokens.caption.lineHeight * tokens.caption.maxLines +
+    tokens.caption.paddingY * 2;
+  const bottom = isOutro
+    ? tokens.caption.bottom + captionBlock + Math.round(tokens.gap * 0.4)
+    : undefined;
 
   return (
     <div

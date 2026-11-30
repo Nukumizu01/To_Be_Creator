@@ -20,7 +20,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts",
-    "studio": "remotion studio src/root.tsx",
+    "studio": "remotion studio src/entry.tsx",
     "still": "tsx cli/still.ts",
     "demo": "tsx cli/demo.ts",
     "render:shot": "tsx cli/render-shot.ts",

@@ -184,7 +184,8 @@ export async function renderChapter(options: {
   const chapterFile = path.join(outDir, `${label}.mp4`);
   if (props.audio) {
     const voiceFile = props.audio.file ?? path.join(publicDir, props.audio.src);
-    // apad + shortest：音频不许比画面长，长出来的部分在视频结束处截断。
+    // 用 -t（帧数/fps 派生）精确截断：apad + -shortest 在 -c:v copy 下会不返回。
+    const seconds = (props.durationInFrames / props.fps).toFixed(6);
     await runFfmpeg([
       "-y",
       "-i",
@@ -207,7 +208,8 @@ export async function renderChapter(options: {
       "2",
       "-af",
       "aresample=48000,apad",
-      "-shortest",
+      "-t",
+      seconds,
       "-movflags",
       "+faststart",
       chapterFile,
