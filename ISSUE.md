@@ -5,7 +5,9 @@
 
 ## 对齐 Agent（feat/c-align）
 
-### 1. 根 README 需要登记 `services/align`
+### 1. 根 README 需要登记 `services/align`（已解决）
+
+**状态（integration/m1）**：根 README §2 已登记 `services/align/`，§6 已补 Python 依赖说明。
 
 **原因**：AGENTS.md 铁律 7「新增依赖必须写进 README，并说明为什么标准库不够」。
 `services/align` 新增了 Python 3.11 sidecar（whisperx / torch CPU / soundfile / fastapi），
@@ -35,7 +37,10 @@
 「**本机跑在 CPU**（`device="cpu"`）：8GB 显存要留给 GPT-SoVITS」。
 本服务按 **CPU** 实现。两份文档的代码块可以统一为 `device="cpu"`（docs 只读，未改）。
 
-### 3. `apps/agent` 缺 `AlignTool`，现有 TTS 契约接不上对齐
+### 3. `apps/agent` 缺 `AlignTool`，现有 TTS 契约接不上对齐（已解决）
+
+**状态（integration/m1）**：E 已补 `apps/agent/src/tools/align.ts` 与 `src/nodes/align.ts`；
+`partial` / `segmentsComplete=false` 直接 abort，不把半份 words 写进 spec。
 
 **现状**（main 同步后）：
 
@@ -62,7 +67,10 @@
 
 ## TTS Runtime Agent（feat/b-tts）
 
-### 1. `packages/tts` 已提供唯一的生产用 wav 出口（合并自对齐 Agent #4）
+### 1. `packages/tts` 已提供唯一的生产用 wav 出口（合并自对齐 Agent #4，已解决）
+
+**状态（integration/m1）**：`packages/render` 与 `eval` 均已依赖 `@video/tts` 并改用 `encodeWav`，
+本地手写 RIFF 头已删除。
 
 **背景**：对齐 Agent 的 ISSUE #4 要求“不要复制第三份 wav 头”。
 `packages/tts/src/runtime/wav.ts` 现已导出：
@@ -89,7 +97,10 @@ parseWav(bytes: Uint8Array): { pcm, sampleRate, channels, bitsPerSample }
 落地：两份本地 RIFF 头删除，改为 `import { encodeWav } from "@video/tts"`，
 并增加字节级测试。根 README 的依赖登记见本文件第 7 条。
 
-### 2. `apps/agent` 的 TTS tool 应改为调用 runtime 管线
+### 2. `apps/agent` 的 TTS tool 应改为调用 runtime 管线（已解决）
+
+**状态（integration/m1）**：E 的 `apps/agent/src/tools/tts.ts` 已返回 `wavPath` + `segments`，
+concat 复用 `@video/tts` 的 `concatSegments`。
 
 **现状**：`packages/tts` 现在导出 `GsvClient` / `synthesizeChapter()`，一次返回
 `{ wavPath, segments, durationSamples, pcm }`，其中 `segments` 已是 spec.Segment[]（s001…，
@@ -153,7 +164,10 @@ repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手�
 
 **影响面**：不改引擎也能跑；但不了解这一点的人会看到仓库配置被改成 v1。
 
-### 7. 根 README 依赖表需要登记 `@video/tts` 与两套配置（owner: A）
+### 7. 根 README 依赖表需要登记 `@video/tts` 与两套配置（owner: A，部分解决）
+
+**状态（integration/m1）**：根 README §7.2 已登记 `@video/tts`；`tts_infer.firefly.yaml` /
+`tts_infer.silverwolf.yaml` 的启动约定仍待根 README 补（本 Agent 不改根 README）。
 
 `packages/tts` 新增了 runtime 子层与 `packages/tts/config/*.yaml`；根 README 的目录树/
 依赖表需要补：`@video/tts` 同时被 render / eval 作为 workspace 依赖引用（wav 编码器），
@@ -165,3 +179,23 @@ repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手�
 
 各自跨目录清单分别维护在 `eval/ISSUE.md`、`packages/render/ISSUE.md`、`infra/ISSUE.md`、
 `apps/agent/ISSUE.md`，根 ISSUE 不重复转抄。
+
+---
+
+## 集成发现（integration/m1，待决策，未改业务代码）
+
+### I-1. M1 recipe 降级映射 D × G 不一致
+
+- `packages/render/src/m1-demo.ts`（D）：`data-viz → keyword`，`code-demo → talking-card`。
+- `apps/web/src/lib/recipe.ts`（G）：`data-viz → keyword`，`code-demo → keyword`。
+
+两端口径不同，`code-demo` 会出现「预览 keyword、出片 talking-card」。当前门禁不覆盖跨端映射一致性，
+G 的 `contract-parity` 也只校验两值 Recipe，所以全绿但语义未对齐。
+
+**建议（择一，需 D/G owner 确认）**：
+
+1. **G 改为调用 `@video/render` 的 `applyM1DemoSubstitution`**（推荐）：删除 web 自写映射，
+   预览/出片共用同一份降级结果，符合 `packages/render/ISSUE.md` #6。
+2. **D 把 `code-demo` 改成 `keyword`**：与 G 当前实现对齐，但 talking-card 的代码演示版式丢失。
+
+在决策前，integration/m1 保留双方现状，不修改任何业务代码。
