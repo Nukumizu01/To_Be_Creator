@@ -116,8 +116,9 @@ Content-Type: application/json
 { "t": "今", "segId": "s001", "startSample": 0, "endSample": 1831, "score": 0.93, "estimated": false }
 ```
 
-`measurement.asset.sampleRate / durationSamples` 直接取响应的 `sampleRate / durationSamples`
-（wav 必须由 `packages/tts` 的 `concatSegments().pcm` 按同一 `sampleRate` 落盘）。
+响应的 `sampleRate / durationSamples` 用来**核对** `measurement.asset` 与拼接账本一致；
+asset 的写入者是 `packages/tts` 拼接器，对齐器只读（wav 必须由 `concatSegments().pcm`
+按同一 `sampleRate` 落盘）。
 `partial: true` 时不要写 spec：`segmentsComplete` 为 `false` 表示有段缺词。
 
 ### 2.2 CLI（stdin/stdout JSON，等价）

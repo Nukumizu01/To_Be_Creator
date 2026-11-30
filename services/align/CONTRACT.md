@@ -73,7 +73,7 @@ TTS 拼接账本（`packages/tts` 的 `concatSegments()`）本来就有精确采
 | `words[].startSample` / `endSample` | **整数采样点**（唯一时间真相）；`endSample` 不含 |
 | `words[].score` | CTC 置信度，`0..1`（保留 4 位小数） |
 | `words[].estimated` | `true` 表示该字是插值（`score < minScore` 或缺时间） |
-| `sampleRate` / `durationSamples` | 直接用于 spec 的 `measurement.asset` |
+| `sampleRate` / `durationSamples` | 回显 wav 的真相，供调用方**核对**拼接账本；`measurement.asset` 的写入者仍是拼接器（对齐器只读，不写段/资产） |
 | `segments[]` | 每段命中率、`measured/estimated`、窗口、首尾静音偏移；失败段带 `failed: true` |
 
 `words[]` 与 `packages/spec` 的 `Word` **字段一一对应**，可直接写入
