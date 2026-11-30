@@ -3,7 +3,7 @@ import path from "node:path";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { contentHash } from "../canonical";
 import type { Props, ShotProps, ShotSceneProps } from "../types";
-import { assertBundlePublicDir } from "./bundle";
+import { assertBundlePublicDir, resolvePublicDir } from "./bundle";
 import { runFfmpeg, assertFile } from "./ffmpeg";
 
 /**
@@ -47,14 +47,15 @@ export function shotCacheKey(props: Props, shot: ShotProps, publicDigest?: strin
 
 export async function renderShotFile(options: {
   serveUrl: string;
-  /** 与 ensureBundle 时相同的素材目录；渲染前会校验 bundle 元数据。 */
-  publicDir: string;
+  /** 与 ensureBundle 时相同的素材目录；省略时用默认 root/public（不存在会自动创建）。 */
+  publicDir?: string;
   props: Props;
   shot: ShotProps;
   output: string;
   log?: (message: string) => void;
 }): Promise<ShotRenderResult> {
-  const { serveUrl, publicDir, props, shot, output } = options;
+  const { serveUrl, props, shot, output } = options;
+  const publicDir = resolvePublicDir(options.publicDir);
   const log = options.log ?? (() => undefined);
   const inputProps = shotSceneProps(props, shot);
   const meta = assertBundlePublicDir(serveUrl, publicDir);
@@ -242,14 +243,15 @@ function pathExists(file: string): boolean {
 /** 截图：给两个比例各出关键帧。 */
 export async function renderShotStill(options: {
   serveUrl: string;
-  /** 与 ensureBundle 时相同的素材目录；渲染前会校验 bundle 元数据。 */
-  publicDir: string;
+  /** 与 ensureBundle 时相同的素材目录；省略时用默认 root/public（不存在会自动创建）。 */
+  publicDir?: string;
   props: Props;
   shot: ShotProps;
   frame: number;
   output: string;
 }): Promise<string> {
-  assertBundlePublicDir(options.serveUrl, options.publicDir);
+  const publicDir = resolvePublicDir(options.publicDir);
+  assertBundlePublicDir(options.serveUrl, publicDir);
   const inputProps = shotSceneProps(options.props, options.shot);
   const composition = await selectComposition({
     serveUrl: options.serveUrl,

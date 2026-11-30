@@ -1,6 +1,6 @@
 import { bundle } from "@remotion/bundler";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -71,6 +71,26 @@ export function assertPublicDir(publicDir: string): string {
     throw new Error(`publicDir 不存在或不是目录：${dir}`);
   }
   return dir;
+}
+
+/**
+ * 解析 publicDir：
+ * - 调用方显式传值：必须存在，否则抛错（不掩盖配置错误）；
+ * - 未传（默认 root/public）：不存在就创建空目录，fresh checkout / CI 可以直接 bundle。
+ */
+export function resolvePublicDir(publicDir: string | undefined, root = packageRoot()): string {
+  if (publicDir !== undefined) {
+    return assertPublicDir(publicDir);
+  }
+  const fallback = path.join(root, "public");
+  if (!existsSync(fallback)) {
+    mkdirSync(fallback, { recursive: true });
+    return fallback;
+  }
+  if (!statSync(fallback).isDirectory()) {
+    throw new Error(`默认 public 路径不是目录：${fallback}`);
+  }
+  return fallback;
 }
 
 /** publicDir 内容指纹：与路径无关，只由文件相对路径 + 字节决定。 */
@@ -162,7 +182,7 @@ export async function ensureBundle(options: {
   log?: (message: string) => void;
 }): Promise<BundleResult> {
   const root = options.root ?? packageRoot();
-  const publicDir = assertPublicDir(options.publicDir ?? path.join(root, "public"));
+  const publicDir = resolvePublicDir(options.publicDir, root);
   const publicDigest = publicKey(publicDir);
   const key = sourceKey(root, publicDir);
   const outDir = path.join(path.resolve(options.cacheDir), `bundle-${key.slice(0, 16)}`);

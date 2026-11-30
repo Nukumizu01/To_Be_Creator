@@ -22,7 +22,7 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 ```
 
 `demo` 的产物落在 `out/demo/<ratio>/`：`props.json`、`ch01-video.mp4`、`ch01.mp4`、`<name>-final.mp4`、`manifest.json`。
-`out/` 是本机中间产物，不入库。
+`out/` 与 `public/assets/` 都是本机中间产物，不入库；不要把生成的 wav / logo 提交。
 
 人声必须显式传入真实 wav（`--voice`）；没有真实素材时 demo 直接报错，不再合成占位人声。
 默认优先读 A 的验收素材 `packages/spec/fixtures/audio/demo-15s.wav`；不存在时才回退到
@@ -87,6 +87,41 @@ specToProps(spec, chapter, {
 - 缺失 resolver、resolver 抛错、返回空 `src` 都会抛 `AssetResolverError`
   （`ASSET_RESOLVER_MISSING` / `ASSET_NOT_RESOLVED`，带 `assetId`），不会静默回退到某个默认路径。
 - `chapter.measurement.asset.id`、`spec.audio.bgm.assetId`、`spec.theme.logo.assetId` 都经过 resolver。
+
+#### eval / Agent 接入（最小示例）
+
+```ts
+import { runProject, specToProps } from "@video/render";
+import path from "node:path";
+
+const publicDir = path.resolve("eval/out/probe/public");      // 调用方自己的素材目录
+const assets = (assetId: string) => ({
+  src: `assets/${assetId.replace("sha256:", "")}.wav`,         // Remotion staticFile 读
+  file: path.join(publicDir, "assets", `${assetId.replace("sha256:", "")}.wav`), // ffmpeg 读
+});
+
+const props = specToProps(spec, chapter, { maxFrames: 450, assets });
+await runProject({
+  name: "probe",
+  chapters: [props],
+  outDir: path.resolve("eval/out/probe"),
+  publicDir,                                                   // 显式传：不存在会抛错
+});
+```
+
+- `src` 必须落在 `publicDir` 下，Remotion 才能 `staticFile()`；
+- `file` 省略时，渲染侧按 `publicDir + src` 拼 ffmpeg 路径；
+- 同一份 `publicDir` 必须同时传给 `ensureBundle` / `runProject` / `renderShotFile` / `renderShotStill`，
+  否则 bundle 元数据校验会拒绝。
+
+### publicDir 规则（fresh checkout / CI）
+
+- `packages/render/public/assets` 是本机 demo 产物，**不入库**；不要把生成的 wav / logo 提交。
+- 生产 / CI / eval **必须显式传 `publicDir`**，缺失即报错，不掩盖配置错误。
+- 未传 `publicDir` 时使用默认 `packages/render/public`：目录不存在会自动 `mkdir` 空目录后继续，
+  因此 fresh worktree / CI 可以直接 bundle（空 public 合法，音频可用 `assets.file` 绝对路径）。
+- `publicDir` 内容指纹进入 bundle 缓存键，换素材即换 bundle；`render-bundle.json` 记录 `publicDir`，
+  `renderShotFile` / `renderShotStill` 渲染前会校验。
 
 ### M1 recipe 边界
 
@@ -169,4 +204,4 @@ const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
 
 `test/` 覆盖五类：props 守卫、字幕断行与镜头布局、Spec → Props 适配、终混参数（ducking 表达式、两章后移、无写死秒数）、
 集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、M1_DEMO_ONLY marker + shotId、bundle 键纳入 publicDir）。
-共 33 项，均为纯计算，不需要 GPU。
+共 40 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。

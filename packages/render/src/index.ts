@@ -32,7 +32,15 @@ export {
 } from "./pipeline/render";
 export { runProject } from "./pipeline/run";
 export type { RunOptions, RunResult, ScreenshotResult } from "./pipeline/run";
-export { ensureBundle, sourceKey, publicKey, packageRoot, assertBundlePublicDir } from "./pipeline/bundle";
+export {
+  ensureBundle,
+  sourceKey,
+  publicKey,
+  packageRoot,
+  resolvePublicDir,
+  assertPublicDir,
+  assertBundlePublicDir,
+} from "./pipeline/bundle";
 export { ffmpegPath, ffprobePath, probe, measureLoudness, runFfmpeg } from "./pipeline/ffmpeg";
 export {
   specToProps,

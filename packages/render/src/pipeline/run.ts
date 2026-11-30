@@ -3,7 +3,7 @@ import path from "node:path";
 import { contentHash } from "../canonical";
 import { validateProps } from "../props";
 import type { Props } from "../types";
-import { ensureBundle, packageRoot } from "./bundle";
+import { ensureBundle, packageRoot, resolvePublicDir } from "./bundle";
 import { ffmpegPath } from "./ffmpeg";
 import { concatChapters, finalMix, type FinalMixResult } from "./mix";
 import { renderChapter, renderShotStill, type ChapterRenderResult } from "./render";
@@ -71,7 +71,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
   const root = packageRoot();
   const outDir = path.resolve(options.outDir);
   const cacheDir = path.resolve(options.cacheDir ?? path.join(root, "out", ".cache"));
-  const publicDir = path.resolve(options.publicDir ?? path.join(root, "public"));
+  const publicDir = resolvePublicDir(options.publicDir, root);
   mkdirSync(outDir, { recursive: true });
 
   assertSameProject(options.chapters);

@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { parseSpec } from "@video/spec";
 import { RecipeNotImplementedError, specToProps } from "../src/adapters/fromSpec";
 import { AssetResolverError, type AssetResolver } from "../src/assets";
-import { assertBundlePublicDir, packageRoot, publicKey, sourceKey } from "../src/pipeline/bundle";
+import {
+  assertBundlePublicDir,
+  ensureBundle,
+  packageRoot,
+  publicKey,
+  resolvePublicDir,
+  sourceKey,
+} from "../src/pipeline/bundle";
 import { applyM1DemoSubstitution, M1_DEMO_ONLY, M1_RECIPE_SUBSTITUTED } from "../scripts/m1-fixture";
 
 const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
@@ -161,5 +168,62 @@ test("assertBundlePublicDir：目录不一致或素材已变都拒绝", () => {
     rmSync(publicDir, { recursive: true, force: true });
     rmSync(otherDir, { recursive: true, force: true });
     rmSync(bundleDir, { recursive: true, force: true });
+  }
+});
+
+test("显式 publicDir 不存在：仍然抛错，不自动创建", () => {
+  const missing = path.join(tmpdir(), `render-missing-${Date.now()}-${Math.random()}`);
+  assert.throws(() => resolvePublicDir(missing, packageRoot()), /publicDir 不存在或不是目录/);
+});
+
+test("默认 public 不存在时：resolvePublicDir 自动创建空目录", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "render-default-public-"));
+  try {
+    assert.equal(existsSync(path.join(root, "public")), false);
+    const resolved = resolvePublicDir(undefined, root);
+    assert.equal(resolved, path.join(root, "public"));
+    assert.ok(existsSync(resolved));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fresh checkout：ensureBundle 自动创建默认 public 并成功 bundle", async () => {
+  const root = packageRoot();
+  mkdirSync(path.join(root, "out"), { recursive: true });
+  const freshRoot = mkdtempSync(path.join(root, "out", "fresh-render-"));
+  const cacheDir = mkdtempSync(path.join(tmpdir(), "render-fresh-cache-"));
+  try {
+    cpSync(path.join(root, "src"), path.join(freshRoot, "src"), { recursive: true });
+    cpSync(path.join(root, "remotion.config.ts"), path.join(freshRoot, "remotion.config.ts"));
+    cpSync(path.join(root, "package.json"), path.join(freshRoot, "package.json"));
+    assert.equal(existsSync(path.join(freshRoot, "public")), false);
+
+    const result = await ensureBundle({ root: freshRoot, cacheDir, log: () => undefined });
+
+    assert.equal(result.publicDir, path.join(freshRoot, "public"));
+    assert.ok(existsSync(result.publicDir));
+    assert.ok(existsSync(path.join(result.outDir, "index.html")));
+    assert.equal(existsSync(path.join(result.publicDir, "assets")), false);
+  } finally {
+    rmSync(freshRoot, { recursive: true, force: true });
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("临时目录作为 publicDir 能 bundle，且不读 packages/render/public/assets", async () => {
+  const publicDir = mkdtempSync(path.join(tmpdir(), "render-temp-public-"));
+  const cacheDir = mkdtempSync(path.join(tmpdir(), "render-temp-cache-"));
+  try {
+    writeFileSync(path.join(publicDir, "probe.txt"), "probe");
+    const result = await ensureBundle({ root: packageRoot(), publicDir, cacheDir, log: () => undefined });
+
+    assert.equal(result.publicDir, path.resolve(publicDir));
+    assert.equal(result.publicKey, publicKey(publicDir));
+    assert.ok(existsSync(path.join(result.outDir, "index.html")));
+    assert.ok(existsSync(path.join(result.outDir, "public", "probe.txt")));
+  } finally {
+    rmSync(publicDir, { recursive: true, force: true });
+    rmSync(cacheDir, { recursive: true, force: true });
   }
 });
