@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/**
+ * 开发小工具：打印某个页面里若干选择器的布局信息。
+ *   node scripts/dom-probe.mjs http://localhost:4173/?seed=outline#/agent/th_rain_neon ".thread" ".dock" ".agent"
+ */
+
+import { spawn } from "node:child_process";
+import http from "node:http";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const [url, ...selectors] = process.argv.slice(2);
+if (!url) {
+  console.error("用法：node scripts/dom-probe.mjs <url> [selector...]");
+  process.exit(1);
+}
+
+const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
+const PORT = 9223;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const browser = spawn(
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  [
+    "--headless=new",
+    "--disable-gpu",
+    "--remote-allow-origins=*",
+    `--remote-debugging-port=${PORT}`,
+    `--user-data-dir=${join(APP_DIR, ".tmp-edge-probe")}`,
+    "--window-size=1440,1000",
+    "about:blank",
+  ],
+  { stdio: "ignore" },
+);
+
+function getJson(target) {
+  return new Promise((resolve, reject) => {
+    http
+      .get(target, (response) => {
+        let data = "";
+        response.on("data", (chunk) => (data += chunk));
+        response.on("end", () => resolve(JSON.parse(data)));
+      })
+      .on("error", reject);
+  });
+}
+
+let ws;
+const pending = new Map();
+let seq = 0;
+
+function send(method, params = {}) {
+  const id = ++seq;
+  ws.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+
+async function evaluate(expression) {
+  const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  return result.result?.value;
+}
+
+async function main() {
+  let target;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    try {
+      const list = await getJson(`http://127.0.0.1:${PORT}/json/list`);
+      target = list.find((item) => item.type === "page")?.webSocketDebuggerUrl;
+      if (target) break;
+    } catch {
+      /* wait */
+    }
+    await sleep(250);
+  }
+  if (!target) throw new Error("DevTools 没起来");
+
+  ws = new WebSocket(target);
+  ws.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      const { resolve } = pending.get(message.id);
+      pending.delete(message.id);
+      resolve(message.result);
+    }
+  });
+  await new Promise((resolve) => ws.addEventListener("open", resolve));
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Page.navigate", { url });
+  await sleep(2500);
+
+  const report = await evaluate(`(() => {
+    const out = [];
+    for (const selector of ${JSON.stringify(selectors)}) {
+      for (const el of document.querySelectorAll(selector)) {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        out.push({
+          selector,
+          cls: el.className,
+          top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
+          overflow: s.overflow, display: s.display, position: s.position,
+          scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
+        });
+      }
+    }
+    return { viewport: { h: innerHeight, w: innerWidth }, body: { scroll: document.body.scrollHeight }, out };
+  })()`);
+  console.log(JSON.stringify(report, null, 2));
+}
+
+main()
+  .catch((error) => console.error("✗", error.message))
+  .finally(() => {
+    ws?.close();
+    browser.kill();
+  });

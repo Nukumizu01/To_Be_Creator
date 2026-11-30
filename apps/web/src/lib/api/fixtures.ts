@@ -1,0 +1,305 @@
+/**
+ * Mock 数据源：只在 mock API 里使用。
+ *
+ * 这里的十六进制色值来自 brand kit（theme.palette）——它们是**内容数据**，
+ * 不是 UI 颜色；UI 颜色只能走 src/styles/tokens.css（scripts/check-tokens.mjs
+ * 只对本文件放行 hex）。
+ *
+ * 时间一律先用整数采样点，帧号由 round(样本 × fps / 采样率) 派生（铁律 1）。
+ */
+
+import type {
+  Brief,
+  CritiqueSummary,
+  Outline,
+  ProjectSummary,
+  Question,
+  SpecChapter,
+  SpecSegment,
+  SpecShot,
+  SpecWord,
+  VideoSpecView,
+  VoiceProfile,
+  VerifyIssue,
+} from "../contracts";
+
+export const SAMPLE_RATE = 48_000;
+export const FPS = 30;
+
+export const DEFAULT_BRIEF: Brief = {
+  topic: "雨夜的小镇车站，一个女孩等一封迟到的信",
+  durationSec: 60,
+  tone: "克制、温柔，像深夜电台",
+  audience: "喜欢慢节奏叙事的年轻人",
+};
+
+export const QUESTION_BANK: Record<"tone" | "audience" | "duration", Question> = {
+  tone: {
+    field: "tone",
+    question: "这条片子想要什么口吻？",
+    options: ["克制、温柔，像深夜电台", "轻快、明亮，像城市 vlog"],
+  },
+  audience: {
+    field: "audience",
+    question: "主要给谁看？",
+    options: ["喜欢慢节奏叙事的年轻人", "通勤路上刷视频的上班族"],
+  },
+  duration: {
+    field: "duration",
+    question: "时长按哪个走？",
+    options: ["六十秒，一条完整的小故事", "三十秒，只留一个瞬间"],
+  },
+};
+
+export const OUTLINE: Outline = {
+  title: "迟到的信",
+  sections: [
+    {
+      id: "sec01",
+      title: "站台亮起来之前",
+      points: ["雨先落在铁皮顶上", "她把信按进外套内袋", "末班车还有十一分钟"],
+      durationSec: 15,
+    },
+    {
+      id: "sec02",
+      title: "那封信迟到很久了",
+      points: ["信封上的邮戳是三年前", "她一直没拆", "风把站牌吹得轻轻响"],
+      durationSec: 15,
+    },
+    {
+      id: "sec03",
+      title: "车来了又走",
+      points: ["车窗里有人也在等", "她抬手又放下", "灯一盏一盏熄灭"],
+      durationSec: 15,
+    },
+    {
+      id: "sec04",
+      title: "她终于拆开信",
+      points: ["字迹被雨水晕开", "她笑了一下", "镜头停在空站台"],
+      durationSec: 15,
+    },
+  ],
+};
+
+interface ShotSeed {
+  title: string;
+  kicker: string;
+  narration: string;
+  recipe: "talking-card" | "keyword";
+  bullets?: string[];
+}
+
+/** 十二个镜头 × 五秒 = 六十秒；每镜旁白约二十字（约 4.0 字/秒）。 */
+const SHOT_SEEDS: ShotSeed[] = [
+  { title: "雨落在铁皮顶上", kicker: "一 · 站台", narration: "雨先落在铁皮顶上，声音很密。", recipe: "keyword", bullets: ["铁皮顶", "雨声很密", "灯还没亮"] },
+  { title: "她把信按进内袋", kicker: "一 · 站台", narration: "她把那封信按进外套内袋，怕它淋湿。", recipe: "talking-card" },
+  { title: "末班车十一分钟", kicker: "一 · 站台", narration: "站牌写着末班车还有十一分钟。", recipe: "keyword", bullets: ["十一分钟", "空站台", "风穿过长椅"] },
+  { title: "邮戳是三年前", kicker: "二 · 那封信", narration: "信封上的邮戳是三年前，边缘已经发白。", recipe: "talking-card" },
+  { title: "她一直没拆", kicker: "二 · 那封信", narration: "她一直没拆，像在等一个更合适的晚上。", recipe: "talking-card" },
+  { title: "站牌在响", kicker: "二 · 那封信", narration: "风把站牌吹得轻轻响，像有人在催。", recipe: "keyword", bullets: ["风", "站牌轻响", "雨小了"] },
+  { title: "车来了", kicker: "三 · 车来了", narration: "车来了，灯从雨里慢慢推近。", recipe: "keyword", bullets: ["进站", "灯光推近", "水汽升起"] },
+  { title: "有人也在等", kicker: "三 · 车来了", narration: "车窗里有人也在等，手里拎着同样的伞。", recipe: "talking-card" },
+  { title: "车又走了", kicker: "三 · 车来了", narration: "她没有上车，车又慢慢走远。", recipe: "talking-card" },
+  { title: "字迹被雨晕开", kicker: "四 · 拆信", narration: "她终于拆开信，字迹被雨水晕开一小片。", recipe: "talking-card" },
+  { title: "她笑了一下", kicker: "四 · 拆信", narration: "她读完，抬头笑了一下，没有出声。", recipe: "keyword", bullets: ["读完", "笑了一下", "没有出声"] },
+  { title: "空站台", kicker: "四 · 拆信", narration: "镜头停在空站台上，雨还在下。", recipe: "keyword", bullets: ["空站台", "雨还在下", "灯熄灭"] },
+];
+
+const SHOT_SECONDS = 5;
+
+/** 采样点 → 帧（round，不用 floor；Σ 帧闭合，design §9.3）。 */
+export function frameAt(samples: number, fps = FPS, sampleRate = SAMPLE_RATE): number {
+  return Math.round((samples * fps) / sampleRate);
+}
+
+export function buildChapter(size: { fps: number; width: number; height: number }, voice: VoiceProfile): SpecChapter {
+  const shots: SpecShot[] = [];
+  const words: SpecWord[] = [];
+  const segments: SpecSegment[] = [];
+
+  let sampleCursor = 0;
+  let wordCursor = 0;
+
+  SHOT_SEEDS.forEach((seed, index) => {
+    const shotSamples = SHOT_SECONDS * SAMPLE_RATE;
+    const chars = Array.from(seed.narration);
+    const startSample = sampleCursor;
+    const endSample = sampleCursor + shotSamples;
+    const segId = `s${String(index + 1).padStart(3, "0")}`;
+
+    const perChar = Math.floor(shotSamples / chars.length);
+    const remainder = shotSamples - perChar * chars.length;
+
+    let charCursor = startSample;
+    const fromWord = wordCursor;
+    chars.forEach((char, charIndex) => {
+      const span = perChar + (charIndex < remainder ? 1 : 0);
+      words.push({ t: char, segId, startSample: charCursor, endSample: charCursor + span });
+      charCursor += span;
+      wordCursor += 1;
+    });
+
+    segments.push({ id: segId, text: seed.narration, startSample, endSample });
+    shots.push({
+      id: `sh${String(index + 1).padStart(2, "0")}`,
+      fromWord,
+      toWord: wordCursor - 1,
+      recipe: seed.recipe,
+      title: seed.title,
+      kicker: seed.kicker,
+      ...(seed.bullets ? { bullets: seed.bullets } : {}),
+      startFrame: frameAt(startSample, size.fps),
+      durationInFrames: frameAt(endSample, size.fps) - frameAt(startSample, size.fps),
+    });
+
+    sampleCursor = endSample;
+  });
+
+  return {
+    id: "ch01",
+    title: OUTLINE.title,
+    narration: SHOT_SEEDS.map((seed) => seed.narration).join(""),
+    segments,
+    words,
+    shots,
+  };
+}
+
+export const PALETTES = {
+  rainNeon: ["#1E1A2E", "#F6F1EA", "#F4B9A0"],
+  warmWindow: ["#241A22", "#FFF3E4", "#F5E0A8"],
+  coldStation: ["#15202B", "#EAF2F8", "#BFDDF5"],
+  lantern: ["#201A2C", "#F3F0F7", "#8A79F2"],
+} as const;
+
+export function buildSpec(options: {
+  id: string;
+  title: string;
+  ratio: "16:9" | "9:16";
+  voice: VoiceProfile;
+  logo?: { name: string; placement: "intro" | "outro" | "watermark"; opacity: number };
+}): VideoSpecView {
+  const size =
+    options.ratio === "9:16"
+      ? { width: 1080, height: 1920, fps: FPS }
+      : { width: 1920, height: 1080, fps: FPS };
+  const chapter = buildChapter(size, options.voice);
+  return {
+    id: options.id,
+    revision: 3,
+    status: "rendered",
+    title: options.title,
+    size,
+    sampleRate: SAMPLE_RATE,
+    theme: {
+      palette: [...PALETTES.rainNeon],
+      font: "Noto Serif SC",
+      ...(options.logo ? { logo: options.logo } : {}),
+      caption: { maxCharsPerLine: 14, maxLines: 2, safeBottomPx: 120, style: "brand" },
+    },
+    chapters: [chapter],
+    preview: {
+      src: "",
+      width: options.ratio === "9:16" ? 540 : 960,
+      height: options.ratio === "9:16" ? 960 : 540,
+    },
+  };
+}
+
+export const ISSUES: VerifyIssue[] = [
+  {
+    id: "issue_sub_overflow",
+    code: "SUBTITLE_OVERFLOW",
+    severity: "warn",
+    message: "第五镜的字幕单行超过十四个字，靠近安全区边缘。",
+    shotId: "sh05",
+    timeMs: 20_400,
+    evidenceFrame: frameAt(20_400 * (SAMPLE_RATE / 1000)),
+    suggestion: "把这一句断成两行，或缩短到十二个字以内。",
+  },
+  {
+    id: "issue_density",
+    code: "INFO_DENSITY",
+    severity: "info",
+    message: "第八镜到第九镜之间三秒内没有新的信息增量。",
+    shotId: "sh08",
+    timeMs: 35_200,
+    evidenceFrame: frameAt(35_200 * (SAMPLE_RATE / 1000)),
+    suggestion: "在第九镜开头给一个具体动作，或并掉半句旁白。",
+  },
+  {
+    id: "issue_palette",
+    code: "PALETTE_COUNT",
+    severity: "warn",
+    message: "第三镜的背景出现了第四种主色，超出三种。",
+    shotId: "sh03",
+    timeMs: 10_600,
+    evidenceFrame: frameAt(10_600 * (SAMPLE_RATE / 1000)),
+    suggestion: "把窗外的霓虹压回品牌色的冷端。",
+  },
+];
+
+export const CRITIQUE: CritiqueSummary = {
+  score: 24,
+  dimensions: [
+    { key: "topic", label: "选题", score: 4 },
+    { key: "motion", label: "动效", score: 4 },
+    { key: "texture", label: "质感", score: 4 },
+    { key: "style", label: "风格", score: 4 },
+    { key: "idea", label: "创意", score: 4 },
+    { key: "layout", label: "排版", score: 4 },
+  ],
+};
+
+export const VOICES: VoiceProfile[] = [
+  { id: "vp_night_radio", name: "夜航", description: "低音、慢速，适合叙事", version: "s2-2026.11", seed: 20261123 },
+  { id: "vp_soft_female", name: "轻语", description: "偏气声、句尾略收", version: "s2-2026.11", seed: 20260418 },
+  { id: "vp_clear_male", name: "白昼", description: "清楚、偏快，适合讲解", version: "s2-2026.10", seed: 20260906 },
+];
+
+export const PROJECTS: ProjectSummary[] = [
+  {
+    id: "p1",
+    threadId: "th_rain_neon",
+    title: "迟到的信",
+    status: "已完成",
+    shots: 12,
+    durationSec: 60,
+    updatedAt: Date.now() - 1000 * 60 * 12,
+    ratio: "9:16",
+    poster: { kicker: "一 · 站台", title: "雨落在铁皮顶上", palette: [...PALETTES.rainNeon] },
+  },
+  {
+    id: "p2",
+    threadId: "th_window",
+    title: "窗边的下午",
+    status: "渲染中",
+    shots: 8,
+    durationSec: 42,
+    updatedAt: Date.now() - 1000 * 60 * 60 * 20,
+    ratio: "16:9",
+    poster: { kicker: "二 · 光", title: "光从窗台滑到桌角", palette: [...PALETTES.warmWindow] },
+  },
+  {
+    id: "p3",
+    threadId: "th_station",
+    title: "北站的雾",
+    status: "草稿",
+    shots: 5,
+    durationSec: 28,
+    updatedAt: Date.now() - 1000 * 60 * 60 * 24 * 3,
+    ratio: "9:16",
+    poster: { kicker: "草稿", title: "雾里只有站牌亮着", palette: [...PALETTES.coldStation] },
+  },
+  {
+    id: "p4",
+    threadId: "th_lantern",
+    title: "花园里的灯",
+    status: "已完成",
+    shots: 9,
+    durationSec: 48,
+    updatedAt: Date.now() - 1000 * 60 * 60 * 24 * 9,
+    ratio: "16:9",
+    poster: { kicker: "三 · 灯", title: "一盏一盏亮起来", palette: [...PALETTES.lantern] },
+  },
+];
