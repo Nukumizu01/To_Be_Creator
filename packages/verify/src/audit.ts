@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { toRelativeEvidencePath } from "./evidencePath";
 import type { AuditEntry, AuditSummary, Issue, Severity, VideoResult } from "./types";
 
 const SEVERITY_RANK: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
@@ -142,7 +143,7 @@ export async function fillMissingEvidence(
     const output = path.join(outDir, "evidence", entry.videoId, name);
     try {
       await capture(video.file, entry.timeMs, output);
-      const relative = path.relative(outDir, output).split(path.sep).join("/");
+      const relative = toRelativeEvidencePath(outDir, output);
       const frame = Math.max(0, Math.round((entry.timeMs / 1000) * Math.max(1, video.metrics.fps)));
       const issue = video.issues.find((item) => item.id === entry.issueId);
       if (issue) {

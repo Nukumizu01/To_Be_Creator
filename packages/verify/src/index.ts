@@ -26,6 +26,16 @@ export { runChecks, RULE_RUNNERS } from "./checks";
 export { buildReport, writeReport, renderSummary, renderAuditSheet, writeAuditSheet, type BuildReportInput, type WrittenReport } from "./report";
 export { sampleIssues, applyVerdicts, summarizeAudit, type AuditVerdict } from "./audit";
 export { captureFrameFromVideo, captureSampleFrames, captureStillFromSpec } from "./evidence";
+export {
+  EVIDENCE_ROOT,
+  toRelativeEvidencePath,
+  isSafeEvidencePath,
+  isSafeEvidenceDir,
+  assertSafeEvidencePath,
+  resolveEvidencePath,
+  findUnsafeEvidencePaths,
+  type UnsafeEvidencePath,
+} from "./evidencePath";
 export { loadVlmConfig, scoreWithVlm, type VlmConfig, type VlmConfigSource, type ScoreInput } from "./vlm";
 export { RUBRIC, buildRubricPrompt, parseVlmResponse, verdictFor, zeroFactors } from "./rubric";
 export { probe, ffmpegPath, ffprobePath } from "./ffmpeg";

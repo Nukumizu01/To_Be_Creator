@@ -68,6 +68,26 @@ pnpm --filter @video/verify verify -- --only "002,069" --limit 2 --no-vlm
 复核只撤回、不新增；撤回数量写进 `checks[].measured.recheckSuppressed`，日志里也能看到
 「复核 N 个窗口 · 撤回 M 条」。这也是把误报率压到 15% 以下的主要手段。
 
+## 证据图托管与 web 拼接（A 方案）
+
+- `report.json` 里的 `evidencePath` **永远是相对 report 目录的 POSIX 路径**：`evidence/<videoId>/<file>.jpg`。
+- verify **不提供静态文件服务、不开端口**；report 与 evidence 由 infra 一起上传/托管，目录结构不能拆开。
+- 写报告前有闸门：`findUnsafeEvidencePaths()` 检查全部 `evidencePath` 与 `evidenceDir`，
+  任何一条不合规就抛错、拒绝写报告（不会产出“看起来能用”的坏路径）。
+- web/API 拼接用本包导出的 `resolveEvidencePath(reportDir, evidencePath)`，它按同一套规则拒绝：
+  `..` 段、绝对路径、Windows 盘符、协议头（`http:` / `javascript:` 等）、反斜杠、空段、
+  百分号编码穿越（`%2e%2e` / `%2f` / `%5c`）；解析后还会检查结果是否仍在 report 目录内。
+
+```ts
+import { resolveEvidencePath } from "@video/verify";
+
+const file = resolveEvidencePath(reportDir, issue.evidencePath); // string | null
+// 不合规 → 直接 throw；web 侧只需要 404/500 兜底，不必自己再写一遍规则
+```
+
+> `evidencePath` 与 `evidenceFrame` 同时为 `null` 或同时有值；
+> `evidenceFrame` 是帧号，只给 agent；`evidencePath` 只给 web/API。
+
 ## VLM 六维（good-vido rubric）
 
 - 锚点来自 `good-vido/SKILL.md` §三 与 `好视频定义_v1.md` §5.3，写成 `src/rubric.ts` 里的结构化数据。

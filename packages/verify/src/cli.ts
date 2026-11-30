@@ -20,6 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import path from "node:path";
 import { applyVerdicts, fillMissingEvidence, sampleIssues, summarizeAudit, type AuditVerdict } from "./audit";
 import { captureFrameFromVideo } from "./evidence";
+import { findUnsafeEvidencePaths } from "./evidencePath";
 import { buildReport, writeAuditSheet, writeReport } from "./report";
 import { DEFAULT_OPTIONS, verifyVideo, type VerifyOptions } from "./pipeline";
 import { loadVlmConfig } from "./vlm";
@@ -98,12 +99,23 @@ async function runAudit(report: VerifyReport, size: number, verdictFile: string)
   console.log(`抽查单：${sheet}`);
 }
 
+/** 写报告前的最后一道闸：evidencePath 必须是安全的相对路径。 */
+function assertReportEvidencePaths(report: VerifyReport): void {
+  const problems = findUnsafeEvidencePaths(report);
+  if (problems.length === 0) return;
+  for (const problem of problems.slice(0, 20)) {
+    console.error(`非法 evidencePath：${problem.videoId} ${problem.issueId ?? "(video)"} ${problem.evidencePath}`);
+  }
+  throw new Error(`${problems.length} 条 evidencePath 不合规，拒绝写报告`);
+}
+
 // 只重算抽查/摘要：读已有 report.json，不重新解视频（改判定时用，别重跑 6 分钟）
 const fromReport = asString(args["from-report"], "");
 if (fromReport) {
   const report = JSON.parse(readFileSync(fromReport, "utf8")) as VerifyReport;
   const auditSize = asNumber(args["audit"], 20);
   await runAudit(report, auditSize, asString(args["audit-verdicts"], ""));
+  assertReportEvidencePaths(report);
   const written = writeReport(report, outDir);
   console.log(`报告：${written.jsonFile}`);
   console.log(`摘要：${written.summaryFile}`);
@@ -184,6 +196,7 @@ if (auditSize > 0) {
   await runAudit(report, auditSize, asString(args["audit-verdicts"], ""));
 }
 
+assertReportEvidencePaths(report);
 const written = writeReport(report, outDir);
 console.log(`\n报告：${written.jsonFile}`);
 console.log(`摘要：${written.summaryFile}`);

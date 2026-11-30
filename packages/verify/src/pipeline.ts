@@ -13,6 +13,7 @@ import { buildChapters, buildShots, shotAt } from "./chapters";
 import { runChecks } from "./checks";
 import { confirmIssues } from "./confirm";
 import { decodeAudioWindows, decodeFrames } from "./decode";
+import { toRelativeEvidencePath } from "./evidencePath";
 import { captureFrameFromVideo, captureSampleFrames } from "./evidence";
 import { probe } from "./ffmpeg";
 import { dominantColorsFromBins } from "./palette";
@@ -196,7 +197,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
         if (!issue) continue;
         try {
           await captureFrameFromVideo(file, issue.timeMs, output, { width: options.evidenceWidth });
-          issue.evidencePath = path.relative(options.outDir, output).split(path.sep).join("/");
+          issue.evidencePath = toRelativeEvidencePath(options.outDir, output);
           issue.evidenceFrame = Math.max(0, Math.round((issue.timeMs / 1000) * info.fps));
         } catch (error) {
           log(`  证据帧失败 ${issueId}：${error instanceof Error ? error.message : String(error)}`);
@@ -273,7 +274,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
     checks,
     issues,
     vlm,
-    evidenceDir: path.relative(options.outDir, evidenceDir).split(path.sep).join("/"),
+    evidenceDir: toRelativeEvidencePath(options.outDir, evidenceDir),
     ms: Date.now() - started,
   };
 }
