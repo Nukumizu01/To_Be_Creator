@@ -17,7 +17,12 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/cache.test.ts test/concat.test.ts test/float-ban.test.ts test/splitter.test.ts test/trim.test.ts"
+    "test": "tsx --test test/cache.test.ts test/concat.test.ts test/float-ban.test.ts test/splitter.test.ts test/trim.test.ts test/runtime-nofloat.test.ts test/runtime-wav.test.ts test/runtime-gsv.test.ts test/runtime-pipeline.test.ts test/runtime-voices.test.ts test/runtime-config-health.test.ts test/runtime-lock.test.ts",
+    "smoke:firefly": "tsx scripts/smoke-firefly.ts",
+    "smoke:silverwolf": "tsx scripts/smoke-silverwolf.ts",
+    "voice:report": "tsx scripts/voice-report.ts",
+    "gsv:serve": "tsx scripts/gsv-serve.ts",
+    "gsv:health": "tsx scripts/gsv-health.ts"
   },
   "dependencies": {
     "@video/spec": "workspace:*"

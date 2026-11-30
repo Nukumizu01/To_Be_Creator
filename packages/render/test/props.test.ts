@@ -3,16 +3,17 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseSpec } from "@video/spec";
 import { specToProps } from "../src/adapters/fromSpec";
+import type { AssetResolver } from "../src/assets";
 import { assertPhysicalProps, findForbiddenKeys, PropsError, validateProps } from "../src/props";
 import type { Props } from "../src/types";
+import { applyM1DemoSubstitution } from "../scripts/m1-fixture";
 
 const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
-const spec = parseSpec(JSON.parse(readFileSync(fixture, "utf8")));
+const spec = applyM1DemoSubstitution(parseSpec(JSON.parse(readFileSync(fixture, "utf8")))).spec;
+const assets: AssetResolver = (assetId) => ({ src: `assets/${assetId.slice(7, 15)}.wav` });
 const base: Props = specToProps(spec, spec.chapters[0]!, {
   maxFrames: 450,
-  audio: { src: "assets/demo-voice.wav" },
-  bgm: { src: "assets/demo-bgm.wav" },
-  logo: { src: "assets/demo-logo.svg" },
+  assets,
 });
 
 test("fixture → props 只含物理层，且帧闭合", () => {

@@ -10,6 +10,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./m1-demo": {
+      "types": "./src/m1-demo.ts",
+      "import": "./src/m1-demo.ts"
     }
   },
   "files": [
@@ -19,7 +23,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts",
+    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts test/m1-demo.test.ts test/integration.test.ts test/wav.test.ts",
     "studio": "remotion studio src/entry.tsx",
     "still": "tsx cli/still.ts",
     "demo": "tsx cli/demo.ts",
@@ -37,7 +41,8 @@
     "remotion": "4.0.547",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@video/tts": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

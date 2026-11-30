@@ -7,6 +7,14 @@
  */
 
 export * from "./types";
+export {
+  assertAssetResolver,
+  resolveAsset,
+  AssetResolverError,
+  type AssetResolver,
+  type AssetErrorCode,
+  type ResolvedAsset,
+} from "./assets";
 export { validateProps, assertPhysicalProps, findForbiddenKeys, PropsError } from "./props";
 export { contentHash, canonicalJson, sha256 } from "./canonical";
 export { resolveTheme, type ThemeTokens } from "./theme";
@@ -24,6 +32,28 @@ export {
 } from "./pipeline/render";
 export { runProject } from "./pipeline/run";
 export type { RunOptions, RunResult, ScreenshotResult } from "./pipeline/run";
-export { ensureBundle, sourceKey, packageRoot } from "./pipeline/bundle";
+export {
+  ensureBundle,
+  sourceKey,
+  publicKey,
+  packageRoot,
+  resolvePublicDir,
+  assertPublicDir,
+  assertBundlePublicDir,
+} from "./pipeline/bundle";
 export { ffmpegPath, ffprobePath, probe, measureLoudness, runFfmpeg } from "./pipeline/ffmpeg";
-export { specToProps, withSize, type SpecToPropsOptions } from "./adapters/fromSpec";
+export {
+  specToProps,
+  withSize,
+  M1_RECIPES,
+  RecipeNotImplementedError,
+  type SpecToPropsOptions,
+} from "./adapters/fromSpec";
+export {
+  M1_DEMO_ONLY,
+  M1_RECIPE_SUBSTITUTED,
+  applyM1DemoSubstitution,
+  m1RenderRecipe,
+  type M1DemoSubstitutionResult,
+  type M1RecipeSubstitution,
+} from "./m1-demo";

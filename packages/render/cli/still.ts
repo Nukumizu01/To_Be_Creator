@@ -21,13 +21,17 @@ const shot = props.shots.find((item) => item.id === shotId);
 if (!shot) throw new Error(`props 里没有镜头 ${shotId}`);
 const frame = Math.trunc(asNumber(args.frame, Math.min(30, shot.durationInFrames - 1)));
 const output = path.resolve(root, asString(args.out, path.join("out", "stills", `${shot.id}-${frame}.png`)));
+const publicDirArg = asString(args["public-dir"], "");
+const publicDir = publicDirArg ? path.resolve(root, publicDirArg) : undefined;
 
 const bundleResult = await ensureBundle({
   root,
   cacheDir: path.join(root, "out", ".cache"),
+  ...(publicDir ? { publicDir } : {}),
 });
 const file = await renderShotStill({
   serveUrl: bundleResult.serveUrl,
+  publicDir: bundleResult.publicDir,
   props,
   shot,
   frame,
