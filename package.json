@@ -15,6 +15,9 @@
     "build": "pnpm -r build",
     "build:schema": "pnpm --filter @video/spec build:schema",
     "fixtures:gen": "pnpm --filter @video/spec fixtures:gen",
+    "fixtures:audio": "pnpm --filter @video/spec fixtures:audio",
+    "render:demo": "pnpm --filter @video/render demo",
+    "eval": "pnpm --filter @video/eval eval",
     "clean": "pnpm -r clean"
   },
   "devDependencies": {

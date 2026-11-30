@@ -4,10 +4,11 @@
  *   pnpm --filter @video/render demo
  *   pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16   # 冒烟
  *
- * fixture 只有采样点账本，没有 wav；这里用纯 Node 合成一条与词流同步的
- * 占位人声 + 占位 BGM（不调 TTS），专门验证 mux / ducking / loudnorm。
+ * 音轨来自 packages/spec/fixtures 的真实 wav（15s / 32k / mono / 16bit），
+ * 通过 fixtures/assets.json 的 sha256 清单定位并校验；demo 不再合成音频。
  */
 
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,6 @@ import { runProject } from "../src/pipeline/run";
 import type { Props, SizeProps } from "../src/types";
 import { asNumber, asString, parseArgs } from "./args";
 import { writeDemoLogo } from "../scripts/demo-logo";
-import { synthPad, synthSpans, writeWav, type ToneSpan } from "../scripts/wav";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = parseArgs();
@@ -42,46 +42,36 @@ const assetsDir = path.join(publicDir, "assets");
 mkdirSync(assetsDir, { recursive: true });
 
 /* ------------------------------------------------------------------ *
- * 1. 占位音频（确定性）
+ * 1. fixture 音频（内容寻址清单；不合成、不实现通用 resolver）
  * ------------------------------------------------------------------ */
 
-const sampleRate = chapter.measurement.asset.sampleRate;
-const totalSamples = Math.round((maxFrames * sampleRate) / fps);
-const spans: ToneSpan[] = [];
-let toneIndex = 0;
-for (const shot of chapter.shots) {
-  if (shot.startFrame >= maxFrames) continue;
-  for (let index = shot.fromWord; index <= shot.toWord; index += 1) {
-    const word = chapter.measurement.words[index];
-    if (!word) continue;
-    const start = Math.round((word.startSample * fps) / sampleRate);
-    const end = Math.round((word.endSample * fps) / sampleRate);
-    if (start >= maxFrames) continue;
-    const frequencies = [174, 196, 220, 247, 262];
-    spans.push({
-      startSample: Math.round((start * sampleRate) / fps),
-      endSample: Math.round((Math.min(end, maxFrames) * sampleRate) / fps),
-      frequency: frequencies[toneIndex % frequencies.length]!,
-      amplitude: 0.3,
-    });
-    toneIndex += 1;
-  }
-}
-const voiceFile = path.join(assetsDir, "demo-voice.wav");
-writeWav(voiceFile, {
-  sampleRate,
-  channels: 1,
-  samples: synthSpans(totalSamples, spans, sampleRate),
-});
+const fixturesDir = path.resolve(root, "..", "spec", "fixtures");
+const assetsFile = path.join(fixturesDir, "assets.json");
+const assets = JSON.parse(readFileSync(assetsFile, "utf8")) as Record<string, string>;
 
-const bgmSampleRate = 48000;
-const loopFrames = Math.max(1, Math.round(maxFrames / 4));
-const bgmFile = path.join(assetsDir, "demo-bgm.wav");
-writeWav(bgmFile, {
-  sampleRate: bgmSampleRate,
-  channels: 1,
-  samples: synthPad(Math.round((loopFrames * bgmSampleRate) / fps), bgmSampleRate),
-});
+/**
+ * 只做 demo 需要的「清单查找 + 内容校验」：
+ * assets.json 是 sha256 → 相对路径，路径越界/哈希不符直接报错。
+ * 通用 assetId → 存储路径解析归 infra（packages/render/ISSUE.md #3）。
+ */
+function fixtureAudio(relativePath: string): { src: string; file: string; key: string } {
+  const entry = Object.entries(assets).find(([, value]) => value === relativePath);
+  if (!entry) {
+    throw new Error(
+      `fixtures/assets.json 缺少 ${relativePath}；先跑 pnpm --filter @video/spec fixtures:audio`,
+    );
+  }
+  const [key] = entry;
+  const file = path.join(fixturesDir, relativePath);
+  const actual = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
+  if (actual !== key) {
+    throw new Error(`${relativePath} 内容 hash 漂移：${actual} ≠ ${key}`);
+  }
+  return { src: path.relative(publicDir, file).split(path.sep).join("/"), file, key };
+}
+
+const voiceAsset = fixtureAudio("audio/demo-15s.wav");
+const bgmAsset = spec.audio.bgm ? fixtureAudio("audio/demo-bgm-15s.wav") : null;
 
 const logoFile = path.join(assetsDir, "demo-logo.svg");
 writeDemoLogo(logoFile, spec.theme.palette[2] ?? spec.theme.palette[1] ?? "#FFB020");
@@ -92,10 +82,8 @@ writeDemoLogo(logoFile, spec.theme.palette[2] ?? spec.theme.palette[1] ?? "#FFB0
 
 const baseProps = specToProps(spec, chapter, {
   maxFrames,
-  audio: { src: "assets/demo-voice.wav", file: voiceFile },
-  bgm: spec.audio.bgm
-    ? { src: "assets/demo-bgm.wav", file: bgmFile }
-    : null,
+  audio: { src: voiceAsset.src, file: voiceAsset.file },
+  bgm: bgmAsset ? { src: bgmAsset.src, file: bgmAsset.file } : null,
   logo: { src: "assets/demo-logo.svg" },
 });
 
@@ -119,6 +107,7 @@ const summary: Record<string, unknown> = {
 };
 
 console.log(`fixture: ${path.relative(root, fixturePath)}`);
+console.log(`音轨: ${path.relative(root, voiceAsset.file)} (${voiceAsset.key.slice(0, 19)}…)`);
 console.log(`切片: ${maxFrames} 帧（${seconds}s @ ${fps}fps），${baseProps.shots.length} 镜`);
 
 for (const ratio of ratios) {

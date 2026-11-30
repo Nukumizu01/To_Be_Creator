@@ -10,7 +10,7 @@
 pnpm --filter @video/render typecheck
 pnpm --filter @video/render test
 
-# fixture → 物理 props → 9:16 / 16:9 两版成片（占位人声，不调 TTS）
+# fixture → 物理 props → 9:16 / 16:9 两版成片（读 spec fixtures 的 15s 真实音轨，不调 TTS）
 pnpm --filter @video/render demo
 pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16   # 冒烟
 
@@ -23,6 +23,14 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 `demo` 的产物落在 `out/demo/<ratio>/`：`props.json`、`ch01-video.mp4`、`ch01.mp4`、`<name>-final.mp4`、`manifest.json`。
 `out/` 是本机中间产物，不入库。
+
+音轨来自 `packages/spec/fixtures/audio/demo-15s.wav` 与 `demo-bgm-15s.wav`
+（32k / mono / 16bit / 480000 样本），demo 通过 `fixtures/assets.json`
+的 sha256 清单定位并校验，不再在运行时合成占位音频。
+
+`fixtures/assets.json` 只是 fixture/demo 的扁平映射（`sha256 → 相对路径`），
+不是生产 resolver 契约；需要元数据时另起 `assets.v2.json`，不原地改结构。
+生产素材解析以 infra 的 `resolveAsset` 为准（见 `ISSUE.md` #3）。
 
 ## 验收（本机 RTX 4060 Laptop / 16GB）
 
@@ -88,7 +96,7 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 | `src/text/` | 断行/字号自适应、字幕分页 |
 | `src/pipeline/` | bundle 缓存、单镜渲染、章拼接、终混、ffmpeg 封装 |
 | `cli/` | demo / still / render-shot / 两个验收脚本 |
-| `scripts/` | 硬编码时间检查、demo 素材合成 |
+| `scripts/` | 硬编码时间检查、demo logo 生成（音频已改为 spec fixtures） |
 
 ## 依赖与理由
 
