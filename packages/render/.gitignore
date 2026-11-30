@@ -1,2 +1,5 @@
 # 本机中间产物（demo 成片、bundle 缓存、截图），不入库
 out/
+out-*.log
+public/assets/
+public/.cache/
