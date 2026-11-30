@@ -13,7 +13,9 @@ export function printSummary(report: Report): void {
   const lines: string[] = [];
   lines.push("");
   lines.push("=== 评测报告（eval/out/report.md）===");
-  lines.push(`producer: ${report.environment.producer} · 样本: ${metrics.total} 条 · 渲染样本: ${report.renderedCases.length} 条`);
+  lines.push(
+    `producer: ${report.environment.producer} · 基线拆分日 ${report.producerSplitDate} · 样本: ${metrics.total} 条 · 渲染样本: ${report.renderedCases.length} 条`,
+  );
   lines.push("");
   if (isStub) {
     lines.push("⚠️  offline-stub 基线：通过率/一致性只证明契约、渲染与门禁本身，");
@@ -72,6 +74,7 @@ export function toMarkdown(report: Report): string {
   out.push("");
   out.push(`- 生成时间：${report.generatedAt}`);
   out.push(`- producer：\`${report.environment.producer}\``);
+  out.push(`- 基线拆分日（producer 切换点）：${report.producerSplitDate}`);
   out.push(`- 环境：${report.environment.platform} · node ${report.environment.node} · ${report.environment.cpus} 核`);
   out.push(`- 样本：${metrics.total} 条（渲染 ${report.renderedCases.length} 条：${report.renderedCases.join(", ") || "无"}）`);
   out.push("");
@@ -198,6 +201,7 @@ export function toMarkdown(report: Report): string {
   out.push("- 分数不落盘、不手改：报告每次由 `pnpm eval` 重新计算；`--record` 只覆盖 `baseline/report.json`，不碰 `cases/`。");
   out.push("- golden set 只作评测数据，**不作为任何 prompt 的 few-shot**；生产 stub 不读取 `cases/` 之外的期望字段。");
   out.push("- **live producer 未接入**：`--producer=live` 会显式失败（见 `test/live.test.ts`），不会静默回退成 stub 报告。");
+  out.push("- 退化比较只在**同一 producer** 内进行；stub → live 切换时旧基线归档到 `baseline/archive/`，不做跨 producer 对比。");
   out.push("");
   return `${out.join("\n")}\n`;
 }

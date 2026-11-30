@@ -6,8 +6,12 @@
 ## 已确认决策（2026-11-30）
 
 - **CI runner = A**：PR 门禁固定 `windows-latest`；ubuntu 只做夜间实验（`eval-nightly.yml`，`continue-on-error`，不阻塞合入）。
+  实验窗口 **2026-11-30 ~ 2026-12-07**，固定 `--render=1` 对比一致性与耗时；一周后再评估 `--render=all`。
 - **live 接入 = A**：`--producer=live` 只是开关，默认 `stub`；M1 管线一通就替换 `src/producer/live.ts`，
   评分器 / `thresholds.json` / 报告格式不动，**不做双轨**。未接入前 `live.ready()` 显式失败。
+- **live 基线 = A**：覆盖同一份 `baseline/report.json`；覆盖前用 `git tag baseline-<kind>-<date>` 保留旧基线；
+  报告记录 `producer` + `baseline.splitDate`；thresholds 不变；**不做 stub/live 跨 producer 退化比较**
+  （门禁记 `regression.skipped`）。
 
 ---
 

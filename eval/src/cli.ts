@@ -33,6 +33,12 @@ interface Options {
   producer: string;
   quiet: boolean;
   compareTiming: boolean;
+  splitDate: string;
+  acceptProducerSwitch: boolean;
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function parseArgs(argv: readonly string[]): Options {
@@ -46,6 +52,8 @@ function parseArgs(argv: readonly string[]): Options {
     producer: "stub",
     quiet: false,
     compareTiming: false,
+    splitDate: today(),
+    acceptProducerSwitch: false,
   };
 
   for (const arg of argv) {
@@ -53,12 +61,18 @@ function parseArgs(argv: readonly string[]): Options {
     else if (arg === "--record") options.record = true;
     else if (arg === "--quiet") options.quiet = true;
     else if (arg === "--timing-baseline") options.compareTiming = true;
+    else if (arg === "--accept-producer-switch") options.acceptProducerSwitch = true;
+    else if (arg.startsWith("--split-date=")) options.splitDate = arg.slice("--split-date=".length);
     else if (arg.startsWith("--render=")) options.render = arg.slice("--render=".length);
     else if (arg.startsWith("--out=")) options.outDir = path.resolve(arg.slice("--out=".length));
     else if (arg.startsWith("--baseline=")) options.baselinePath = path.resolve(arg.slice("--baseline=".length));
     else if (arg.startsWith("--thresholds=")) options.thresholdsPath = path.resolve(arg.slice("--thresholds=".length));
     else if (arg.startsWith("--producer=")) options.producer = arg.slice("--producer=".length);
     else if (arg.startsWith("--")) throw new Error(`未知参数：${arg}`);
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(options.splitDate)) {
+    throw new Error(`--split-date 必须是 YYYY-MM-DD，收到：${options.splitDate}`);
   }
   return options;
 }
@@ -70,6 +84,47 @@ function loadThresholds(file: string): Thresholds {
     throw new Error(`thresholds.json 校验失败：${detail}`);
   }
   return parsed.data;
+}
+
+/** 读基线；旧文件没有 producerKind / splitDate 时按 stub + 生成日补齐，保证向后兼容。 */
+function loadBaseline(file: string): Report | null {
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Report;
+    const splitDate = raw.producerSplitDate ?? (raw.generatedAt ?? "").slice(0, 10) ?? "unknown";
+    return {
+      ...raw,
+      environment: { ...raw.environment, producerKind: raw.environment?.producerKind ?? "stub" },
+      producerSplitDate: splitDate || "unknown",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 决策：stub → live 覆盖基线前，先用 tag/commit 保留旧基线；本函数只做「拒绝 + 提示」。 */
+function assertRecordSwitchSafe(options: Options, producerKind: "stub" | "live", baseline: Report | null): void {
+  if (!options.record || !baseline) return;
+  const baselineKind = baseline.environment.producerKind ?? "stub";
+  if (baselineKind === producerKind || options.acceptProducerSwitch) return;
+  throw new Error(
+    [
+      `拒绝覆盖不同 producer 的基线（旧=${baselineKind}，新=${producerKind}）。`,
+      `按决策：先 git tag baseline-${baselineKind}-${baseline.producerSplitDate} 保留旧基线，`,
+      `再带 --accept-producer-switch 重跑 --record；旧文件会自动归档到 baseline/archive/。`,
+    ].join(""),
+  );
+}
+
+function archiveBaseline(options: Options, producerKind: "stub" | "live", baseline: Report | null): void {
+  if (!options.record || !baseline) return;
+  const baselineKind = baseline.environment.producerKind ?? "stub";
+  if (baselineKind === producerKind) return;
+  const dir = path.join(path.dirname(options.baselinePath), "archive");
+  mkdirSync(dir, { recursive: true });
+  const stamp = `${baselineKind}-${baseline.producerSplitDate}`;
+  const file = path.join(dir, `${stamp}.json`);
+  writeFileSync(file, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
+  console.log(`旧基线已归档：${path.relative(PACKAGE_ROOT, file)}（建议 git tag baseline-${stamp}）`);
 }
 
 function selectRenderCases(cases: readonly { id: string; domain: string }[], mode: string): string[] {
@@ -143,6 +198,10 @@ async function main(): Promise<number> {
   const golden = loadGoldenSet();
   const renderedCases = new Set(selectRenderCases(golden.cases, options.render));
 
+  // 基线先读、先做 producer 切换检查：避免跑完 20 条渲染才发现要归档旧基线。
+  const baseline = loadBaseline(options.baselinePath);
+  assertRecordSwitchSafe(options, producer.name, baseline);
+
   const results: CaseResult[] = [];
   const artifacts = new Map<string, ProducedArtifact>();
   for (const caseItem of golden.cases) {
@@ -207,13 +266,6 @@ async function main(): Promise<number> {
   // 没渲染的 case 也要把 render 相关的通过判定说清楚：契约层已判过，渲染层未采样
   const metrics = buildMetrics(results, Date.now() - started);
 
-  let baseline: Report | null = null;
-  try {
-    baseline = JSON.parse(readFileSync(options.baselinePath, "utf8")) as Report;
-  } catch {
-    baseline = null;
-  }
-
   const gate = evaluateGate({
     cases: results,
     metrics,
@@ -221,6 +273,8 @@ async function main(): Promise<number> {
     baseline,
     renderedCases: [...renderedCases],
     compareTiming: options.compareTiming,
+    producerKind: producer.name,
+    producerSplitDate: options.splitDate,
   });
 
   const report: Report = {
@@ -231,7 +285,9 @@ async function main(): Promise<number> {
       platform: `${process.platform}-${process.arch}`,
       cpus: os.cpus().length,
       producer: producer.label,
+      producerKind: producer.name,
     },
+    producerSplitDate: options.splitDate,
     renderedCases: [...renderedCases],
     cases: results,
     metrics,
@@ -246,6 +302,7 @@ async function main(): Promise<number> {
   writeFileSync(mdFile, toMarkdown(report), "utf8");
 
   if (options.record) {
+    archiveBaseline(options, producer.name, baseline);
     mkdirSync(path.dirname(options.baselinePath), { recursive: true });
     writeFileSync(options.baselinePath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
     const baselineMd = options.baselinePath.replace(/\.json$/u, ".md");

@@ -199,10 +199,14 @@ export interface GateResult {
   failures: string[];
 }
 
+export type ProducerKind = "stub" | "live";
+
 export interface Report {
   schemaVersion: 1;
   generatedAt: string;
-  environment: { node: string; platform: string; cpus: number; producer: string };
+  environment: { node: string; platform: string; cpus: number; producer: string; producerKind: ProducerKind };
+  /** producer 切换点（stub → live 的日期）；同一 producer 内重录基线不改语义。 */
+  producerSplitDate: string;
   renderedCases: string[];
   cases: CaseResult[];
   metrics: Metrics;

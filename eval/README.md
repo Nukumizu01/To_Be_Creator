@@ -27,7 +27,10 @@ pnpm eval --gate                         # 同上；门禁失败退出码 1（CI
 | `--record` | 覆盖 `eval/baseline/report.json`（只写基线，不动 `cases/`） |
 | `--timing-baseline` | 耗时也跟基线比（跨机器默认关闭，避免假红） |
 | `--out=DIR` / `--baseline=FILE` / `--thresholds=FILE` | 覆盖默认路径 |
-| `--producer=stub` | 目前只有离线 stub；真实管线接入点见 §6 |
+| `--producer=stub` | 默认；目前只有离线 stub，真实管线接入点见 §6 |
+| `--producer=live` | live 开关；未接入时显式失败（不会静默回退 stub） |
+| `--split-date=YYYY-MM-DD` | producer 切换日，写进 `baseline.splitDate`（默认当天） |
+| `--accept-producer-switch` | 覆盖不同 producer 的基线时必须显式带上；旧基线自动归档 |
 
 ---
 
@@ -139,8 +142,26 @@ eval/
 1. 在 `src/producer/live.ts` 实现 `produceLive`：跑 `@video/agent`（真 LLM）→ `packages/tts` →
    `services/align` → shots → `resolveChapterShots`，`parseSpec` 全绿后返回；ledger 的 token/积分填进 `usage`。
 2. `src/producer/index.ts` 的 `liveProducer.ready()` 去掉失败、接上真实实现；CLI 参数不变。
-3. 用 `--render=all` 跑一次，`--record` 生成 **live 基线**（与 stub 基线分开评审，但同一套阈值）。
+3. 用 `--render=all` 跑一次，`--record` 生成 **live 基线**（与 stub 同一份 `baseline/report.json`，同一套阈值）。
 4. 等 `packages/verify` 落地后，把 VLM 六维接进 `graders/contract.ts` 的 minor 项（当前人工分是参考分，不冒充模型评分）。
+
+**live 基线切换流程（决策 A）**：live 接入后**覆盖同一份** `baseline/report.json`；覆盖前用 tag/commit 保留旧 stub 基线。
+报告固定记录 `producer` 与 `baseline.splitDate`；thresholds 不变；**不做 stub/live 跨 producer 退化比较**。
+
+```bash
+# 1) 先给旧 stub 基线打 tag（覆盖前）
+git tag baseline-stub-2026-11-30
+
+# 2) live 接入后第一次 --record：脚本会拒绝静默覆盖，并提示归档
+pnpm eval --producer=live --render=all --record
+#    → 报错：拒绝覆盖不同 producer 的基线（旧=stub，新=live）
+
+# 3) 带 --accept-producer-switch + 切换日重跑：旧基线自动归档到 baseline/archive/
+pnpm eval --producer=live --render=all --record --split-date=2026-12-08 --accept-producer-switch
+```
+
+`--split-date` 缺省为当天（YYYY-MM-DD 校验）；跨 producer 时门禁只记一条
+`regression.skipped`（口径不同，比较无意义），其余红线照旧。
 
 ## 7. CI
 
@@ -157,7 +178,9 @@ eval/
 
 `.github/workflows/eval-nightly.yml`（`schedule` + `workflow_dispatch`，`continue-on-error: true`）：
 同一命令跑 `ubuntu-latest`，只用来对比字体 / Chromium / 一致性，**不阻塞任何合入**。
-跨 OS 数字稳定后，再讨论是否把夜间扩到 `--render=all` 或迁 runner。
+
+**实验窗口 2026-11-30 ~ 2026-12-07**：先连续一周固定 `--render=1`，对比 Ubuntu / Windows 的
+一致性与耗时；一周后再评估是否扩到 `--render=all` 或迁 runner。
 
 「退化即红」的证据链：
 

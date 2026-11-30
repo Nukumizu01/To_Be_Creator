@@ -1,12 +1,14 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T11:33:48.937Z",
+  "generatedAt": "2026-11-30T12:07:04.942Z",
   "environment": {
     "node": "v22.18.0",
     "platform": "win32-x64",
     "cpus": 16,
-    "producer": "offline-stub@1（不调 LLM / TTS）"
+    "producer": "offline-stub@1（不调 LLM / TTS）",
+    "producerKind": "stub"
   },
+  "producerSplitDate": "2026-11-30",
   "renderedCases": [
     "tech-01",
     "life-01",
@@ -40,7 +42,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 13,
+      "producerMs": 14,
       "specHash": "sha256:6b6fcf40de52caa34d955ecd7c2fa29b3a952471eab422d00b122f007c8b2503",
       "render": {
         "caseId": "tech-01",
@@ -54,8 +56,8 @@
           "preview": 45,
           "render": 90
         },
-        "previewMs": 4981,
-        "renderMs": 8417,
+        "previewMs": 5523,
+        "renderMs": 9013,
         "consistency": {
           "framesCompared": 5,
           "framesMatched": 5,
@@ -101,7 +103,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 3,
+      "producerMs": 4,
       "specHash": "sha256:bbb9d29731d7fc0468c1ec825076bf7695c5587b18f97e1ec3a15ba3daaf03f5",
       "render": null
     },
@@ -161,7 +163,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 8,
+      "producerMs": 9,
       "specHash": "sha256:0728d918798de790f41892dbce7dfc4a3bf471d9dfca0f9098cbc1ff2a33cfd7",
       "render": null
     },
@@ -221,7 +223,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 1,
+      "producerMs": 4,
       "specHash": "sha256:d3efa67e9ef301ee33f35233674ffead79dccd6eddd322b216c861cec688d17e",
       "render": {
         "caseId": "life-01",
@@ -235,8 +237,8 @@
           "preview": 45,
           "render": 90
         },
-        "previewMs": 4600,
-        "renderMs": 9451,
+        "previewMs": 5025,
+        "renderMs": 11122,
         "consistency": {
           "framesCompared": 5,
           "framesMatched": 5,
@@ -342,7 +344,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 3,
+      "producerMs": 4,
       "specHash": "sha256:82ec362c1ee289b503cc402a9f453fbac56e295e72d01dbc944be54d891bf772",
       "render": null
     },
@@ -372,7 +374,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 4,
+      "producerMs": 5,
       "specHash": "sha256:6cf609d0647b01dcbc730e9929476cab44e043a544841f38225662c60848a906",
       "render": null
     },
@@ -402,7 +404,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 2,
+      "producerMs": 1,
       "specHash": "sha256:65d04be97fd516c10917f83a9fcd4dfac9f4ca09d07eef09b15c80147d88b66d",
       "render": {
         "caseId": "business-01",
@@ -416,8 +418,8 @@
           "preview": 45,
           "render": 90
         },
-        "previewMs": 4305,
-        "renderMs": 10983,
+        "previewMs": 4843,
+        "renderMs": 11059,
         "consistency": {
           "framesCompared": 5,
           "framesMatched": 5,
@@ -523,7 +525,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 3,
+      "producerMs": 4,
       "specHash": "sha256:17e5bde237bf8d240fc8292d279effbad73765983731f4076bc882bbd1d69b06",
       "render": null
     },
@@ -583,7 +585,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 1,
+      "producerMs": 3,
       "specHash": "sha256:1d001466f0d3a94c476d5a1af6825cd937da30c5cefba840b5501b5be7a906ae",
       "render": {
         "caseId": "education-01",
@@ -597,8 +599,8 @@
           "preview": 45,
           "render": 90
         },
-        "previewMs": 5832,
-        "renderMs": 10218,
+        "previewMs": 4971,
+        "renderMs": 8525,
         "consistency": {
           "framesCompared": 5,
           "framesMatched": 5,
@@ -704,7 +706,7 @@
         "tokensOut": 0,
         "credits": 0
       },
-      "producerMs": 3,
+      "producerMs": 6,
       "specHash": "sha256:2d2be63146f275e4ddac9f3c823ff22633ac1b5ad2e83d18bfa914c18af33223",
       "render": null
     },
@@ -747,15 +749,15 @@
     "humanTopShare": 0.25,
     "previewMs": {
       "samples": 4,
-      "p50": 4600,
-      "p90": 5832,
-      "max": 5832
+      "p50": 4971,
+      "p90": 5523,
+      "max": 5523
     },
     "renderMs": {
       "samples": 4,
-      "p50": 9451,
-      "p90": 10983,
-      "max": 10983
+      "p50": 9013,
+      "p90": 11122,
+      "max": 11122
     },
     "consistency": {
       "framesCompared": 20,
@@ -769,7 +771,7 @@
       "out": 0
     },
     "credits": 0,
-    "elapsedMs": 121795
+    "elapsedMs": 170991
   },
   "thresholds": {
     "version": 1,
@@ -834,12 +836,12 @@
       {
         "id": "preview.p90",
         "ok": true,
-        "detail": "5832ms（45 帧 @0.5 分辨率），目标 ≤4000ms / 红线 >12000ms"
+        "detail": "5523ms（45 帧 @0.5 分辨率），目标 ≤4000ms / 红线 >12000ms"
       },
       {
         "id": "render.p90",
         "ok": true,
-        "detail": "10983ms（90 帧 @0.5 分辨率），目标 ≤8000ms / 红线 >25000ms"
+        "detail": "11122ms（90 帧 @0.5 分辨率），目标 ≤8000ms / 红线 >25000ms"
       },
       {
         "id": "consistency.ratio",

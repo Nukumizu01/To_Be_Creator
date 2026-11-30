@@ -82,6 +82,8 @@ test("渲染样本不足 → 红（--render=off 不能过门禁）", () => {
 
 test("与基线比退化 → 红", () => {
   const baseline = {
+    environment: { node: "test", platform: "test", cpus: 1, producer: "stub", producerKind: "stub" },
+    producerSplitDate: "2026-11-30",
     metrics: {
       ...goodMetrics,
       passRate: 0.85,
@@ -101,6 +103,26 @@ test("与基线比退化 → 红", () => {
   );
   assert.equal(result.ok, false);
   assert.ok(result.failures.some((line) => line.startsWith("regression.passRate")));
+});
+
+test("stub → live 不跨 producer 比较基线（退化不误报）", () => {
+  const liveBaseline = {
+    environment: { node: "test", platform: "test", cpus: 1, producer: "live", producerKind: "live" },
+    producerSplitDate: "2026-12-01",
+    metrics: { ...goodMetrics, passRate: 0.9 },
+  } as unknown as Report;
+  const result = evaluateGate({
+    cases: [],
+    metrics: { ...goodMetrics, passRate: 0.5 },
+    thresholds,
+    baseline: liveBaseline,
+    renderedCases: ["tech-01"],
+    producerKind: "stub",
+    producerSplitDate: "2026-11-30",
+  });
+  assert.equal(result.ok, true);
+  assert.ok(result.checks.some((check) => check.id === "regression.skipped" && check.ok));
+  assert.ok(!result.checks.some((check) => check.id === "regression.passRate"));
 });
 
 test("CLI --gate 在门禁失败时退出码为 1", () => {

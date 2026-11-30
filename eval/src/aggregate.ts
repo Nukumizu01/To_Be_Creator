@@ -5,7 +5,7 @@
  * 不读任何环境变量、不读报告里的手写字段 —— 避免「改报告让它变绿」。
  */
 
-import type { CaseResult, GateResult, Metrics, Percentiles, Report, Thresholds } from "./types.js";
+import type { CaseResult, GateResult, Metrics, Percentiles, ProducerKind, Report, Thresholds } from "./types.js";
 
 export function percentile(values: readonly number[], fraction: number): number {
   if (values.length === 0) return 0;
@@ -87,6 +87,9 @@ export interface GateInput {
   renderedCases: readonly string[];
   /** 是否把耗时也跟基线比（跨机器 CI 默认关闭，避免机器差异造成假红）。 */
   compareTiming?: boolean;
+  /** 当前 producer 类型与切换日；用于识别「跨 producer 基线」。 */
+  producerKind?: ProducerKind;
+  producerSplitDate?: string;
 }
 
 export function evaluateGate(input: GateInput): GateResult {
@@ -163,35 +166,46 @@ export function evaluateGate(input: GateInput): GateResult {
     `mp4 总帧数一致=${metrics.consistency.mp4FramesEqual} / props 哈希一致=${metrics.consistency.shotKeysStable}`,
   );
 
-  /* ---------- 与基线比：退化即红 ---------- */
+  /* ---------- 与基线比：退化即红（只比较同 producer） ---------- */
   if (baseline) {
-    const drop = input.baseline!.metrics.passRate - metrics.passRate;
-    record(
-      "regression.passRate",
-      drop <= thresholds.regression.passRateDrop,
-      `通过率 ${(metrics.passRate * 100).toFixed(1)}% vs 基线 ${(baseline.metrics.passRate * 100).toFixed(
-        1,
-      )}%（允许下降 ≤${(thresholds.regression.passRateDrop * 100).toFixed(0)}%）`,
-    );
-
-    const limit = (value: number) => value * thresholds.regression.timeFactor + thresholds.regression.extraMs;
-    if (input.compareTiming) {
+    const currentKind = input.producerKind ?? "stub";
+    const baselineKind = baseline.environment.producerKind ?? "stub";
+    if (currentKind !== baselineKind) {
+      // 决策：不做 stub/live 跨 producer 退化比较（口径不同，比较没有意义）
       record(
-        "regression.preview",
-        metrics.previewMs.p90 <= limit(baseline.metrics.previewMs.p90),
-        `预览 p90 ${metrics.previewMs.p90.toFixed(0)}ms vs 基线上限 ${limit(baseline.metrics.previewMs.p90).toFixed(0)}ms`,
+        "regression.skipped",
+        true,
+        `基线 producer=${baselineKind}，当前 producer=${currentKind}；按决策跳过跨 producer 退化比较`,
       );
+    } else {
+      const drop = baseline.metrics.passRate - metrics.passRate;
       record(
-        "regression.render",
-        metrics.renderMs.p90 <= limit(baseline.metrics.renderMs.p90),
-        `渲染 p90 ${metrics.renderMs.p90.toFixed(0)}ms vs 基线上限 ${limit(baseline.metrics.renderMs.p90).toFixed(0)}ms`,
+        "regression.passRate",
+        drop <= thresholds.regression.passRateDrop,
+        `通过率 ${(metrics.passRate * 100).toFixed(1)}% vs 基线 ${(baseline.metrics.passRate * 100).toFixed(
+          1,
+        )}%（允许下降 ≤${(thresholds.regression.passRateDrop * 100).toFixed(0)}%）`,
+      );
+
+      const limit = (value: number) => value * thresholds.regression.timeFactor + thresholds.regression.extraMs;
+      if (input.compareTiming) {
+        record(
+          "regression.preview",
+          metrics.previewMs.p90 <= limit(baseline.metrics.previewMs.p90),
+          `预览 p90 ${metrics.previewMs.p90.toFixed(0)}ms vs 基线上限 ${limit(baseline.metrics.previewMs.p90).toFixed(0)}ms`,
+        );
+        record(
+          "regression.render",
+          metrics.renderMs.p90 <= limit(baseline.metrics.renderMs.p90),
+          `渲染 p90 ${metrics.renderMs.p90.toFixed(0)}ms vs 基线上限 ${limit(baseline.metrics.renderMs.p90).toFixed(0)}ms`,
+        );
+      }
+      record(
+        "regression.consistency",
+        metrics.consistency.ratio >= (baseline.metrics.consistency.ratio || 1) * thresholds.consistency.minRatio - 1e-9,
+        `一致性 ${(metrics.consistency.ratio * 100).toFixed(1)}% vs 基线 ${(baseline.metrics.consistency.ratio * 100).toFixed(1)}%`,
       );
     }
-    record(
-      "regression.consistency",
-      metrics.consistency.ratio >= (baseline.metrics.consistency.ratio || 1) * thresholds.consistency.minRatio - 1e-9,
-      `一致性 ${(metrics.consistency.ratio * 100).toFixed(1)}% vs 基线 ${(baseline.metrics.consistency.ratio * 100).toFixed(1)}%`,
-    );
   }
 
   return { ok: failures.length === 0, checks, failures };
