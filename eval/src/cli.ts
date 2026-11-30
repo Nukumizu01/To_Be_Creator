@@ -136,7 +136,9 @@ async function main(): Promise<number> {
 
   if (options.producer !== "stub") {
     throw new Error(
-      `producer=${options.producer} 尚未接入。真实管线落地后在这里替换成 agent/TTS/render 适配器；离线基线固定为 stub。`,
+      `producer=${options.producer} 尚未接入：仓库目前只有 offline-stub（不调 LLM / TTS）。` +
+        `live producer 落地前，任何通过率都只代表契约/渲染/门禁，不代表模型质量。` +
+        `接入点在 src/producer/live.ts + cli.ts 的 producer 选择（见 README §6）。`,
     );
   }
 

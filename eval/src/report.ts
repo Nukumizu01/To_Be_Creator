@@ -14,6 +14,9 @@ export function printSummary(report: Report): void {
   lines.push("=== 评测报告（eval/out/report.md）===");
   lines.push(`producer: ${report.environment.producer} · 样本: ${metrics.total} 条 · 渲染样本: ${report.renderedCases.length} 条`);
   lines.push("");
+  lines.push("⚠️  offline-stub 基线：通过率/一致性只证明契约、渲染与门禁本身，");
+  lines.push("    ⚠️  不代表模型质量（live producer 未接入），不可当产品指标对外汇报。");
+  lines.push("");
   lines.push("  指标                  结果                 门槛");
   lines.push(
     `  一次通过率            ${pct(metrics.passRate).padEnd(20)} ≥${pct(report.thresholds.passRate.target)}（红线 <${pct(
@@ -53,13 +56,19 @@ export function toMarkdown(report: Report): string {
 
   out.push("# 评测报告（golden set v1）");
   out.push("");
+  out.push("> ⚠️ **producer = offline-stub（离线确定性 stub，不调 LLM / TTS）。**");
+  out.push("> 本报告的通过率、耗时、一致性只证明 **契约 / 渲染链 / 门禁本身**，**不代表模型质量**；");
+  out.push("> live producer 未接入前，**不得把 100% 通过率写成产品指标**（PRD §8 的一次通过率指真实模型产出）。");
+  out.push("");
   out.push(`- 生成时间：${report.generatedAt}`);
   out.push(`- producer：\`${report.environment.producer}\``);
   out.push(`- 环境：${report.environment.platform} · node ${report.environment.node} · ${report.environment.cpus} 核`);
   out.push(`- 样本：${metrics.total} 条（渲染 ${report.renderedCases.length} 条：${report.renderedCases.join(", ") || "无"}）`);
   out.push("");
 
-  out.push("## 四项验收指标");
+  out.push("## 四项验收指标（offline-stub 契约基线）");
+  out.push("");
+  out.push("> 下表的通过率是 **stub 结构产出**的契约通过率，不是模型质量指标；对外汇报请等 live producer 接入。");
   out.push("");
   out.push("| 指标 | 本次 | 目标 | 红线 | 结论 |");
   out.push("|---|---|---|---|---|");
@@ -176,6 +185,7 @@ export function toMarkdown(report: Report): string {
   out.push("- 同 spec 一致性 = 同一 props 连渲两次，抽样 5 帧比 PNG 字节，并要求 mp4 总帧数与 props 哈希一致。");
   out.push("- 分数不落盘、不手改：报告每次由 `pnpm eval` 重新计算；`--record` 只覆盖 `baseline/report.json`，不碰 `cases/`。");
   out.push("- golden set 只作评测数据，**不作为任何 prompt 的 few-shot**；生产 stub 不读取 `cases/` 之外的期望字段。");
+  out.push("- **live producer 未接入**：`--producer=live` 会显式失败（见 `test/live.test.ts`），不会静默回退成 stub 报告。");
   out.push("");
   return `${out.join("\n")}\n`;
 }

@@ -1,11 +1,17 @@
 # 评测报告（golden set v1）
 
+> ⚠️ **producer = offline-stub（离线确定性 stub，不调 LLM / TTS）。**
+> 本报告的通过率、耗时、一致性只证明 **契约 / 渲染链 / 门禁本身**，**不代表模型质量**；
+> live producer 未接入前，**不得把 100% 通过率写成产品指标**（PRD §8 的一次通过率指真实模型产出）。
+
 - 生成时间：2026-11-30T09:09:13.734Z
 - producer：`offline-stub（不调 LLM / TTS）`
 - 环境：win32-x64 · node v22.18.0 · 16 核
 - 样本：20 条（渲染 4 条：tech-01, life-01, business-01, education-01）
 
-## 四项验收指标
+## 四项验收指标（offline-stub 契约基线）
+
+> 下表的通过率是 **stub 结构产出**的契约通过率，不是模型质量指标；对外汇报请等 live producer 接入。
 
 | 指标 | 本次 | 目标 | 红线 | 结论 |
 |---|---|---|---|---|
@@ -80,4 +86,5 @@ token / 积分：0 in + 0 out / 0.0000 积分（只对 LLM 计费；离线 stub 
 - 同 spec 一致性 = 同一 props 连渲两次，抽样 5 帧比 PNG 字节，并要求 mp4 总帧数与 props 哈希一致。
 - 分数不落盘、不手改：报告每次由 `pnpm eval` 重新计算；`--record` 只覆盖 `baseline/report.json`，不碰 `cases/`。
 - golden set 只作评测数据，**不作为任何 prompt 的 few-shot**；生产 stub 不读取 `cases/` 之外的期望字段。
+- **live producer 未接入**：`--producer=live` 会显式失败（见 `test/live.test.ts`），不会静默回退成 stub 报告。
 

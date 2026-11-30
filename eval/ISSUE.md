@@ -11,11 +11,13 @@
 
 ```diff
    - "services/*"
++  - "infra"       # F 的改动（各自一行，不合并成同一行）
 +  - "eval"
 ```
 
 原因：`eval/` 是独立包（`@video/eval`），不加进 workspace 就没有 `node_modules` 链接，
 `pnpm eval` 无法解析 `@video/spec` / `@video/render`。
+与 F 的 `infra` 行按「各自一行」合并；`infra/` 尚未进入本分支时 pnpm 会忽略该行（已验证 install 正常）。
 
 ### 2. 根 `package.json`：加一条脚本
 
@@ -35,7 +37,8 @@
 - `pnpm eval --gate --render=1`
 - 上传 `eval/out/report.{md,json}`
 
-**请基础设施 Agent 复核**：runner 选择（windows vs linux）、缓存策略、是否改为可复用 workflow。
+**状态**：已按上述内容落地；**runner/缓存待 F（基础设施 Agent）复核**（见 README §7）。
+若 F 改 Linux runner，需先用 `--render=1` 验证字体 / Chromium 一致性，再调缓存 key。
 
 ---
 

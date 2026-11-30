@@ -1,5 +1,10 @@
 # @video/eval —— 评测与 CI 门禁
 
+> ⚠️ **当前 producer = `offline-stub`（离线确定性 stub，不调 LLM / TTS）。**
+> 报告里的通过率、耗时、一致性只证明**契约 / 渲染链 / 门禁本身**，**不代表模型质量**。
+> live producer 未接入前，**不要把这 100% 写成产品指标**——PRD §8 的「一次通过率」指真实模型产出。
+> `--producer=live` 目前会显式失败（`test/live.test.ts`），不会静默回退成 stub 报告。
+
 一句话：**20 条 golden set + 一条命令 + 退化即红**。
 
 ```bash
@@ -27,6 +32,11 @@ pnpm eval --gate                         # 同上；门禁失败退出码 1（CI
 ---
 
 ## 1. 什么叫「完成」
+
+> 先区分两种「完成」：
+> - **契约完成（现在能自动判）**：stub 产出的 Spec 过恒等式、机检 8 条、稿件规则、渲染与一致性。
+> - **产品完成（live 接入后才成立）**：真实 LLM + TTS 产出的成片达到下表数字。
+> 下表是门禁；但 **offline-stub 的 100% 只覆盖第一种**，不能当第二种汇报。
 
 一次 PR 必须同时满足（数字全部来自 `eval/thresholds.json`）：
 
@@ -144,6 +154,9 @@ eval/
 - `thresholds.json` 任一红线被改坏 → `evaluateGate` 失败 → 退出码 1（`test/gate.test.ts` 覆盖）。
 - 通过率 / 一致性相对基线下降 → 红（默认比较；耗时比较需 `--timing-baseline`）。
 - 渲染异常、样本不足、`--render=off` → 红。
+
+> runner 与缓存策略（windows-latest / `packages/render/node_modules/.remotion` 缓存 key）
+> 需与基础设施 Agent（F）复核；若改 Linux runner，先用 `--render=1` 验证字体与 Chromium 一致性。
 
 ## 8. 依赖（AGENTS.md 铁律 7）
 
