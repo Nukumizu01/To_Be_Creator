@@ -26,8 +26,11 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 音轨来自 `packages/spec/fixtures/audio/demo-15s.wav` 与 `demo-bgm-15s.wav`
 （32k / mono / 16bit / 480000 样本），demo 通过 `fixtures/assets.json`
-的 sha256 清单定位并校验，不再在运行时合成占位音频。通用
-`assetId → 存储路径` 解析仍归 infra（见 `ISSUE.md` #3）。
+的 sha256 清单定位并校验，不再在运行时合成占位音频。
+
+`fixtures/assets.json` 只是 fixture/demo 的扁平映射（`sha256 → 相对路径`），
+不是生产 resolver 契约；需要元数据时另起 `assets.v2.json`，不原地改结构。
+生产素材解析以 infra 的 `resolveAsset` 为准（见 `ISSUE.md` #3）。
 
 ## 验收（本机 RTX 4060 Laptop / 16GB）
 

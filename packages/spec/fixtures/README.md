@@ -66,7 +66,8 @@ Spec 样本由 `scripts/gen-fixtures.ts` 生成（确定性 PRNG，同 seed 同�
 - 15s = 450 帧 @ 30fps；`480000 = 450 × 32000 / 30`，整数采样点，无浮点秒。
 - 这是 demo 用的 15s 切片，**不是** `valid/spec-1ch-60s.json` 的整章音轨；不要用它替换 `measurement.asset.id`。
 - 人声轨按 `valid/spec-1ch-60s.json` 前 450 帧的词流逐字生成短音；BGM 是 15s 整数周期铺底，循环无爆音。
-- `assets.json` 是**内容寻址清单**：`sha256:<hex> → 相对路径`，路径相对本目录。demo 只做清单查找 + 哈希校验，不实现通用 `assetId → 存储路径` resolver（归 infra，见 `packages/render/ISSUE.md` #3）。
+- `assets.json` 是 **fixture/demo 专用映射**：结构固定为扁平的 `sha256:<hex> → 相对路径`，路径相对本目录；**不是**生产 resolver 契约，不塞 `kind` / `sampleRate` / `samples` 等元数据。
+- 未来需要元数据时新增 `assets.v2.json`，不要原地改结构。demo 只做清单查找 + 哈希校验；生产素材解析以 infra 的 `resolveAsset` 为准（见 `packages/render/ISSUE.md` #3）。
 
 重新生成（确定性，同输入同字节）：
 

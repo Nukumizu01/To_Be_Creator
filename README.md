@@ -229,6 +229,8 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 
 音频 fixture 的 sha256 与样本数写在 `packages/spec/fixtures/README.md`；测试会校验 RIFF 头、32k / mono / 16bit、精确 480000 样本，以及「重新生成字节 == 入库字节」。
 
+`fixtures/assets.json` 是 **fixture/demo 专用映射**，不是生产 resolver 契约：结构固定为扁平的 `sha256 → 相对路径`，不塞 `kind` / `sampleRate` / `samples` 等元数据。未来需要元数据时新增 `assets.v2.json`，不原地改结构。生产素材解析以 infra 的 `resolveAsset` 为准。
+
 ---
 
 ## 7. 依赖说明（AGENTS.md 铁律 7）
@@ -276,7 +278,7 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 ## 8. 不做什么
 
 - 不在本 README 承诺未合并目录可用：align / infra / verify / eval / web 见各自分支与 ISSUE。
-- 不实现 `assetId → 存储路径` 的通用 resolver（归 `infra/`；render demo 只查 `fixtures/assets.json`）。
+- 不实现 `assetId → 存储路径` 的通用 resolver。生产素材解析以 infra 的 `resolveAsset` 为准；render demo 只查扁平的 `fixtures/assets.json`，它不扩成 resolver 结构，需要元数据时另起 `assets.v2.json`。
 - 不把 `scene.tts` 旧模型带回来。
 - 不允许用 float 秒做任何累加；帧号只由 `@video/spec` 的 `resolveChapterShots` 派生。
 

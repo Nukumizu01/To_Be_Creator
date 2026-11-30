@@ -53,7 +53,11 @@ Spec 里是内容寻址 `sha256:...`，渲染 props 需要可读路径。
 - `packages/render` 是否允许持有 `assets/` 的路径解析；
 - 还是由 `infra/` 提供 `resolveAsset(assetId) → { publicPath, absolutePath }`。
 
-在约定落地前，demo 用 `public/assets/*` 临时文件，不写回 spec。
+**当前决策（2026-11-30）**：`fixtures/assets.json` 保持扁平
+`sha256 → 相对路径`，只服务 fixture/demo，**不是** resolver 契约；不加
+`kind` / `sampleRate` / `samples`，未来要元数据另起 `assets.v2.json`。
+生产素材解析以 infra 的 `resolveAsset` 为准。demo 已改为直接读 spec
+fixtures 的 wav，不再用 `public/assets/*` 临时音频，也不写回 spec。
 
 ---
 

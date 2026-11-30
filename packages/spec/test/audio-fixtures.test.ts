@@ -73,6 +73,22 @@ test("音频 fixture：assets.json 是 sha256 → 相对路径，且每个文件
   assert.ok(Object.values(manifest).includes(BGM_FIXTURE_PATH), "assets.json 缺 BGM fixture");
 });
 
+test("assets.json 结构锁定：扁平 sha256 → 相对路径，不承载元数据", () => {
+  const manifest: unknown = JSON.parse(readFileSync(ASSETS_FILE, "utf8"));
+  assert.equal(typeof manifest, "object");
+  assert.notEqual(manifest, null);
+  assert.equal(Array.isArray(manifest), false, "assets.json 必须是对象，不是数组");
+
+  for (const [key, value] of Object.entries(manifest as Record<string, unknown>)) {
+    assert.match(key, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(
+      typeof value,
+      "string",
+      `assets.json 只允许 sha256 → 相对路径；${key} 的值不是字符串`,
+    );
+  }
+});
+
 test("人声 fixture：32k / mono / 16bit / 精确 480000 样本（15s @ 30fps）", () => {
   const info = readWav(resolve(FIXTURES, VOICE_FIXTURE_PATH));
   assert.equal(info.audioFormat, 1, "必须是 PCM");
