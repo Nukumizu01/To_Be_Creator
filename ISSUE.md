@@ -164,10 +164,11 @@ repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手�
 
 **影响面**：不改引擎也能跑；但不了解这一点的人会看到仓库配置被改成 v1。
 
-### 7. 根 README 依赖表需要登记 `@video/tts` 与两套配置（owner: A，部分解决）
+### 7. 根 README 依赖表需要登记 `@video/tts` 与两套配置（owner: A，已解决）
 
-**状态（integration/m1）**：根 README §7.2 已登记 `@video/tts`；`tts_infer.firefly.yaml` /
-`tts_infer.silverwolf.yaml` 的启动约定仍待根 README 补（本 Agent 不改根 README）。
+**状态（integration/m1）**：根 README §7.2 已登记 `@video/tts`；A 的 `feat/a-debt-cleanup`
+补了 `GSV_ROOT` / `GSV_PYTHON` 与 `tts_infer.firefly.yaml` / `tts_infer.silverwolf.yaml`
+启动约定，并已在 integration/m1 合并。
 
 `packages/tts` 新增了 runtime 子层与 `packages/tts/config/*.yaml`；根 README 的目录树/
 依赖表需要补：`@video/tts` 同时被 render / eval 作为 workspace 依赖引用（wav 编码器），
@@ -182,20 +183,15 @@ repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手�
 
 ---
 
-## 集成发现（integration/m1，待决策，未改业务代码）
+## 集成发现（integration/m1）
 
-### I-1. M1 recipe 降级映射 D × G 不一致
+### I-1. M1 recipe 降级映射 D × G 不一致（已解决）
 
-- `packages/render/src/m1-demo.ts`（D）：`data-viz → keyword`，`code-demo → talking-card`。
-- `apps/web/src/lib/recipe.ts`（G）：`data-viz → keyword`，`code-demo → keyword`。
+- D：`packages/render/src/m1-demo.ts` 导出纯函数 `m1RenderRecipe`，作为唯一映射表：
+  `data-viz → keyword`，`code-demo → talking-card`；`applyM1DemoSubstitution` 复用同一张表。
+- G：删除 `apps/web/src/lib/recipe.ts` 的自写映射，改为
+  `import { m1RenderRecipe } from "@video/render/m1-demo"`；`@video/render` 增加
+  `./m1-demo` 子路径导出，Vite 产物不含 Remotion。
 
-两端口径不同，`code-demo` 会出现「预览 keyword、出片 talking-card」。当前门禁不覆盖跨端映射一致性，
-G 的 `contract-parity` 也只校验两值 Recipe，所以全绿但语义未对齐。
-
-**建议（择一，需 D/G owner 确认）**：
-
-1. **G 改为调用 `@video/render` 的 `applyM1DemoSubstitution`**（推荐）：删除 web 自写映射，
-   预览/出片共用同一份降级结果，符合 `packages/render/ISSUE.md` #6。
-2. **D 把 `code-demo` 改成 `keyword`**：与 G 当前实现对齐，但 talking-card 的代码演示版式丢失。
-
-在决策前，integration/m1 保留双方现状，不修改任何业务代码。
+**集成验证（integration/m1）**：`data-viz → keyword`、`code-demo → talking-card` 两端一致；
+预览字段 `shot.renderRecipe` 与出片 `applyM1DemoSubstitution` 的 `to` 对 12 个镜头逐一相等。

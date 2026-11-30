@@ -100,6 +100,6 @@ applyM1DemoSubstitution(spec)
 - D 的 `specToProps` 默认继续抛 `RECIPE_NOT_IMPLEMENTED`，只有 demo 显式调用该函数。
 - M2 实现两套模板后，D 删除 `src/m1-demo.ts` 与 `scripts/m1-fixture.ts`，G 同步移除调用。
 
-**集成状态（integration/m1）**：G 当前在 `apps/web/src/lib/recipe.ts` 自写了一份映射，
-且 `code-demo` 落点为 `keyword`（D 为 `talking-card`），与本条要求不一致。
-已在根 `ISSUE.md` §I-1 记录，待 D/G owner 决策；集成不改业务代码。
+**集成状态（integration/m1）**：已解决。G 删除自写映射，改从
+`@video/render/m1-demo` 导入 `m1RenderRecipe`；D 将该纯函数作为唯一映射表
+（`data-viz → keyword`，`code-demo → talking-card`）。跨端逐镜头校验通过。
