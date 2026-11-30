@@ -1,0 +1,30 @@
+{
+  "name": "@video/tts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TTS 核心：无损切句 + 停顿表 + int16 拼接记账 + 能量裁剪 + 内容寻址缓存键",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test test/cache.test.ts test/concat.test.ts test/float-ban.test.ts test/splitter.test.ts test/trim.test.ts"
+  },
+  "dependencies": {
+    "@video/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

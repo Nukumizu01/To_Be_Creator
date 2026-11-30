@@ -1,0 +1,50 @@
+{
+  "name": "@video/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "物理 props → 逐镜头 Remotion 渲染 → 章内拼接 → 终混（-14 LUFS）",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "remotion.config.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts",
+    "studio": "remotion studio src/root.tsx",
+    "still": "tsx cli/still.ts",
+    "demo": "tsx cli/demo.ts",
+    "render:shot": "tsx cli/render-shot.ts",
+    "verify:frames": "tsx cli/verify-frames.ts",
+    "verify:overflow": "tsx cli/verify-overflow.ts",
+    "lint:hardcoded-time": "tsx scripts/check-hardcoded-time.ts",
+    "clean": "node -e \"require('node:fs').rmSync('out',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-sc": "5.2.8",
+    "@remotion/bundler": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "remotion": "4.0.547",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@video/spec": "workspace:*",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

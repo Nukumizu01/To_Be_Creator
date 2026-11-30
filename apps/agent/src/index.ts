@@ -1,0 +1,167 @@
+/**
+ * `@video/agent` 唯一出口。
+ */
+
+export {
+  AGENT_LIMITS,
+  BudgetExceededError,
+  LIMITS,
+  assertLlmCallAllowed,
+  assertTurnAllowed,
+  initialBudget,
+  makeLlmCallBudget,
+  type BudgetState,
+  type LlmCallBudget,
+} from "./budgets.js";
+
+export {
+  BriefFieldSchema,
+  BriefPatchSchema,
+  BriefSchema,
+  IntakeOutputSchema,
+  OutlineDraftSchema,
+  OutlinePatchSchema,
+  OutlineSchema,
+  OutlineSectionDraftSchema,
+  OutlineSectionSchema,
+  QuestionSchema,
+  ScriptDraftSchema,
+  ScriptSchema,
+  ScriptSectionDraftSchema,
+  ScriptSectionSchema,
+  type Brief,
+  type BriefField,
+  type BriefPatch,
+  type IntakeOutput,
+  type Outline,
+  type OutlineDraft,
+  type OutlinePatch,
+  type OutlineSection,
+  type Question,
+  type Script,
+  type ScriptDraft,
+  type ScriptSection,
+} from "./schemas.js";
+
+export {
+  AgentInterruptSchema,
+  AwaitRenderInterruptSchema,
+  BriefResumeSchema,
+  ConfirmBriefInterruptSchema,
+  ConfirmOutlineInterruptSchema,
+  ContractValidationError,
+  OutlineResumeSchema,
+  RenderResumeSchema,
+  ResumeSchema,
+  TimelineEntrySchema,
+  parseAgentInterrupt,
+  parseBriefResume,
+  parseOutlineResume,
+  parseRenderResume,
+  type AgentInterrupt,
+  type AwaitRenderInterrupt,
+  type BriefResume,
+  type ConfirmBriefInterrupt,
+  type ConfirmOutlineInterrupt,
+  type OutlineResume,
+  type RenderResume,
+  type Resume,
+  type TimelineEntry,
+} from "./contracts.js";
+
+export {
+  DEFAULT_CREDIT_PRICING,
+  InsufficientCreditsError,
+  MockLedger,
+  creditsForUsage,
+  roundCredits,
+  type ChargeInput,
+  type ChargeResult,
+  type CreditPricing,
+  type Ledger,
+  type UsageEvent,
+  type UsageReason,
+} from "./ledger/ledger.js";
+
+export {
+  OpenAICompatibleChatModel,
+  StructuredOutputError,
+  LlmHttpError,
+  LlmOutputError,
+  createChatModelFromEnv,
+  isRecoverableLlmError,
+  requireChatModelFromEnv,
+  type ChatCompletionRequest,
+  type ChatCompletionResponse,
+  type ChatMessage,
+  type ChatModel,
+  type ChatUsage,
+  type JsonMode,
+  type ModelPricingUsd,
+  type OpenAICompatibleConfig,
+} from "./llm/provider.js";
+
+export { callStructured, type StructuredCallOptions, type StructuredCallResult } from "./llm/structured.js";
+
+export { assembleOutline, allocateDurations, outlineToPrompt } from "./lib/outline.js";
+export { assembleScript, normalizeNarration } from "./lib/script.js";
+export {
+  checkScript,
+  formatScriptIssuesForPrompt,
+  type ScriptCheckResult,
+  type ScriptCheckStats,
+  type ScriptRuleCode,
+  type ScriptRuleIssue,
+} from "./lib/scriptRules.js";
+export {
+  countHan,
+  endsWithTerminalPunctuation,
+  hasArabicDigits,
+  hasEmoji,
+  normalizeArabicDigits,
+  normalizeWhitespace,
+  splitSpeechClauses,
+  stripEmoji,
+} from "./lib/text.js";
+
+export { buildAgentGraph, type AgentGraph } from "./graph.js";
+export {
+  AgentRuntime,
+  createAgent,
+  type AgentRunResult,
+  type CreateAgentOptions,
+} from "./runtime.js";
+export {
+  afterConfirmBrief,
+  afterConfirmOutline,
+  afterIntake,
+  afterOutline,
+  afterScript,
+  type RouteTarget,
+} from "./routes.js";
+export { AgentState, type AgentStateType, type AgentStateUpdate } from "./state.js";
+export type { AgentDeps, AgentTools } from "./deps.js";
+
+export {
+  FakeCreativeBriefTool,
+  FakeRenderTool,
+  FakeTtsTool,
+  FakeVerifyTool,
+  type CreativeBriefRequest,
+  type CreativeBriefTool,
+  type CreativeContract,
+  type CreativeContractLayer,
+  type RenderEnqueueRequest,
+  type RenderEnqueueResult,
+  type RenderTool,
+  type TtsClauseLedger,
+  type TtsSynthesizeRequest,
+  type TtsSynthesizeResult,
+  type TtsTool,
+  type VerifyIssue,
+  type VerifyResult,
+  type VerifyRunRequest,
+  type VerifySeverity,
+  type VerifyTool,
+  type VoiceProfileRef,
+} from "./tools/index.js";

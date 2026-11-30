@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { z } from "zod";
+import {
+  LlmOutputError,
+  OpenAICompatibleChatModel,
+  StructuredOutputError,
+  createChatModelFromEnv,
+} from "../src/index.js";
+
+const OutputSchema = z.strictObject({ value: z.number().int() });
+const request = {
+  system: "只输出 JSON",
+  messages: [{ role: "user" as const, content: "给我一个整数" }],
+  schema: OutputSchema,
+  schemaName: "UnitOutput",
+};
+
+function completion(content: string, usage = { prompt_tokens: 100, completion_tokens: 20 }) {
+  return {
+    choices: [{ message: { content } }],
+    usage,
+  };
+}
+
+function response(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("openai-compatible：发送 json_schema，并解析 usage", async () => {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    return response(completion('{"value":42}'));
+  }) as unknown as typeof fetch;
+
+  const model = new OpenAICompatibleChatModel({
+    baseUrl: "http://localhost:1234/v1/",
+    apiKey: "sk-test",
+    model: "unit-model",
+    fetchImpl,
+    pricingUsd: { inputPer1M: 1, outputPer1M: 2 },
+  });
+
+  const result = await model.complete(request);
+  assert.equal(result.data.value, 42);
+  assert.equal(result.usage.in, 100);
+  assert.equal(result.usage.out, 20);
+  assert.ok(Math.abs(result.usage.costUsd - 0.00014) < 1e-12);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.url, "http://localhost:1234/v1/chat/completions");
+  const body = JSON.parse(String(calls[0]!.init.body));
+  assert.equal(body.model, "unit-model");
+  assert.equal(body.response_format.type, "json_schema");
+  assert.equal(body.response_format.json_schema.strict, true);
+  assert.equal(body.messages[0].role, "system");
+  assert.equal(body.messages[0].content, "只输出 JSON");
+  const headers = calls[0]!.init.headers as Record<string, string>;
+  assert.equal(headers.authorization, "Bearer sk-test");
+});
+
+test("json_schema 不被支持时回退 json_object", async () => {
+  const bodies: unknown[] = [];
+  let call = 0;
+  const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    call += 1;
+    if (call === 1) {
+      return new Response("response_format json_schema is not supported", { status: 400 });
+    }
+    return response(completion('{"value":7}'));
+  }) as unknown as typeof fetch;
+
+  const model = new OpenAICompatibleChatModel({
+    baseUrl: "http://localhost:1234/v1",
+    model: "unit-model",
+    fetchImpl,
+  });
+
+  const result = await model.complete(request);
+  assert.equal(result.data.value, 7);
+  assert.equal(call, 2);
+  assert.equal((bodies[1] as { response_format: { type: string } }).response_format.type, "json_object");
+});
+
+test("非 JSON 内容和 schema 不匹配都会抛出可重试错误", async () => {
+  const badJson = new OpenAICompatibleChatModel({
+    baseUrl: "http://localhost:1234/v1",
+    model: "unit-model",
+    fetchImpl: (async () => response(completion("这不是 JSON"))) as unknown as typeof fetch,
+  });
+  await assert.rejects(() => badJson.complete(request), LlmOutputError);
+
+  const badSchema = new OpenAICompatibleChatModel({
+    baseUrl: "http://localhost:1234/v1",
+    model: "unit-model",
+    fetchImpl: (async () => response(completion('{"value":"x"}'))) as unknown as typeof fetch,
+  });
+  await assert.rejects(() => badSchema.complete(request), StructuredOutputError);
+});
+
+test("环境变量未配置时返回 null；配置后返回实例", () => {
+  assert.equal(createChatModelFromEnv({}), null);
+  const model = createChatModelFromEnv({
+    AGENT_LLM_BASE_URL: "http://localhost:1234/v1",
+    AGENT_LLM_MODEL: "unit-model",
+  });
+  assert.ok(model instanceof OpenAICompatibleChatModel);
+});
