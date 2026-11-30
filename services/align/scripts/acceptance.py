@@ -23,6 +23,9 @@ from align.timing import ms_to_sample
 
 HERE = Path(__file__).resolve().parents[1]
 OUT = HERE / "out"
+# 报告默认落 out/（已 gitignore）；原始 JSON 作为 CI artifact / PR 附件，不入库。
+DEFAULT_REPORT = OUT / "align.report.json"
+DEFAULT_REPORT_90S = OUT / "align.90s.report.json"
 
 
 def run_cli(wav: Path, segments: Path, out_json: Path, report: Path) -> tuple[dict[str, Any], float]:
@@ -141,13 +144,13 @@ def main() -> int:
             raise SystemExit(f"缺少素材：{path}（先跑 python -m scripts.build_fixture）")
 
     print("== 3 段真实音频 ==")
-    # align.report.json 是交付证据，放 services/align/ 根目录（不进 out/）
-    r3, wall3 = run_cli(wav3, seg3, OUT / "align.3seg.json", HERE / "align.report.json")
+    # 报告属于验收产物：默认落 out/（gitignore），不进 git、不带绝对路径入库。
+    r3, wall3 = run_cli(wav3, seg3, OUT / "align.3seg.json", DEFAULT_REPORT)
     summarize(r3, wall3)
     problems = validate(r3, json.loads(seg3.read_text(encoding="utf-8")))
 
     print("== 90s 性能 ==")
-    r90, wall90 = run_cli(wav90, seg90, OUT / "align.90s.json", OUT / "align.90s.report.json")
+    r90, wall90 = run_cli(wav90, seg90, OUT / "align.90s.json", DEFAULT_REPORT_90S)
     summarize(r90, wall90)
     problems += validate(r90, json.loads(seg90.read_text(encoding="utf-8")))
 

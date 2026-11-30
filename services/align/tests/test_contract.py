@@ -96,6 +96,18 @@ def test_fixtures_freeze_contract() -> None:
     assert checks["segmentsComplete"] is True
     assert checks["expectedWords"] == checks["actualWords"] == len(words)
 
+    # to_report() 的样例：不含 words、wavPath 必须是相对路径（禁止把本机绝对路径入库）
+    report = json.loads((FIXTURES / "align.report.sample.json").read_text(encoding="utf-8"))
+    assert "words" not in report
+    assert not Path(report["wavPath"]).is_absolute()
+    assert report["ok"] is True
+    assert report["partial"] is False
+    assert report["sampleRate"] == 32000
+    assert report["durationSamples"] == 64000
+    assert report["checks"]["segmentsComplete"] is True
+    assert report["segments"][0]["id"] == "s001"
+    assert report["segments"][0]["segment"]["endSample"] == 64000
+
 
 def test_align_reads_wav_and_only_echoes_samples(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

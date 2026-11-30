@@ -93,7 +93,7 @@ Content-Type: application/json
 
 - `GET /healthz` → `{ ok, model: { loaded, loading, model, cacheRoot, error } }`
 - 可选字段：`language`（默认 `zh`）、`windowPadMs`（默认 60）、`minScore`（默认 0.5）、
-  `reportPath`（给了就把 `align.report.json` 写到该路径）
+  `reportPath`（给了才写审计报告，不设默认；验收脚本默认写 `out/align.report.json`，不入库）
 - 每个 `segments[]` 的时间给 **`startMs/endMs` 或 `startSample/endSample` 至少一组**：
   `packages/spec` 的 `Segment` 只有采样点，TTS 拼接账本也只有采样点，
   所以**推荐只传采样点**（`startMs/endMs` 由采样点派生，仅用于报告，不参与对齐）；
@@ -131,7 +131,7 @@ cmd /c "type request.json | .venv\Scripts\python.exe -m align.cli > response.jso
 # 便捷模式
 .venv\Scripts\python.exe -m align.cli `
   --wav D:\work\voice.wav --segments segments.json `
-  --out align.json --report align.report.json
+  --out out/align.json --report out/align.report.json
 ```
 
 stdout 只有 JSON（日志走 stderr）。退出码：`0` 成功 / `1` 部分段失败（`partial: true`）/ `2` 致命错误。
@@ -193,7 +193,9 @@ cd services\align
    `out/acceptance_3seg.wav`（3 段）和 `out/acceptance_90s.wav`（性能轨）
 2. 用**真实文本**（文件名）跑 CLI
 3. 检查：words 单调、每段文本覆盖完整、段首/段尾贴齐、段内不越界
-4. 写 `align.report.json`（3 段，交付证据）与 `out/align.90s.report.json`（90s）
+4. 写 `out/align.report.json`（3 段，CI artifact / PR 附件，**不入库**）与
+   `out/align.90s.report.json`（90s）
+5. `out/` 已 gitignore；入库的报告样例见 `fixtures/align.report.sample.json`（相对路径）
 
 ### 实测（2026-11-30，Ryzen 9 / 16GB / CPU）
 

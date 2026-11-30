@@ -29,7 +29,7 @@
 | `language` | string | 否 | 默认 `zh`。HTTP 常驻进程的语言在启动时固定，不一致返回 `400` |
 | `windowPadMs` | int | 否 | 对齐窗口外扩，默认 `60`，范围 `0..1000` |
 | `minScore` | number | 否 | 低于该分数标 `estimated`，默认 `0.5`，范围 `0..1` |
-| `reportPath` | string | 否 | **仅 HTTP**：把不含 `words` 的审计报告写到该路径 |
+| `reportPath` | string | 否 | **仅 HTTP**：把不含 `words` 的审计报告写到该路径；不设默认，验收脚本默认写 `out/align.report.json`（不入库） |
 
 **时间只给一组**：`startSample/endSample` 或 `startMs/endMs`。
 TTS 拼接账本（`packages/tts` 的 `concatSegments()`）本来就有精确采样点，**推荐只传采样点**；
@@ -126,8 +126,8 @@ TTS 拼接账本（`packages/tts` 的 `concatSegments()`）本来就有精确采
 # 契约模式：stdin 读完整 JSON，stdout 只写 JSON（日志走 stderr）
 python -m align.cli < request.json > response.json
 
-# 便捷模式
-python -m align.cli --wav voice.wav --segments segments.json --out align.json --report align.report.json
+# 便捷模式（报告默认落 out/，该目录已 gitignore）
+python -m align.cli --wav voice.wav --segments segments.json --out out/align.json --report out/align.report.json
 ```
 
 - 退出码：`0` 全部成功 / `1` `partial: true` / `2` 致命错误（`ok: false`）。
