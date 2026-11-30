@@ -53,6 +53,21 @@ def create_app(manager: AlignModelManager | None = None) -> FastAPI:
 
         report_path = payload.pop("reportPath", None) if isinstance(payload, dict) else None
 
+        # 模型在进程内固定：请求里的 language 与启动语言不一致时必须报错，
+        # 不能悄悄用错语言的声学模型（那等于伪造时间）。
+        requested_language = payload.get("language") if isinstance(payload, dict) else None
+        if (
+            isinstance(requested_language, str)
+            and requested_language
+            and requested_language != state.language
+        ):
+            err = AlignError(
+                ErrorCode.BAD_REQUEST,
+                f"本进程只加载了 {state.language} 模型，请求 language={requested_language} 无法生效",
+                {"language": requested_language, "loaded": state.language, "hint": f"用 --language {requested_language} 重启"},
+            )
+            return JSONResponse({"ok": False, "error": err.to_dict()}, status_code=400)
+
         try:
             with _LOCK:
                 result = align_request(payload, manager=state)

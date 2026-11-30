@@ -69,7 +69,10 @@ Content-Type: application/json
     "actualWords": 12,
     "firstWordAtSegmentStart": true,
     "lastWordAtSegmentEnd": true,
-    "globalAdjustments": 0
+    "globalAdjustments": 0,
+    "segmentsComplete": true,
+    "requestedSegments": 2,
+    "failedSegments": []
   },
   "segments": [
     {
@@ -88,10 +91,31 @@ Content-Type: application/json
 - `GET /healthz` → `{ ok, model: { loaded, loading, model, cacheRoot, error } }`
 - 可选字段：`language`（默认 `zh`）、`windowPadMs`（默认 60）、`minScore`（默认 0.5）、
   `reportPath`（给了就把 `align.report.json` 写到该路径）
-- `segments[]` 还接受可选的 `startSample` / `endSample`（**推荐**：TTS 拼接账本本来就有精确采样点，
-  直接传可避免「毫秒 → 采样点」最多 0.5ms 的取整；两者必须同时给且与 `startMs/endMs` 一致）
+- 每个 `segments[]` 的时间给 **`startMs/endMs` 或 `startSample/endSample` 至少一组**：
+  `packages/spec` 的 `Segment` 只有采样点，TTS 拼接账本也只有采样点，
+  所以**推荐只传采样点**（`startMs/endMs` 由采样点派生，仅用于报告，不参与对齐）；
+  两组都给时必须与采样点一致（容差 `1ms + 1` 个采样点）
+- `segments[].id` 与 spec 的 `SEGMENT_ID_PATTERN` 一致：`s001` … `s9999`
+- `partial: true` 表示有段失败：此时 `checks.segmentsComplete = false`，
+  `checks.failedSegments` 列出段 id。**这份 `words` 不能直接写 spec**
+  （spec 要求每段都有词），调用方必须重跑失败段或整轨重跑
+- `checks.coverageComplete` 只统计**成功段**的覆盖；判断「能否写 spec」请看 `segmentsComplete`
 - 失败时 HTTP 4xx/5xx + `{ "ok": false, "error": { "code", "message", "detail?" } }`，
   **`words` 一定不存在**（不伪造时间）
+
+#### 与 `packages/spec` 的对接（字段级）
+
+```jsonc
+// spec.chapters[i].script.segments[j] → 请求里的 segments[j]
+{ "id": "s001", "text": "…", "startSample": 0, "endSample": 182495 }
+
+// 响应的 words[] 就是 spec.chapters[i].measurement.words[]（字段一一对应）
+{ "t": "今", "segId": "s001", "startSample": 0, "endSample": 1831, "score": 0.93, "estimated": false }
+```
+
+`measurement.asset.sampleRate / durationSamples` 直接取响应的 `sampleRate / durationSamples`
+（wav 必须由 `packages/tts` 的 `concatSegments().pcm` 按同一 `sampleRate` 落盘）。
+`partial: true` 时不要写 spec：`segmentsComplete` 为 `false` 表示有段缺词。
 
 ### 2.2 CLI（stdin/stdout JSON，等价）
 
@@ -230,6 +254,9 @@ HTTP 常驻（推荐）             → ≈ 91s
   `score` 是 CTC 路径置信度，不是字级概率校准值。
 - 只给 `startMs/endMs` 时，段边界有一次毫秒取整（≤0.5ms = 32k 下 ≤16 采样点）。
   TTS 侧传 `startSample/endSample` 可消除这次取整（推荐）。
+- HTTP 常驻进程的对齐模型在**启动时**按 `--language` 固定；请求体里的 `language`
+  与启动语言不一致会直接返回 `400 BAD_REQUEST`（不静默用错模型）。
+  要切 `en` 请用 `--language en` 重启；CLI 每次新建 manager，`--language` 即时生效。
 - 段首/段尾贴合是**有意设计**（spec 要求整章词流从 0 到结尾、停顿归前一镜）。
   若某段开头有 >300ms 静音，报告会出 `LEAD_SILENCE`，提示上游 VAD 没裁干净。
 - 对齐模型按 `language` 选择；目前只内置 `zh` / `en` 默认值，其他语言用 `--model` 指定。

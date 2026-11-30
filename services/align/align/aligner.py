@@ -32,7 +32,8 @@ from .timing import ms_to_sample, round_half_up, sample_to_ms
 MODEL_SAMPLE_RATE = 16000
 DEFAULT_PAD_MS = 60
 DEFAULT_MIN_SCORE = 0.5
-SEGMENT_ID_RE = re.compile(r"^s\d{3}$")
+# 与 packages/spec/src/primitives.ts 的 SEGMENT_ID_PATTERN 完全一致（s001 … s9999）。
+SEGMENT_ID_RE = re.compile(r"^s\d{3,4}$")
 
 
 # --------------------------------------------------------------------------- #
@@ -44,8 +45,9 @@ SEGMENT_ID_RE = re.compile(r"^s\d{3}$")
 class SegmentRequest:
     id: str
     text: str
-    start_ms: int
-    end_ms: int
+    # 采样点是真相；毫秒与采样点**至少给一组**。
+    start_ms: int | None = None
+    end_ms: int | None = None
     # TTS 账本可以直接给采样点（真相）；只给毫秒时按 round(ms*sr/1000) 派生。
     start_sample: int | None = None
     end_sample: int | None = None
@@ -55,10 +57,27 @@ class SegmentRequest:
         return spoken_text(self.text)
 
     def start_at(self, sample_rate: int) -> int:
-        return self.start_sample if self.start_sample is not None else ms_to_sample(self.start_ms, sample_rate)
+        if self.start_sample is not None:
+            return self.start_sample
+        assert self.start_ms is not None  # parse_request 保证 ms / sample 至少一组
+        return ms_to_sample(self.start_ms, sample_rate)
 
     def end_at(self, sample_rate: int) -> int:
-        return self.end_sample if self.end_sample is not None else ms_to_sample(self.end_ms, sample_rate)
+        if self.end_sample is not None:
+            return self.end_sample
+        assert self.end_ms is not None
+        return ms_to_sample(self.end_ms, sample_rate)
+
+    def start_ms_at(self, sample_rate: int) -> int:
+        """报告/窗口用；只给采样点时按采样点派生，绝不反向写回。"""
+        if self.start_ms is not None:
+            return self.start_ms
+        return sample_to_ms(self.start_at(sample_rate), sample_rate)
+
+    def end_ms_at(self, sample_rate: int) -> int:
+        if self.end_ms is not None:
+            return self.end_ms
+        return sample_to_ms(self.end_at(sample_rate), sample_rate)
 
 
 @dataclass(frozen=True)
@@ -127,22 +146,34 @@ def parse_request(payload: Any) -> AlignRequest:
         if not isinstance(text, str) or not text:
             raise AlignError(ErrorCode.SEGMENT_BAD, f"{path}.text 必须是非空字符串")
 
-        start_ms = _require_int(raw.get("startMs"), f"{path}.startMs")
-        end_ms = _require_int(raw.get("endMs"), f"{path}.endMs")
-        if start_ms < 0:
-            raise AlignError(ErrorCode.SEGMENT_BAD, f"{path}.startMs 不能为负", {"actual": start_ms})
-        if end_ms <= start_ms:
+        raw_start_ms = raw.get("startMs")
+        raw_end_ms = raw.get("endMs")
+        if (raw_start_ms is None) != (raw_end_ms is None):
             raise AlignError(
                 ErrorCode.SEGMENT_BAD,
-                f"{path} 长度必须为正：endMs({end_ms}) 必须大于 startMs({start_ms})",
+                f"{path}.startMs / endMs 必须同时给或同时不给（也可以只给采样点）",
+                {"segmentId": seg_id},
             )
-        if previous_end is not None and start_ms < previous_end:
-            raise AlignError(
-                ErrorCode.SEGMENT_OVERLAP,
-                f"{path} 与上一段重叠：startMs({start_ms}) < 上一段 endMs({previous_end})",
-                {"segmentId": seg_id, "previousEndMs": previous_end},
-            )
-        previous_end = end_ms
+
+        start_ms: int | None = None
+        end_ms: int | None = None
+        if raw_start_ms is not None:
+            start_ms = _require_int(raw_start_ms, f"{path}.startMs")
+            end_ms = _require_int(raw_end_ms, f"{path}.endMs")
+            if start_ms < 0:
+                raise AlignError(ErrorCode.SEGMENT_BAD, f"{path}.startMs 不能为负", {"actual": start_ms})
+            if end_ms <= start_ms:
+                raise AlignError(
+                    ErrorCode.SEGMENT_BAD,
+                    f"{path} 长度必须为正：endMs({end_ms}) 必须大于 startMs({start_ms})",
+                )
+            if previous_end is not None and start_ms < previous_end:
+                raise AlignError(
+                    ErrorCode.SEGMENT_OVERLAP,
+                    f"{path} 与上一段重叠：startMs({start_ms}) < 上一段 endMs({previous_end})",
+                    {"segmentId": seg_id, "previousEndMs": previous_end},
+                )
+            previous_end = end_ms
 
         if not spoken_text(text):
             raise AlignError(
@@ -170,6 +201,13 @@ def parse_request(payload: Any) -> AlignRequest:
                     f"{path} 采样点非法：startSample({start_sample}) 必须 >=0 且 endSample({end_sample}) 更大",
                 )
 
+        if start_ms is None and start_sample is None:
+            raise AlignError(
+                ErrorCode.SEGMENT_BAD,
+                f"{path} 缺少时间：给 startMs/endMs，或 TTS 账本的 startSample/endSample（推荐）",
+                {"segmentId": seg_id},
+            )
+
         segments.append(
             SegmentRequest(
                 id=seg_id,
@@ -195,15 +233,38 @@ def validate_against_audio(request: AlignRequest, clip: AudioClip) -> None:
     total_ms = sample_to_ms(clip.n_samples, sr)
     # 1ms 的毫秒取整在 32k 下最多 16 个采样点；给 1ms+1 的容差。
     tolerance = max(1, round_half_up(sr / 1000.0) + 1)
+    previous_end_sample: int | None = None
     for seg in request.segments:
+        start_sample = seg.start_at(sr)
         end_sample = seg.end_at(sr)
+
+        # 只给采样点时 parse 阶段没有 ms 可比较，在这里统一做顺序/重叠检查。
+        if start_sample < 0 or end_sample <= start_sample:
+            raise AlignError(
+                ErrorCode.SEGMENT_BAD,
+                f"段 {seg.id} 采样点非法：startSample({start_sample}) 必须 >=0 且 endSample({end_sample}) 更大",
+                {"segmentId": seg.id, "startSample": start_sample, "endSample": end_sample},
+            )
+        if previous_end_sample is not None and start_sample < previous_end_sample:
+            raise AlignError(
+                ErrorCode.SEGMENT_OVERLAP,
+                f"段 {seg.id} 与上一段重叠：startSample({start_sample}) < 上一段 endSample({previous_end_sample})",
+                {"segmentId": seg.id, "previousEndSample": previous_end_sample},
+            )
+        previous_end_sample = end_sample
+
         if end_sample > clip.n_samples:
             raise AlignError(
                 ErrorCode.SEGMENT_OUT_OF_RANGE,
                 f"段 {seg.id} 的终点({end_sample} 采样点 / {sample_to_ms(end_sample, sr)}ms) 超出音频时长 {total_ms}ms",
                 {"segmentId": seg.id, "durationMs": total_ms, "durationSamples": clip.n_samples},
             )
-        if seg.start_sample is not None and seg.end_sample is not None:
+        if (
+            seg.start_ms is not None
+            and seg.end_ms is not None
+            and seg.start_sample is not None
+            and seg.end_sample is not None
+        ):
             if abs(ms_to_sample(seg.start_ms, sr) - seg.start_sample) > tolerance or abs(
                 ms_to_sample(seg.end_ms, sr) - seg.end_sample
             ) > tolerance:
@@ -597,8 +658,8 @@ def _align_segment(
             "padMs": pad_ms,
         },
         "segment": {
-            "startMs": seg.start_ms,
-            "endMs": seg.end_ms,
+            "startMs": seg.start_ms_at(sr),
+            "endMs": seg.end_ms_at(sr),
             "startSample": seg_start,
             "endSample": seg_end,
         },
@@ -646,11 +707,13 @@ def align_request(payload: Any, manager: AlignModelManager | None = None) -> Ali
     errors: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
     ok_segments: list[SegmentRequest] = []
+    failed_segment_ids: list[str] = []
 
     for seg in request.segments:
         try:
             seg_words, report = _align_segment(clip, seg, loaded, request.pad_ms, request.min_score)
         except AlignError as exc:
+            failed_segment_ids.append(seg.id)
             errors.append({"segmentId": seg.id, **exc.to_dict()})
             reports.append(
                 {
@@ -698,6 +761,10 @@ def align_request(payload: Any, manager: AlignModelManager | None = None) -> Ali
         "firstWordAtSegmentStart": first_at_start,
         "lastWordAtSegmentEnd": last_at_end,
         "globalAdjustments": global_adjustments,
+        # spec 要求每个段都有词；partial=true 时这组字段告诉调用方能不能写 spec。
+        "segmentsComplete": not failed_segment_ids,
+        "requestedSegments": len(request.segments),
+        "failedSegments": failed_segment_ids,
     }
     if not monotonic:
         raise AlignError(

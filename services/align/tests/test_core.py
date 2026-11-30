@@ -113,6 +113,55 @@ def test_parse_accepts_ms_only() -> None:
     assert req.segments[0].spoken == "你好"
 
 
+def test_parse_accepts_sample_only() -> None:
+    """spec/TTS 账本只有采样点，没有毫秒；这就是主路径。"""
+    req = parse_request(
+        {
+            "wavPath": "x.wav",
+            "segments": [{"id": "s001", "text": "你好。", "startSample": 1000, "endSample": 33000}],
+        }
+    )
+    validate_against_audio(req, _clip())
+    seg = req.segments[0]
+    assert seg.start_at(32000) == 1000
+    assert seg.end_at(32000) == 33000
+    assert seg.start_ms_at(32000) == 31
+    assert seg.end_ms_at(32000) == 1031
+
+
+def test_parse_accepts_four_digit_segment_id() -> None:
+    """与 packages/spec 的 SEGMENT_ID_PATTERN（s\\d{3,4}）保持一致。"""
+    req = parse_request(
+        {
+            "wavPath": "x.wav",
+            "segments": [{"id": "s1000", "text": "你好", "startMs": 0, "endMs": 1000}],
+        }
+    )
+    assert req.segments[0].id == "s1000"
+
+
+def test_parse_requires_some_time() -> None:
+    with pytest.raises(AlignError) as exc:
+        parse_request({"wavPath": "x.wav", "segments": [{"id": "s001", "text": "你好"}]})
+    assert exc.value.code == ErrorCode.SEGMENT_BAD
+
+
+def test_validate_rejects_sample_overlap_without_ms() -> None:
+    """只给采样点时，parse 阶段没有 ms 可比，重叠必须由 validate 兜住。"""
+    req = parse_request(
+        {
+            "wavPath": "x.wav",
+            "segments": [
+                {"id": "s001", "text": "你好", "startSample": 0, "endSample": 32000},
+                {"id": "s002", "text": "再见", "startSample": 31000, "endSample": 63000},
+            ],
+        }
+    )
+    with pytest.raises(AlignError) as exc:
+        validate_against_audio(req, _clip())
+    assert exc.value.code == ErrorCode.SEGMENT_OVERLAP
+
+
 def test_parse_accepts_exact_samples() -> None:
     req = parse_request(
         {
@@ -173,6 +222,60 @@ def test_parse_rejects_overlap_and_empty_text() -> None:
             }
         )
     assert exc.value.code == ErrorCode.SEGMENT_EMPTY_TEXT
+
+
+def _fake_model_manager() -> object:
+    from align.model import LoadedModel
+
+    class FakeManager:
+        def get(self) -> LoadedModel:
+            return LoadedModel(model=None, metadata={}, model_name="fake", load_ms=0)
+
+    return FakeManager()
+
+
+def test_partial_marks_segments_incomplete(monkeypatch: pytest.MonkeyPatch) -> None:
+    """partial=true 时必须告诉调用方「不能写 spec」，不能只看 coverageComplete。"""
+    import numpy as np
+
+    from align import aligner as aligner_mod
+
+    clip = AudioClip(samples=np.zeros(32000 * 3, dtype=np.float32), sample_rate=32000)
+    monkeypatch.setattr(aligner_mod, "load_wav", lambda _path: clip)
+
+    def fake_run(_wave16, text, _loaded, segment_id):  # type: ignore[no-untyped-def]
+        if segment_id == "s002":
+            raise AlignError(ErrorCode.SEGMENT_ALIGN_EMPTY, "fake empty")
+        return [
+            {"char": ch, "start": index * 0.1, "end": (index + 1) * 0.1, "score": 0.9}
+            for index, ch in enumerate(text)
+        ]
+
+    monkeypatch.setattr(aligner_mod, "_run_whisperx", fake_run)
+    payload = {
+        "wavPath": "x.wav",
+        "segments": [
+            {"id": "s001", "text": "你好", "startMs": 0, "endMs": 1000},
+            {"id": "s002", "text": "再见", "startMs": 1000, "endMs": 2000},
+            {"id": "s003", "text": "走吧", "startMs": 2000, "endMs": 3000},
+        ],
+    }
+
+    result = aligner_mod.align_request(payload, manager=_fake_model_manager())
+    assert result.partial is True
+    assert result.checks["segmentsComplete"] is False
+    assert result.checks["failedSegments"] == ["s002"]
+    assert result.checks["requestedSegments"] == 3
+
+    monkeypatch.setattr(
+        aligner_mod,
+        "_run_whisperx",
+        lambda wave16, text, loaded, _segment_id: fake_run(wave16, text, loaded, "s001"),
+    )
+    clean = aligner_mod.align_request(payload, manager=_fake_model_manager())
+    assert clean.partial is False
+    assert clean.checks["segmentsComplete"] is True
+    assert clean.checks["failedSegments"] == []
 
 
 def test_model_unavailable_reports_code(monkeypatch: pytest.MonkeyPatch) -> None:
