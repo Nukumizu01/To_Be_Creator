@@ -291,6 +291,13 @@ const third = await agent.resume({
 - 不修改 `packages/spec` / `packages/tts` / `packages/render` 源码；`pretest` 只生成 spec 的 `dist/`（已被 `.gitignore` 忽略）。
 - `await_render` 仍只有 interrupt/resume 契约，节点属于后续 render/critique 段。
 
-### 已知临时归属
+### 已知临时归属（决策 A 已确认）
 
-`lib/wav.ts` 是 Agent 侧最小 wav 写入。C 线 ISSUE 已要求 `packages/tts` 或 `infra/assets` 提供统一 `writeWav`；统一后这里应替换，不再保留第二份 wav 头实现。
+`lib/wav.ts` 是 Agent 侧最小 wav 写入。最终归属已定为 `packages/tts`：
+
+- `encodeWav(pcm, sampleRate): Uint8Array`：纯函数；
+- `writeWav(path, pcm, sampleRate)`：Node 薄封装；
+- `infra` 不碰 WAV。
+
+B 线落地后，Agent 删除 `lib/wav.ts`，`concat` 改为从 `@video/tts` 导入 `writeWav`。
+TTS 只返回段级 PCM/wav；停顿表、整轨 wav、账本、恒等式 1 全部归 `concat`（决策 2-A）。
