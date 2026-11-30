@@ -1,0 +1,106 @@
+{
+  "ok": true,
+  "wavPath": "D:\\work\\voice.wav",
+  "sampleRate": 32000,
+  "durationSamples": 64000,
+  "durationMs": 2000,
+  "model": "jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn",
+  "device": "cpu",
+  "elapsedMs": 812,
+  "partial": false,
+  "checks": {
+    "wordsMonotonic": true,
+    "coverageComplete": true,
+    "expectedWords": 6,
+    "actualWords": 6,
+    "firstWordAtSegmentStart": true,
+    "lastWordAtSegmentEnd": true,
+    "globalAdjustments": 0,
+    "segmentsComplete": true,
+    "requestedSegments": 1,
+    "failedSegments": []
+  },
+  "warnings": [],
+  "errors": [],
+  "segments": [
+    {
+      "id": "s001",
+      "text": "今天天气不错。",
+      "spokenChars": 6,
+      "window": {
+        "startMs": 0,
+        "endMs": 2000,
+        "startSample": 0,
+        "endSample": 64000,
+        "padMs": 60
+      },
+      "segment": {
+        "startMs": 0,
+        "endMs": 2000,
+        "startSample": 0,
+        "endSample": 64000
+      },
+      "words": 6,
+      "measured": 6,
+      "estimated": 0,
+      "hitRate": 1.0,
+      "meanScore": 0.9317,
+      "minScore": 0.9,
+      "leadOffsetMs": 0,
+      "tailOffsetMs": 0,
+      "rawChars": 6,
+      "elapsedMs": 812,
+      "warnings": []
+    }
+  ],
+  "words": [
+    {
+      "t": "今",
+      "segId": "s001",
+      "startSample": 0,
+      "endSample": 8000,
+      "score": 0.96,
+      "estimated": false
+    },
+    {
+      "t": "天",
+      "segId": "s001",
+      "startSample": 8000,
+      "endSample": 19000,
+      "score": 0.95,
+      "estimated": false
+    },
+    {
+      "t": "天",
+      "segId": "s001",
+      "startSample": 19000,
+      "endSample": 30000,
+      "score": 0.94,
+      "estimated": false
+    },
+    {
+      "t": "气",
+      "segId": "s001",
+      "startSample": 30000,
+      "endSample": 41000,
+      "score": 0.93,
+      "estimated": false
+    },
+    {
+      "t": "不",
+      "segId": "s001",
+      "startSample": 41000,
+      "endSample": 52000,
+      "score": 0.91,
+      "estimated": false
+    },
+    {
+      "t": "错",
+      "segId": "s001",
+      "startSample": 52000,
+      "endSample": 64000,
+      "score": 0.9,
+      "estimated": false
+    }
+  ]
+}
