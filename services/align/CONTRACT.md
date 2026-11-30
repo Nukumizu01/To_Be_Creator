@@ -139,6 +139,8 @@ python -m align.cli --wav voice.wav --segments segments.json --out align.json --
 
 ## 6. 非目标
 
+- 不写 wav、不落盘音频：输入 wav **只读**；只有调用方显式给 `reportPath`（HTTP）或
+  `--out` / `--report`（CLI）时才写文件。对齐器不改写 `segments` / `measurement.asset`。
 - 不做切句、停顿表、合成、trim（属于 `packages/tts` / GPT-SoVITS）。
 - 不写 spec、不决定镜头、不算帧（属于 `packages/spec` / shots / resolve）。
 - 不返回毫秒级词时间；毫秒只是报告里的派生量。

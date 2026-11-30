@@ -1,4 +1,8 @@
-"""WAV 读取（soundfile）。本机没有 ffmpeg，所以不走 whisperx.load_audio。"""
+"""WAV 读取（soundfile）。本机没有 ffmpeg，所以不走 whisperx.load_audio。
+
+**只读**：soundfile 只打开读取，绝不改写、重采样落盘或生成新音频；
+输出只回显 wav 的采样率/采样点数，资产写入属于拼接器。
+"""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # services/align — 逐字强制对齐 sidecar
 
-**输入**：一条整轨 `wav` + 已知稿子的段级账本（`id / text / startMs / endMs`）。
+**输入**：一条整轨 `wav`（**只读**，不改写/不落盘）+ 已知稿子的段级账本（`id / text / startMs / endMs`）。
 **输出**：逐字起止**采样点**（`t / segId / startSample / endSample / score / estimated`），
 可直接喂给 `packages/spec` 的 `measurement.words[]`。
 
