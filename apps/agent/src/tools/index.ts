@@ -1,11 +1,23 @@
 export {
   FakeTtsTool,
+  type FakeTtsOptions,
   type TtsTool,
   type TtsSynthesizeRequest,
   type TtsSynthesizeResult,
-  type TtsClauseLedger,
+  type TtsSynthesizedSegment,
+  type TtsSegmentRequest,
   type VoiceProfileRef,
 } from "./tts.js";
+export {
+  FakeAlignTool,
+  type AlignChecks,
+  type AlignRequest,
+  type AlignResult,
+  type AlignSegmentInput,
+  type AlignTool,
+  type FakeAlignMode,
+  type FakeAlignOptions,
+} from "./align.js";
 export {
   FakeRenderTool,
   type RenderTool,

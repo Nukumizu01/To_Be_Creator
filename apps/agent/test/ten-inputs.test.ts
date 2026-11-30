@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseSpec } from "@video/spec";
 import { MockLedger, checkScript, createAgent } from "../src/index.js";
 import { createScenarioModel, SCENARIOS } from "./fixtures/scenarios.js";
+import { createFixtureAlignTool, makeTempAssetDir } from "./fixtures/spec-fixture.js";
 
 interface Row {
   id: string;
@@ -11,6 +13,10 @@ interface Row {
   scriptAttempts: number;
   hanChars: number;
   charsPerSecond: number;
+  segments: number;
+  words: number;
+  shots: number;
+  specDurationMs: number;
   llmCalls: number;
   charged: number;
 }
@@ -23,7 +29,12 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
   for (const scenario of SCENARIOS) {
     const model = createScenarioModel(scenario);
     const ledger = new MockLedger({ initialBalance: 1000 });
-    const agent = createAgent({ model, ledger });
+    const agent = createAgent({
+      model,
+      ledger,
+      tools: { align: createFixtureAlignTool() },
+      assetDir: makeTempAssetDir(`ten-${scenario.id}-`),
+    });
     const threadId = `ten_${scenario.id}`;
 
     const first = await agent.run({ threadId, input: scenario.input });
@@ -63,9 +74,11 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
       },
     });
 
-    assert.equal(afterOutline.status, "completed", `${scenario.id}: 应完成 script`);
+    assert.equal(afterOutline.status, "completed", `${scenario.id}: 应完成全图`);
     assert.equal(afterOutline.state.abortReason, null, `${scenario.id}: 不应 abort`);
+    assert.equal(afterOutline.state.specStatus, "timed", `${scenario.id}: spec 应为 timed`);
     assert.ok(afterOutline.state.script, `${scenario.id}: 应有 script`);
+    assert.ok(afterOutline.spec, `${scenario.id}: 应产出 timed VideoSpec`);
 
     const script = afterOutline.state.script!;
     const checked = checkScript(script.text, script.targetDurationSec);
@@ -73,9 +86,19 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
     assert.equal(script.sections.length, outline.sections.length);
     assert.equal(script.title, outline.title);
 
+    const spec = parseSpec(afterOutline.spec);
+    const chapter = spec.chapters[0]!;
+    assert.equal(spec.status, "timed");
+    assert.equal(chapter.script.text, script.text, `${scenario.id}: spec.Script.text 必须等于稿件`);
+    assert.ok(chapter.measurement.words.length > 0);
+    assert.ok(chapter.shots.length > 0);
+    assert.ok(chapter.shots.every((shot) => shot.durationInFrames > 0));
+    assert.ok(afterOutline.state.specSummary, `${scenario.id}: 应有 specSummary`);
+
     assert.ok(ledger.chargeCount > 0, `${scenario.id}: 应有扣费记录`);
     assert.ok(afterOutline.state.budget.llmCalls <= 160);
     assert.ok(afterOutline.state.budget.turns <= 40);
+    assert.ok(afterOutline.state.budget.ttsCalls <= 1200);
 
     schemaCalls += model.calls.length;
     schemaFailures += model.structuredFailures + model.outputParseFailures;
@@ -88,6 +111,10 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
       scriptAttempts: script.sections.length > 0 ? afterOutline.state.scriptAttempts : 0,
       hanChars: script.totalHanChars,
       charsPerSecond: Number(script.charsPerSecond.toFixed(2)),
+      segments: chapter.script.segments.length,
+      words: chapter.measurement.words.length,
+      shots: chapter.shots.length,
+      specDurationMs: afterOutline.state.specSummary!.durationMs,
       llmCalls: afterOutline.state.budget.llmCalls,
       charged: ledger.chargeCount,
     });
@@ -102,11 +129,11 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
 
   // 验收表：测试输出里可直接抄进回报。
   console.log("\n10 条输入验收表");
-  console.log("| # | scenario | 时长s | 提问数 | 大纲节数 | script尝试 | 汉字 | 字/秒 | LLM调用 | 扣费 |");
-  console.log("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+  console.log("| # | scenario | 目标s | 提问 | 大纲节 | 稿件尝试 | 汉字 | 字/秒 | 段 | 词 | 镜 | spec时长s | LLM | 扣费 |");
+  console.log("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
   rows.forEach((row, index) => {
     console.log(
-      `| ${index + 1} | ${row.id} | ${row.durationSec} | ${row.questions} | ${row.outlineSections} | ${row.scriptAttempts} | ${row.hanChars} | ${row.charsPerSecond} | ${row.llmCalls} | ${row.charged} |`,
+      `| ${index + 1} | ${row.id} | ${row.durationSec} | ${row.questions} | ${row.outlineSections} | ${row.scriptAttempts} | ${row.hanChars} | ${row.charsPerSecond} | ${row.segments} | ${row.words} | ${row.shots} | ${(row.specDurationMs / 1000).toFixed(2)} | ${row.llmCalls} | ${row.charged} |`,
     );
   });
   console.log(

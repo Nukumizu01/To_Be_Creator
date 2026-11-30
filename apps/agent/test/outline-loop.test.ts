@@ -6,9 +6,11 @@ import {
   intakeFor,
   outlineDraftFor,
   scriptDraftFor,
+  shotsDraftFor,
   SCENARIOS,
   type Scenario,
 } from "./fixtures/scenarios.js";
+import { createFixtureAlignTool, makeTempAssetDir } from "./fixtures/spec-fixture.js";
 
 function makeLoopModel(scenario: Scenario): FakeChatModel {
   const baseOutline = outlineDraftFor(scenario);
@@ -25,13 +27,19 @@ function makeLoopModel(scenario: Scenario): FakeChatModel {
       })),
     }),
     ScriptDraft: () => validScript,
+    ShotDraftList: () => shotsDraftFor(scenario),
   });
 }
 
 async function reachBrief(scenario: Scenario) {
   const model = makeLoopModel(scenario);
   const ledger = new MockLedger({ initialBalance: 1000 });
-  const agent = createAgent({ model, ledger });
+  const agent = createAgent({
+    model,
+    ledger,
+    tools: { align: createFixtureAlignTool() },
+    assetDir: makeTempAssetDir(`loop-${scenario.id}-`),
+  });
   const threadId = `loop_${scenario.id}_${Math.random().toString(36).slice(2, 8)}`;
   const first = await agent.run({ threadId, input: scenario.input });
   assert.equal(first.interrupt?.kind, "confirm_brief");
@@ -139,8 +147,14 @@ test("script 节点遇到阿拉伯数字会带反馈重写，而不是静默放�
     IntakeOutput: () => intakeFor(scenario),
     OutlineDraft: () => outlineDraftFor(scenario),
     ScriptDraft: (_request, index) => (index === 0 ? invalid : valid),
+    ShotDraftList: () => shotsDraftFor(scenario),
   });
-  const agent = createAgent({ model, ledger: new MockLedger({ initialBalance: 1000 }) });
+  const agent = createAgent({
+    model,
+    ledger: new MockLedger({ initialBalance: 1000 }),
+    tools: { align: createFixtureAlignTool() },
+    assetDir: makeTempAssetDir("script-digit-"),
+  });
   const threadId = "script_digit_retry";
 
   await agent.run({ threadId, input: scenario.input });

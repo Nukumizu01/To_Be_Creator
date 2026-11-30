@@ -4,6 +4,13 @@
  * 全部用 Zod 在边界校验；LLM 只决定内容，id / 时长分配 / 字数统计由代码派生。
  */
 
+import {
+  ChartSchema,
+  CodeSchema,
+  CueSchema,
+  RecipeSchema,
+  ShotImageSchema,
+} from "@video/spec";
 import { z } from "zod";
 import { AGENT_LIMITS } from "./budgets.js";
 
@@ -213,3 +220,29 @@ export const ScriptSchema = z.strictObject({
   sections: z.array(ScriptSectionSchema).min(1).max(AGENT_LIMITS.maxOutlineSections),
 });
 export type Script = z.infer<typeof ScriptSchema>;
+
+/* ------------------------------------------------------------------ *
+ * 分镜（LLM 只写锚点/recipe/视觉/cues，绝不写帧或毫秒）
+ * ------------------------------------------------------------------ */
+
+export const ShotDraftSchema = z.strictObject({
+  /** 章内绝对词下标，含。 */
+  fromWord: z.number().int().min(0),
+  /** 章内绝对词下标，含尾。 */
+  toWord: z.number().int().min(0),
+  recipe: RecipeSchema,
+  title: z.string().min(1).optional(),
+  kicker: z.string().min(1).optional(),
+  bullets: z.array(z.string().min(1)).max(6).optional(),
+  /** atWord 是章内绝对词下标，必须落在本镜 [fromWord, toWord]。 */
+  cues: z.array(CueSchema).max(24).optional(),
+  image: ShotImageSchema.optional(),
+  chart: ChartSchema.optional(),
+  code: CodeSchema.optional(),
+});
+export type ShotDraft = z.infer<typeof ShotDraftSchema>;
+
+export const ShotDraftListSchema = z.strictObject({
+  shots: z.array(ShotDraftSchema).min(1).max(120),
+});
+export type ShotDraftList = z.infer<typeof ShotDraftListSchema>;

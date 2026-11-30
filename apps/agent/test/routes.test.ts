@@ -2,12 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { END } from "@langchain/langgraph";
 import {
+  afterAlign,
+  afterConcat,
   afterConfirmBrief,
   afterConfirmOutline,
   afterIntake,
   afterOutline,
+  afterResolve,
   afterScript,
+  afterShots,
+  afterSplit,
+  afterSynth,
+  afterValidate,
   type AgentStateType,
+  type SpecDraft,
 } from "../src/index.js";
 
 function state(patch: Partial<AgentStateType>): AgentStateType {
@@ -28,6 +36,17 @@ function state(patch: Partial<AgentStateType>): AgentStateType {
     script: null,
     scriptAttempts: 0,
     scriptIssues: [],
+    specDraft: null,
+    specId: null,
+    specRevision: 1,
+    specStatus: "none",
+    dirtySegments: null,
+    specSummary: null,
+    droppedCues: [],
+    shotWarnings: [],
+    segmentCount: 0,
+    wordCount: 0,
+    shotCount: 0,
     budget: { renders: 0, fixes: 0, turns: 0, ttsCalls: 0, llmCalls: 0 },
     intakeAttempts: 0,
     lastResumeKey: null,
@@ -87,4 +106,24 @@ test("outline 批准去 script，拒绝必须回 outline 重生成", () => {
     afterConfirmOutline(state({ outline, outlineApproved: false })),
     "writeOutline",
   );
+});
+
+test("中段顺序：script → split → synth → concat → align → shots → resolve → validate", () => {
+  const script = { title: "t", text: "第一句。", targetDurationSec: 60 } as never;
+  const draft = {
+    chapter: {
+      segments: [],
+      measurement: { words: [{ t: "第" }] },
+      shots: [],
+    },
+  } as unknown as SpecDraft;
+
+  assert.equal(afterScript(state({ script })), "split");
+  assert.equal(afterSplit(state({ specDraft: draft })), "synth");
+  assert.equal(afterSynth(state({ specDraft: draft })), "concat");
+  assert.equal(afterConcat(state({ specDraft: draft })), "align");
+  assert.equal(afterAlign(state({ specDraft: draft })), "shots");
+  assert.equal(afterShots(state({ specDraft: draft })), "resolve");
+  assert.equal(afterResolve(state({ specDraft: draft })), "validate");
+  assert.equal(afterValidate(state({ specDraft: draft })), END);
 });

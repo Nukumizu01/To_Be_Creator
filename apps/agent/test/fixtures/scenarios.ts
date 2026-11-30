@@ -5,6 +5,8 @@
  * 真正的 schema 校验、时长缩放、五条规则检查仍走生产代码。
  */
 
+import { spokenText } from "@video/spec";
+import { splitText } from "@video/tts";
 import {
   allocateDurations,
   assembleOutline,
@@ -15,6 +17,7 @@ import {
   type OutlineDraft,
   type Question,
   type ScriptDraft,
+  type ShotDraftList,
 } from "../../src/index.js";
 import { FakeChatModel, type FakeHandler } from "../helpers.js";
 
@@ -304,9 +307,39 @@ function withLongClause(draft: ScriptDraft): ScriptDraft {
   };
 }
 
+/** split 后的词数（与 align 的 words 数一致）。 */
+export function wordCountFor(scenario: Scenario): number {
+  const script = scriptDraftFor(scenario);
+  const text = script.sections.map((section) => section.narration).join("");
+  return splitText(text).reduce((sum, segment) => sum + spokenText(segment.text).length, 0);
+}
+
+/** 测试用分镜草稿：模型只写锚点与视觉，不写时间。 */
+export function shotsDraftFor(scenario: Scenario): ShotDraftList {
+  const wordCount = wordCountFor(scenario);
+  const chunk = 24;
+  const shots: ShotDraftList["shots"] = [];
+  for (let from = 0; from < wordCount; from += chunk) {
+    const to = Math.min(wordCount - 1, from + chunk - 1);
+    const index = shots.length;
+    shots.push({
+      fromWord: from,
+      toWord: to,
+      recipe: index % 4 === 3 ? "talking-card" : "keyword",
+      title: `第${index + 1}镜`,
+      bullets: ["一句话要点"],
+      ...(from + 1 <= to
+        ? { cues: [{ atWord: from + 1, action: "highlight" as const }] }
+        : {}),
+    });
+  }
+  return { shots };
+}
+
 export function scenarioHandlers(scenario: Scenario): Record<string, FakeHandler> {
   const validScript = scriptDraftFor(scenario);
   const outlineDraft = outlineDraftFor(scenario);
+  const shots = shotsDraftFor(scenario);
 
   return {
     IntakeOutput: () => intakeFor(scenario),
@@ -315,6 +348,7 @@ export function scenarioHandlers(scenario: Scenario): Record<string, FakeHandler
       if (scenario.firstScriptInvalid && index === 0) return withLongClause(validScript);
       return validScript;
     },
+    ShotDraftList: () => shots,
   };
 }
 

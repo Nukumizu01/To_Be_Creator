@@ -1,11 +1,12 @@
 /**
  * 图状态（design §4）。
  *
- * 只放引用与对话阶段的小对象；不放整条 spec、音频、mp4、图片。
- * 每次节点转移都会序列化整份 state 写 checkpoint。
+ * 中间态（split / segments / words / shots）放在 specDraft 里；
+ * PCM 与最终 timed VideoSpec 放在 deps 的缓存，不进 checkpoint。
  */
 
 import { Annotation } from "@langchain/langgraph";
+import type { SpecSummary } from "@video/spec";
 import { initialBudget, type BudgetState } from "./budgets.js";
 import type {
   Brief,
@@ -16,6 +17,9 @@ import type {
   Question,
   Script,
 } from "./schemas.js";
+import type { SpecDraft } from "./spec/draft.js";
+
+export type SpecStatus = "none" | "draft" | "timed";
 
 export const AgentState = Annotation.Root({
   /* 输入 */
@@ -75,7 +79,7 @@ export const AgentState = Annotation.Root({
     default: () => 0,
   }),
 
-  /* 稿件 */
+  /* 稿件（apps/agent 自己的 sections Script，不是 spec.Script） */
   script: Annotation<Script | null>({
     reducer: (_previous, next) => next,
     default: () => null,
@@ -87,6 +91,52 @@ export const AgentState = Annotation.Root({
   scriptIssues: Annotation<string[]>({
     reducer: (_previous, next) => next,
     default: () => [],
+  }),
+
+  /* 中段：split → synth → concat → align → shots → resolve */
+  specDraft: Annotation<SpecDraft | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  specId: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  specRevision: Annotation<number>({
+    reducer: (_previous, next) => next,
+    default: () => 1,
+  }),
+  specStatus: Annotation<SpecStatus>({
+    reducer: (_previous, next) => next,
+    default: () => "none",
+  }),
+  dirtySegments: Annotation<string[] | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  specSummary: Annotation<SpecSummary | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  droppedCues: Annotation<string[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
+  }),
+  shotWarnings: Annotation<string[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
+  }),
+  segmentCount: Annotation<number>({
+    reducer: (_previous, next) => next,
+    default: () => 0,
+  }),
+  wordCount: Annotation<number>({
+    reducer: (_previous, next) => next,
+    default: () => 0,
+  }),
+  shotCount: Annotation<number>({
+    reducer: (_previous, next) => next,
+    default: () => 0,
   }),
 
   /* 预算 */

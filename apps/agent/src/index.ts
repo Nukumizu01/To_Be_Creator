@@ -7,6 +7,7 @@ export {
   BudgetExceededError,
   LIMITS,
   assertLlmCallAllowed,
+  assertTtsCallsAllowed,
   assertTurnAllowed,
   initialBudget,
   makeLlmCallBudget,
@@ -29,6 +30,8 @@ export {
   ScriptSchema,
   ScriptSectionDraftSchema,
   ScriptSectionSchema,
+  ShotDraftListSchema,
+  ShotDraftSchema,
   type Brief,
   type BriefField,
   type BriefPatch,
@@ -41,6 +44,8 @@ export {
   type Script,
   type ScriptDraft,
   type ScriptSection,
+  type ShotDraft,
+  type ShotDraftList,
 } from "./schemas.js";
 
 export {
@@ -113,6 +118,7 @@ export {
   type ScriptRuleCode,
   type ScriptRuleIssue,
 } from "./lib/scriptRules.js";
+export { finalizeShots, shotDurationMs, type FinalizeShotsResult } from "./lib/shots.js";
 export {
   countHan,
   endsWithTerminalPunctuation,
@@ -123,6 +129,23 @@ export {
   splitSpeechClauses,
   stripEmoji,
 } from "./lib/text.js";
+export { writeWav } from "./lib/wav.js";
+
+export {
+  DEFAULT_AUDIO,
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SIZE,
+  DEFAULT_THEME,
+  DEFAULT_VOICE,
+  buildVideoSpec,
+  createSpecDraft,
+  pcmCacheKey,
+  type CreateSpecDraftInput,
+  type DraftMeasurement,
+  type SpecDraft,
+  type SpecDraftChapter,
+  type SplitSegmentWithId,
+} from "./spec/draft.js";
 
 export { buildAgentGraph, type AgentGraph } from "./graph.js";
 export {
@@ -132,31 +155,53 @@ export {
   type CreateAgentOptions,
 } from "./runtime.js";
 export {
+  afterAlign,
+  afterConcat,
   afterConfirmBrief,
   afterConfirmOutline,
   afterIntake,
   afterOutline,
+  afterResolve,
   afterScript,
+  afterShots,
+  afterSplit,
+  afterSynth,
+  afterValidate,
   type RouteTarget,
 } from "./routes.js";
-export { AgentState, type AgentStateType, type AgentStateUpdate } from "./state.js";
+export {
+  AgentState,
+  type AgentStateType,
+  type AgentStateUpdate,
+  type SpecStatus,
+} from "./state.js";
 export type { AgentDeps, AgentTools } from "./deps.js";
 
 export {
+  FakeAlignTool,
   FakeCreativeBriefTool,
   FakeRenderTool,
   FakeTtsTool,
   FakeVerifyTool,
+  type AlignChecks,
+  type AlignRequest,
+  type AlignResult,
+  type AlignSegmentInput,
+  type AlignTool,
   type CreativeBriefRequest,
   type CreativeBriefTool,
   type CreativeContract,
   type CreativeContractLayer,
+  type FakeAlignMode,
+  type FakeAlignOptions,
+  type FakeTtsOptions,
   type RenderEnqueueRequest,
   type RenderEnqueueResult,
   type RenderTool,
-  type TtsClauseLedger,
+  type TtsSegmentRequest,
   type TtsSynthesizeRequest,
   type TtsSynthesizeResult,
+  type TtsSynthesizedSegment,
   type TtsTool,
   type VerifyIssue,
   type VerifyResult,
