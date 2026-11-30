@@ -25,7 +25,7 @@ import type {
   VideoSpecView,
   VoiceProfile,
 } from "../contracts";
-import { M1_DEMO_DEGRADE, toRenderRecipe } from "../recipe";
+import { m1RenderRecipe } from "@video/render/m1-demo";
 
 const STAGE_BY_NODE: Record<string, StageId> = {
   understand: "understand",
@@ -82,7 +82,7 @@ export function normalizeSpec(spec: VideoSpecView | null | undefined): VideoSpec
       ...chapter,
       shots: chapter.shots.map((shot) => {
         const wire = shot as unknown as ShotFromWire;
-        const renderRecipe = wire.renderRecipe ?? toRenderRecipe(wire.recipe, M1_DEMO_DEGRADE);
+        const renderRecipe = wire.renderRecipe ?? m1RenderRecipe(wire.recipe);
         return {
           ...shot,
           renderRecipe,

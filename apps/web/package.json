@@ -17,6 +17,7 @@
     "check": "node scripts/check-tokens.mjs && node scripts/check-copy.mjs && pnpm check:contract"
   },
   "dependencies": {
+    "@video/render": "workspace:*",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },
