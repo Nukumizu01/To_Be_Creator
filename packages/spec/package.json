@@ -24,8 +24,9 @@
     "build": "tsc -p tsconfig.build.json",
     "build:schema": "tsx scripts/build-schema.ts",
     "fixtures:gen": "tsx scripts/gen-fixtures.ts",
+    "fixtures:audio": "tsx scripts/gen-audio-fixtures.ts",
     "fixtures:report": "tsx scripts/inspect-fixtures.ts",
-    "test": "tsx --test test/canonical.test.ts test/fixtures.test.ts test/identities.test.ts test/invalid.test.ts test/migrate.test.ts test/model.test.ts test/patch.test.ts test/schema.test.ts",
+    "test": "tsx --test test/audio-fixtures.test.ts test/canonical.test.ts test/fixtures.test.ts test/identities.test.ts test/invalid.test.ts test/migrate.test.ts test/model.test.ts test/patch.test.ts test/schema.test.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {

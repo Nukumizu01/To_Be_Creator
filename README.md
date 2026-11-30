@@ -2,9 +2,11 @@
 
 一句话 → 结构化 **Spec** → GPT-SoVITS 配音 → Remotion 逐帧渲染 → 可发布视频。
 
-- 权威文档：`docs/design-v1.0.md`（v1.4）。冲突时以它为准。
+- 权威设计：`docs/design-v1.0.md`（v1.4）。
+- **契约唯一真相源：`packages/spec` 源码。** `docs/spec-contract-v0.2.*` 是 v0.2 历史契约，只存档，不再作为实现依据；两者冲突时以 `packages/spec` 为准。
 - 共享约束：`AGENTS.md`（八条铁律、目录所有权、回报格式）。
-- 当前阶段：**Wave 0 地基**。本仓库现在只包含 `packages/spec`，其余目录按并行计划逐个落地。
+- 当前阶段：**spec / tts / render / agent 已合并**（agent 为前半段：intake → brief → outline → script）。
+  `services/align`、`infra/`、`packages/verify`、`eval/`、`apps/web` 仍在各自分支，待合并。
 
 ---
 
@@ -13,13 +15,30 @@
 ```bash
 pnpm install
 
-pnpm -r typecheck                 # 全仓类型检查
-pnpm --filter @video/spec test    # 契约测试（node:test，全绿才算完）
-pnpm --filter @video/spec build:schema   # 导出 JSON Schema 到 dist/
-pnpm build                        # tsc 产出 dist/*.js + *.d.ts
+pnpm -r typecheck                     # 全仓类型检查
+pnpm -r test                          # 已合并模块的测试
+pnpm --filter @video/spec test        # 契约测试（node:test，全绿才算完）
+pnpm build                            # tsc 产出 dist/*.js + *.d.ts
+pnpm build:schema                     # 导出 JSON Schema 到 packages/spec/dist/
 ```
 
-要求 Node ≥ 22、pnpm ≥ 10。首次安装后如果要在普通 Node 里 `import "@video/spec"`，先跑一次 `pnpm build`（包导出指向 `dist/`）；只做类型检查时直接读源码（`tsconfig.base.json` 里的 `paths`）。
+fixtures 与渲染 demo：
+
+```bash
+pnpm fixtures:gen                     # 重新生成 3 个合法 + 6 个坏 Spec 样本
+pnpm fixtures:audio                   # 重新生成 15s 人声 / BGM wav + assets.json
+
+pnpm render:demo                      # fixture → 9:16 / 16:9 两版成片（默认 15s）
+pnpm render:demo -- --seconds 2 --ratio 9x16   # 冒烟（只渲前 2s）
+```
+
+待合并模块的命令（目录落地后可用）：
+
+```bash
+pnpm eval                             # 评测 golden set + CI 门禁；eval/ 合并前会因缺包失败
+```
+
+要求 Node ≥ 22、pnpm ≥ 10。首次安装后如果要在普通 Node 里 `import "@video/spec"`，先跑一次 `pnpm build`（包导出指向 `dist/`）；只做类型检查时直接读源码（`tsconfig.base.json` 里的 `paths`）。首次渲染会下载 Chrome Headless Shell（约 150MB），建议先跑 `pnpm --filter @video/render exec remotion browser ensure`。
 
 ---
 
@@ -28,35 +47,54 @@ pnpm build                        # tsc 产出 dist/*.js + *.d.ts
 ```
 .
 ├─ AGENTS.md                 # 共享约束（先读）
-├─ docs/                     # 只读：设计、契约、TTS 规则
+├─ docs/                     # 只读：设计文档；契约以 packages/spec 源码为准
 ├─ packages/
-│  └─ spec/                  # 地基：Spec v0.3 契约（唯一真相源）
-│     ├─ src/
-│     │  ├─ index.ts         # 唯一出口
-│     │  ├─ version.ts       # SCHEMA_VERSION = 0.3.0
-│     │  ├─ primitives.ts    # Size / Asset / AudioAsset / Theme / AudioPolicy / Segment / Word
-│     │  ├─ chapter.ts       # Chapter / Script / Voice / Measurement / Shot / Cue
-│     │  ├─ spec.ts          # VideoSpec 顶层结构
-│     │  ├─ parse.ts         # parseSpec / safeParseSpec / validateSpec / summarizeSpec
-│     │  ├─ invariants.ts    # 五条恒等式 + 校验器（错误带 jsonPath）
-│     │  ├─ resolve.ts       # 锚点 → 帧（投影层唯一实现）
-│     │  ├─ patch.ts         # SpecPatch 白名单 + applyPatch
-│     │  ├─ canonical.ts     # canonicalJson + contentHash
-│     │  ├─ migrate.ts       # 版本迁移（0.2 → 0.3 为显式占位）
-│     │  ├─ timing.ts        # 整数采样点 / 帧换算（无浮点秒）
-│     │  └─ json-schema.ts   # zod → JSON Schema（带 x-invariants 扩展）
-│     ├─ scripts/            # gen-fixtures / build-schema
-│     ├─ fixtures/valid/     # 3 个合法样本（60s / 3min / 10min）
-│     ├─ fixtures/invalid/   # 6 个坏样本（每个只违反一条恒等式）
-│     └─ test/               # node:test + tsx
-├─ tsconfig.base.json
-├─ pnpm-workspace.yaml
-└─ package.json
+│  ├─ spec/                  # 已合并：Spec v0.3 契约（唯一真相源）
+│  │  ├─ src/
+│  │  │  ├─ index.ts         # 唯一出口
+│  │  │  ├─ version.ts       # SCHEMA_VERSION = 0.3.0
+│  │  │  ├─ primitives.ts    # Size / Asset / AudioAsset / Theme / AudioPolicy / Segment / Word
+│  │  │  ├─ chapter.ts       # Chapter / Script / Voice / Measurement / Shot / Cue
+│  │  │  ├─ spec.ts          # VideoSpec 顶层结构
+│  │  │  ├─ parse.ts         # parseSpec / safeParseSpec / validateSpec / summarizeSpec
+│  │  │  ├─ invariants.ts    # 五条恒等式 + 校验器（错误带 jsonPath）
+│  │  │  ├─ resolve.ts       # 锚点 → 帧（投影层唯一实现）
+│  │  │  ├─ patch.ts         # SpecPatch 白名单 + applyPatch
+│  │  │  ├─ canonical.ts     # canonicalJson + contentHash
+│  │  │  ├─ migrate.ts       # 版本迁移（0.2 → 0.3 为显式占位）
+│  │  │  ├─ timing.ts        # 整数采样点 / 帧换算（无浮点秒）
+│  │  │  └─ json-schema.ts   # zod → JSON Schema（带 x-invariants 扩展）
+│  │  ├─ scripts/            # gen-fixtures / gen-audio-fixtures / build-schema
+│  │  ├─ fixtures/           # valid / invalid / audio / assets.json
+│  │  └─ test/               # node:test + tsx
+│  ├─ tts/                   # 已合并：无损切句、停顿表、int16 拼接、裁剪、内容寻址缓存
+│  └─ render/                # 已合并：物理 props → 逐镜头 Remotion → 章拼接 → 终混（-14 LUFS）
+├─ apps/
+│  └─ agent/                 # 已合并（前半段）：LangGraph intake → brief → outline → script
+├─ services/align/           # 待合并：强制对齐（WhisperX，CPU 独立 venv）
+├─ infra/                    # 待合并：存储 / 队列 / 资源解析
+├─ packages/verify/          # 待合并：成片评审
+├─ eval/                     # 待合并：golden set + 评分 + CI 门禁
+└─ apps/web/                 # 待合并：前端
 ```
 
 ---
 
-## 3. Spec v0.3：一条音频、一条词流、一组镜头
+## 3. 已合并模块
+
+| 包 | 入口 | 职责 | 验收命令 |
+|---|---|---|---|
+| `@video/spec` | `packages/spec/src/index.ts` | Spec v0.3 契约、恒等式、patch、帧投影 | `pnpm --filter @video/spec test` |
+| `@video/tts` | `packages/tts/src/index.ts` | 切句 / 停顿 / 拼接 / 裁剪 / 缓存键 | `pnpm --filter @video/tts test` |
+| `@video/render` | `packages/render/src/index.ts` | 物理 props → Remotion → mp4 → 终混 | `pnpm --filter @video/render test` |
+| `@video/agent` | `apps/agent/src/index.ts` | 前半段 Agent（输入 → 稿子） | `pnpm --filter @video/agent test` |
+
+待合并模块（不在本 README 承诺可用）：`@video/align`、`infra`、`@video/verify`、`@video/eval`、`@video/web`。
+各模块自己的命令、输入契约与性能数据以对应目录的 `README.md` 为准。
+
+---
+
+## 4. Spec v0.3：一条音频、一条词流、一组镜头
 
 > 旧模型（每个 scene 自带 `tts`）已作废。**不要**把 `scene.tts` 带进任何新代码。
 
@@ -65,7 +103,7 @@ pnpm build                        # tsc 产出 dist/*.js + *.d.ts
 稿子 → 切句 → 逐段合成 → 拼接（采样点账本）→ 逐段强制对齐 → 词流 → 镜头锚点 → 帧号
 ```
 
-### 3.1 三层时间（谁写、稳不稳）
+### 4.1 三层时间（谁写、稳不稳）
 
 | 层 | 字段 | 写入者 | 稳定性 |
 |---|---|---|---|
@@ -75,11 +113,11 @@ pnpm build                        # tsc 产出 dist/*.js + *.d.ts
 
 **时间一律整数采样点**。毫秒、帧都是派生量：`frame = round(sample × fps / sampleRate)`，用整数 `roundDiv` 实现，不存在 `sample / sampleRate` 的浮点累加。`canonicalJson` / 校验 / 生成器全程不碰浮点秒。
 
-### 3.2 章节
+### 4.2 章节
 
 `Chapter = { script, voice, measurement, shots }`，一章一条整轨音频。改一句只影响本段所在章；章是渲染、缓存、并行的单元。成片是章节的串接（帧数按章闭合后相加）。
 
-### 3.3 五条恒等式（`parseSpec` 每次必跑，全绿才放行）
+### 4.3 五条恒等式（`parseSpec` 每次必跑，全绿才放行）
 
 | # | 恒等式 | 机器码前缀 |
 |---|---|---|
@@ -98,7 +136,7 @@ pnpm build                        # tsc 产出 dist/*.js + *.d.ts
 - 段 ≤ 32 字；`pauseSamples` 与 `pauseAfterMs` 一致
 - 画幅只接受 9:16 / 16:9 / 1:1；成片 15–600s；章 ≤10、段 ≤400、镜 ≤240
 
-### 3.4 解析入口（闸门）
+### 4.4 解析入口（闸门）
 
 ```ts
 import { parseSpec, safeParseSpec } from "@video/spec";
@@ -122,7 +160,7 @@ const result = safeParseSpec(previewPayload);   // { success, data | error }
 }
 ```
 
-### 3.5 修改只允许 patch
+### 4.5 修改只允许 patch
 
 ```ts
 import { applyPatch, isPatchable, PATCHABLE_PATHS } from "@video/spec";
@@ -139,7 +177,7 @@ const next = applyPatch(spec, [
 - 改台词 / 换音色属于**管线动作**（重新 synth + align），不是 patch。
 - 路径支持 `[*]`、下标、以及按 id：`chapters[ch02].shots[sh03].title`。
 
-### 3.6 哈希即缓存键
+### 4.6 哈希即缓存键
 
 ```ts
 contentHash(spec); // "sha256:<64 hex>"
@@ -149,13 +187,13 @@ contentHash(spec); // "sha256:<64 hex>"
 - 数字只接受有限值，`-0` 归一为 `0`。
 - 同一个 spec 无论键序如何，hash 相同；任一字段变化 hash 必变。
 
-### 3.7 迁移
+### 4.7 迁移
 
 `migrateSpec(input)`：v0.3 原样通过；**v0.2 → v0.3 是显式占位**（`MIGRATION_NOT_IMPLEMENTED`）。旧模型的每镜 `tts` 无法自动推断成「整轨音频 + 词流」，必须重跑 split → synth → concat → align → resolve，所以宁可大声失败也不产出语义错误的 spec。
 
 ---
 
-## 4. 为什么这么定（给下游的边界）
+## 5. 为什么这么定（给下游的边界）
 
 | 决策 | 理由 |
 |---|---|
@@ -165,28 +203,37 @@ contentHash(spec); // "sha256:<64 hex>"
 | 章节是一等公民 | 10 分钟不能被当成一条 18000 帧的一次性任务；失败半径 = 一章 |
 | patch 白名单 | Agent 最常见的破坏是「顺手改 id / 时长 / 加字段」 |
 | 严格 schema（多余字段拒绝） | 契约变更必须显式升 `schemaVersion`，不能靠塞字段绕过 |
+| 渲染只读物理 props | 渲染层看不到 `fromWord` / `startSample` / 稿子，杜绝在组件里做语义判断 |
 
 ---
 
-## 5. fixtures
+## 6. fixtures
 
-| 文件 | 规模 | 用途 |
+| 文件 | 规模 / 格式 | 用途 |
 |---|---|---|
 | `fixtures/valid/spec-1ch-60s.json` | 1 章 / 60s / 21 镜 | 模板冒烟、单章端到端 |
 | `fixtures/valid/spec-3ch-3min.json` | 3 章 / 180s / 64 镜 | 多章、跨章一致性 |
 | `fixtures/valid/spec-8ch-10min.json` | 8 章 / 600s / 213 镜 | 预算上限、长视频 |
+| `fixtures/audio/demo-15s.wav` | 32k / mono / 16bit / 480,000 样本 | render demo 人声轨（真实入库音轨） |
+| `fixtures/audio/demo-bgm-15s.wav` | 同格式 / 480,000 样本 | render demo BGM / ducking 验证 |
+| `fixtures/assets.json` | `sha256:<hex> → 相对路径` | demo 的内容寻址清单 |
 
 6 个坏样本见 `packages/spec/fixtures/README.md`：每个只违反一条恒等式，且生成器与测试都会断言「没有混入第二条」。
 
-重新生成（确定性 PRNG，同 seed 同字节）：
+重新生成（确定性，同 seed / 同输入同字节）：
 
 ```bash
-pnpm --filter @video/spec fixtures:gen
+pnpm fixtures:gen      # 3 个合法 + 6 个坏 Spec 样本
+pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 ```
+
+音频 fixture 的 sha256 与样本数写在 `packages/spec/fixtures/README.md`；测试会校验 RIFF 头、32k / mono / 16bit、精确 480000 样本，以及「重新生成字节 == 入库字节」。
 
 ---
 
-## 6. 依赖说明（AGENTS.md 铁律 7）
+## 7. 依赖说明（AGENTS.md 铁律 7）
+
+### 7.1 `@video/spec`
 
 | 依赖 | 类型 | 为什么标准库不够 |
 |---|---|---|
@@ -195,15 +242,42 @@ pnpm --filter @video/spec fixtures:gen
 | `tsx` | dev | 直接跑 `.ts` 测试与脚本（`node --test` 需要 loader）；避免额外的构建步骤 |
 | `@types/node` | dev | `node:crypto` / `node:fs` / `node:test` 的类型 |
 
-没有引入测试框架（用 `node:test` + `node:assert`），也没有引入 bundler。
+### 7.2 `@video/tts`
+
+| 依赖 | 类型 | 为什么标准库不够 |
+|---|---|---|
+| `@video/spec`（workspace） | runtime | `roundDiv` / `contentHash` / `spokenText` 的唯一来源，避免两套时间与文本口径 |
+| `typescript` / `tsx` / `@types/node` | dev | 同 spec，保持一套 `node:test` 工具链 |
+
+### 7.3 `@video/render`
+
+| 依赖 | 类型 | 为什么标准库不够 |
+|---|---|---|
+| `remotion` + `@remotion/bundler` / `@remotion/renderer` / `@remotion/cli` | runtime | 逐帧 React → 视频的渲染基座；自研等于重写合成器 |
+| `react` / `react-dom` 19 | runtime | Remotion 4 的组件模型 |
+| `@fontsource/noto-sans-sc` | runtime | 中文字体随 bundle 打包，避免依赖系统字体导致跨机渲染不一致 |
+| `zod` | runtime | props 严格校验（未知字段直接拒），与 `@video/spec` 同版本 |
+| `@video/spec`（workspace） | dev | demo 适配器读 fixture / `sampleToFrame`；运行时不查库 |
+| `typescript` / `tsx` / `@types/node` / `@types/react` / `@types/react-dom` | dev | 类型与测试工具链 |
+
+### 7.4 `@video/agent`
+
+| 依赖 | 类型 | 为什么标准库不够 |
+|---|---|---|
+| `@langchain/core` / `@langchain/langgraph` | runtime | 多节点状态机、可中断确认点与重放；手写状态机难保证可恢复 |
+| `@video/spec`（workspace） | runtime | `MAX_SEGMENT_CHARS` 与 `VideoSpec` 类型，保证 32 字/时间口径不漂 |
+| `zod` | runtime | LLM 结构化输出与 Agent state 校验，同 spec 版本 |
+| `typescript` / `tsx` / `@types/node` | dev | 类型与测试工具链 |
+
+没有引入测试框架（统一 `node:test` + `node:assert`），也没有引入 bundler。
 
 ---
 
-## 7. 不做什么
+## 8. 不做什么
 
-- 不写 UI、不写渲染、不调 LLM/TTS
-- 不实现切句 / 停顿表 / 对齐（属于 `packages/tts`、`services/align`）
-- 不把 `scene.tts` 旧模型带回来
-- 不允许用 float 秒做任何累加
+- 不在本 README 承诺未合并目录可用：align / infra / verify / eval / web 见各自分支与 ISSUE。
+- 不实现 `assetId → 存储路径` 的通用 resolver（归 `infra/`；render demo 只查 `fixtures/assets.json`）。
+- 不把 `scene.tts` 旧模型带回来。
+- 不允许用 float 秒做任何累加；帧号只由 `@video/spec` 的 `resolveChapterShots` 派生。
 
-`docs/` 与 `fixtures/` 对其他人只读；本目录（`packages/spec`）只有地基 Agent 改。
+`docs/` 与 `fixtures/` 对其他人只读；`packages/spec` 只有地基 Agent 改。
