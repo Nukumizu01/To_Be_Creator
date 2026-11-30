@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { parseSpec } from "@video/spec";
+import { RecipeNotImplementedError, specToProps } from "../src/adapters/fromSpec";
+import { AssetResolverError, type AssetResolver } from "../src/assets";
+import { assertBundlePublicDir, packageRoot, publicKey, sourceKey } from "../src/pipeline/bundle";
+import { toM1Fixture } from "../scripts/m1-fixture";
+
+const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
+const spec = parseSpec(JSON.parse(readFileSync(fixture, "utf8")));
+const chapter = spec.chapters[0]!;
+const m1 = toM1Fixture(spec);
+const m1Chapter = m1.spec.chapters[0]!;
+const assets: AssetResolver = (assetId) => ({ src: `assets/${assetId.slice(7, 15)}` });
+
+test("没有 AssetResolver 时明确报错，不静默回退", () => {
+  assert.throws(
+    () => specToProps(spec, chapter, { maxFrames: 450 }),
+    (error: unknown) => {
+      assert.ok(error instanceof AssetResolverError);
+      assert.equal(error.code, "ASSET_RESOLVER_MISSING");
+      assert.match(error.message, /AssetResolver/);
+      return true;
+    },
+  );
+});
+
+test("resolver 返回空 src 时明确报错，并带 assetId", () => {
+  const empty = (() => ({ src: "   " })) as unknown as AssetResolver;
+  assert.throws(
+    () => specToProps(spec, chapter, { maxFrames: 450, assets: empty }),
+    (error: unknown) => {
+      assert.ok(error instanceof AssetResolverError);
+      assert.equal(error.code, "ASSET_NOT_RESOLVED");
+      assert.equal(error.assetId, chapter.measurement.asset.id);
+      return true;
+    },
+  );
+});
+
+test("resolver 抛错时保留 assetId 与用途", () => {
+  const broken: AssetResolver = () => {
+    throw new Error("storage offline");
+  };
+  assert.throws(
+    () => specToProps(spec, chapter, { maxFrames: 450, assets: broken }),
+    (error: unknown) => {
+      assert.ok(error instanceof AssetResolverError);
+      assert.equal(error.code, "ASSET_NOT_RESOLVED");
+      assert.equal(error.assetId, chapter.measurement.asset.id);
+      assert.match(error.message, /人声/);
+      assert.match(error.message, /storage offline/);
+      return true;
+    },
+  );
+});
+
+for (const recipe of ["data-viz", "code-demo"] as const) {
+  test(`${recipe} 未实现：RECIPE_NOT_IMPLEMENTED 带 shotId`, () => {
+    const copy = structuredClone(spec);
+    const shot = copy.chapters[0]!.shots[0]!;
+    shot.recipe = recipe;
+    assert.throws(
+      () => specToProps(copy, copy.chapters[0]!, { maxFrames: 450, assets }),
+      (error: unknown) => {
+        assert.ok(error instanceof RecipeNotImplementedError);
+        assert.equal(error.code, "RECIPE_NOT_IMPLEMENTED");
+        assert.equal(error.shotId, shot.id);
+        assert.equal(error.recipe, recipe);
+        assert.match(error.message, new RegExp(shot.id));
+        return true;
+      },
+    );
+  });
+}
+
+test("M1 两套 recipe 正常映射", () => {
+  const props = specToProps(m1.spec, m1Chapter, { maxFrames: 450, assets });
+  assert.ok(props.shots.length > 0);
+  for (const shot of props.shots) {
+    assert.ok(["talking-card", "keyword"].includes(shot.recipe));
+  }
+});
+
+test("publicKey 由内容决定：改名/改字节都会换键", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "render-public-"));
+  try {
+    mkdirSync(path.join(root, "assets"));
+    writeFileSync(path.join(root, "assets", "a.bin"), Buffer.from([1, 2, 3]));
+    const first = publicKey(root);
+    assert.equal(publicKey(root), first);
+
+    writeFileSync(path.join(root, "assets", "a.bin"), Buffer.from([1, 2, 4]));
+    const changed = publicKey(root);
+    assert.notEqual(changed, first);
+
+    writeFileSync(path.join(root, "assets", "b.bin"), Buffer.from([9]));
+    assert.notEqual(publicKey(root), changed);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("bundle key 纳入 publicDir：同源码、不同素材 → 不同键", () => {
+  const root = packageRoot();
+  const dirA = mkdtempSync(path.join(tmpdir(), "render-a-"));
+  const dirB = mkdtempSync(path.join(tmpdir(), "render-b-"));
+  try {
+    writeFileSync(path.join(dirA, "voice.wav"), Buffer.from([1, 2, 3]));
+    writeFileSync(path.join(dirB, "voice.wav"), Buffer.from([1, 2, 3]));
+    assert.equal(sourceKey(root, dirA), sourceKey(root, dirB), "内容相同 → 同键");
+
+    writeFileSync(path.join(dirB, "voice.wav"), Buffer.from([4, 5, 6]));
+    assert.notEqual(sourceKey(root, dirA), sourceKey(root, dirB));
+  } finally {
+    rmSync(dirA, { recursive: true, force: true });
+    rmSync(dirB, { recursive: true, force: true });
+  }
+});
+
+test("assertBundlePublicDir：目录不一致或素材已变都拒绝", () => {
+  const publicDir = mkdtempSync(path.join(tmpdir(), "render-meta-public-"));
+  const otherDir = mkdtempSync(path.join(tmpdir(), "render-meta-other-"));
+  const bundleDir = mkdtempSync(path.join(tmpdir(), "render-meta-bundle-"));
+  try {
+    writeFileSync(path.join(publicDir, "logo.svg"), "<svg/>");
+    writeFileSync(path.join(otherDir, "logo.svg"), "<svg/>");
+    const meta = {
+      version: 2,
+      key: "bundle-key",
+      publicKey: publicKey(publicDir),
+      publicDir,
+    };
+    writeFileSync(path.join(bundleDir, "render-bundle.json"), JSON.stringify(meta));
+
+    assert.doesNotThrow(() => assertBundlePublicDir(bundleDir, publicDir));
+    assert.throws(
+      () => assertBundlePublicDir(bundleDir, otherDir),
+      /publicDir 与本次渲染不一致/,
+    );
+
+    writeFileSync(path.join(publicDir, "logo.svg"), "<svg>changed</svg>");
+    assert.throws(() => assertBundlePublicDir(bundleDir, publicDir), /内容已变化/);
+  } finally {
+    rmSync(publicDir, { recursive: true, force: true });
+    rmSync(otherDir, { recursive: true, force: true });
+    rmSync(bundleDir, { recursive: true, force: true });
+  }
+});

@@ -3,6 +3,7 @@ import path from "node:path";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { contentHash } from "../canonical";
 import type { Props, ShotProps, ShotSceneProps } from "../types";
+import { assertBundlePublicDir } from "./bundle";
 import { runFfmpeg, assertFile } from "./ffmpeg";
 
 /**
@@ -32,28 +33,32 @@ function shotSceneProps(props: Props, shot: ShotProps): ShotSceneProps {
   };
 }
 
-export function shotCacheKey(props: Props, shot: ShotProps): string {
+export function shotCacheKey(props: Props, shot: ShotProps, publicDigest?: string): string {
   return contentHash({
     version: SHOT_RENDER_VERSION,
     fps: props.fps,
     size: props.size,
     theme: props.theme,
     chapterDurationInFrames: props.durationInFrames,
+    ...(publicDigest ? { publicDigest } : {}),
     shot,
   });
 }
 
 export async function renderShotFile(options: {
   serveUrl: string;
+  /** 与 ensureBundle 时相同的素材目录；渲染前会校验 bundle 元数据。 */
+  publicDir: string;
   props: Props;
   shot: ShotProps;
   output: string;
   log?: (message: string) => void;
 }): Promise<ShotRenderResult> {
-  const { serveUrl, props, shot, output } = options;
+  const { serveUrl, publicDir, props, shot, output } = options;
   const log = options.log ?? (() => undefined);
   const inputProps = shotSceneProps(props, shot);
-  const key = shotCacheKey(props, shot);
+  const meta = assertBundlePublicDir(serveUrl, publicDir);
+  const key = shotCacheKey(props, shot, meta.publicKey);
   const started = Date.now();
 
   mkdirSync(path.dirname(output), { recursive: true });
@@ -133,12 +138,13 @@ export async function renderChapter(options: {
 
   const shotsDir = path.join(outDir, "shots");
   mkdirSync(shotsDir, { recursive: true });
+  const bundleMeta = assertBundlePublicDir(serveUrl, publicDir);
 
   const results: ShotRenderResult[] = [];
   let fromCache = 0;
 
   for (const shot of props.shots) {
-    const key = shotCacheKey(props, shot);
+    const key = shotCacheKey(props, shot, bundleMeta.publicKey);
     const file = path.join(shotsDir, `${shot.id}-${key.slice(0, 12)}.mp4`);
     if (!options.force && pathExists(file)) {
       log(`  ${shot.id} 命中缓存`);
@@ -149,6 +155,7 @@ export async function renderChapter(options: {
     results.push(
       await renderShotFile({
         serveUrl,
+        publicDir,
         props,
         shot,
         output: file,
@@ -235,11 +242,14 @@ function pathExists(file: string): boolean {
 /** 截图：给两个比例各出关键帧。 */
 export async function renderShotStill(options: {
   serveUrl: string;
+  /** 与 ensureBundle 时相同的素材目录；渲染前会校验 bundle 元数据。 */
+  publicDir: string;
   props: Props;
   shot: ShotProps;
   frame: number;
   output: string;
 }): Promise<string> {
+  assertBundlePublicDir(options.serveUrl, options.publicDir);
   const inputProps = shotSceneProps(options.props, options.shot);
   const composition = await selectComposition({
     serveUrl: options.serveUrl,

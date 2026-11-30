@@ -42,16 +42,18 @@ for (const ratio of ratios) {
   mkdirSync(verifyDir, { recursive: true });
   console.log(`\n[${ratio}] 重渲 ${props.durationInFrames} 帧…`);
   const started = Date.now();
+  const publicDir = path.join(root, "public");
   const bundleResult = await ensureBundle({
     root,
     cacheDir: path.join(root, "out", ".cache"),
+    publicDir,
   });
   const rerun = await runProject({
     name: `verify-${ratio}`,
     chapters: [props],
     outDir: verifyDir,
     cacheDir: path.join(root, "out", ".cache"),
-    publicDir: path.join(root, "public"),
+    publicDir,
     force: true,
     screenshots: [],
   });

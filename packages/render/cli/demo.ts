@@ -1,24 +1,27 @@
 /**
  * demo：fixture → 15s 物理 props → 9:16 / 16:9 两版成片。
  *
- *   pnpm --filter @video/render demo
+ *   pnpm --filter @video/render demo -- --voice D:/path/to/real-15s.wav
  *   pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16   # 冒烟
  *
- * fixture 只有采样点账本，没有 wav；这里用纯 Node 合成一条与词流同步的
- * 占位人声 + 占位 BGM（不调 TTS），专门验证 mux / ducking / loudnorm。
+ * 人声必须使用真实 wav（A/TTS 线产物）；占位音频只保留在单测里。
+ * 素材解析走 AssetResolver：fixture 的 assetId → demo 自己的 public 路径，
+ * 不修改 spec、不假设 infra 的存储实现。
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSpec } from "@video/spec";
 import { specToProps, withSize } from "../src/adapters/fromSpec";
+import { AssetResolverError, type AssetResolver } from "../src/assets";
 import { assertPhysicalProps } from "../src/props";
 import { runProject } from "../src/pipeline/run";
 import type { Props, SizeProps } from "../src/types";
 import { asNumber, asString, parseArgs } from "./args";
+import { toM1Fixture } from "../scripts/m1-fixture";
 import { writeDemoLogo } from "../scripts/demo-logo";
-import { synthPad, synthSpans, writeWav, type ToneSpan } from "../scripts/wav";
+import { synthPad, writeWav } from "../scripts/wav";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = parseArgs();
@@ -31,7 +34,9 @@ const outRoot = path.resolve(root, asString(args.out, path.join("out", "demo")))
 const ratioArg = asString(args.ratio, "both");
 const force = Boolean(args.force);
 
-const spec = parseSpec(JSON.parse(readFileSync(fixturePath, "utf8")));
+const parsedSpec = parseSpec(JSON.parse(readFileSync(fixturePath, "utf8")));
+const m1 = toM1Fixture(parsedSpec);
+const spec = m1.spec;
 const chapter = spec.chapters[0]!;
 const { fps, width, height } = spec.size;
 const seconds = asNumber(args.seconds, 15);
@@ -42,37 +47,26 @@ const assetsDir = path.join(publicDir, "assets");
 mkdirSync(assetsDir, { recursive: true });
 
 /* ------------------------------------------------------------------ *
- * 1. 占位音频（确定性）
+ * 1. 真实人声（必须显式提供，不再合成占位人声）
  * ------------------------------------------------------------------ */
 
-const sampleRate = chapter.measurement.asset.sampleRate;
-const totalSamples = Math.round((maxFrames * sampleRate) / fps);
-const spans: ToneSpan[] = [];
-let toneIndex = 0;
-for (const shot of chapter.shots) {
-  if (shot.startFrame >= maxFrames) continue;
-  for (let index = shot.fromWord; index <= shot.toWord; index += 1) {
-    const word = chapter.measurement.words[index];
-    if (!word) continue;
-    const start = Math.round((word.startSample * fps) / sampleRate);
-    const end = Math.round((word.endSample * fps) / sampleRate);
-    if (start >= maxFrames) continue;
-    const frequencies = [174, 196, 220, 247, 262];
-    spans.push({
-      startSample: Math.round((start * sampleRate) / fps),
-      endSample: Math.round((Math.min(end, maxFrames) * sampleRate) / fps),
-      frequency: frequencies[toneIndex % frequencies.length]!,
-      amplitude: 0.3,
-    });
-    toneIndex += 1;
-  }
+const defaultVoice = path.join(assetsDir, "voice-15s.wav");
+const voiceInput = path.resolve(
+  root,
+  asString(args.voice, existsSync(defaultVoice) ? defaultVoice : ""),
+);
+if (!voiceInput || !existsSync(voiceInput)) {
+  throw new Error(
+    "demo 需要真实人声 wav：pnpm --filter @video/render demo -- --voice <path-to-15s.wav>（占位音频只用于单测）",
+  );
 }
+
 const voiceFile = path.join(assetsDir, "demo-voice.wav");
-writeWav(voiceFile, {
-  sampleRate,
-  channels: 1,
-  samples: synthSpans(totalSamples, spans, sampleRate),
-});
+copyFileSync(voiceInput, voiceFile);
+
+/* ------------------------------------------------------------------ *
+ * 2. 占位 BGM（只用于验证 ducking / loudnorm；非人声）
+ * ------------------------------------------------------------------ */
 
 const bgmSampleRate = 48000;
 const loopFrames = Math.max(1, Math.round(maxFrames / 4));
@@ -87,16 +81,27 @@ const logoFile = path.join(assetsDir, "demo-logo.svg");
 writeDemoLogo(logoFile, spec.theme.palette[2] ?? spec.theme.palette[1] ?? "#FFB020");
 
 /* ------------------------------------------------------------------ *
- * 2. props（只有物理层）
+ * 3. props（只有物理层；素材由 resolver 解析）
  * ------------------------------------------------------------------ */
+
+const voiceAssetId = chapter.measurement.asset.id;
+const bgmAssetId = spec.audio.bgm?.assetId ?? null;
+const logoAssetId = spec.theme.logo?.assetId ?? null;
+
+const assets: AssetResolver = (assetId) => {
+  if (assetId === voiceAssetId) return { src: "assets/demo-voice.wav", file: voiceFile };
+  if (bgmAssetId && assetId === bgmAssetId) return { src: "assets/demo-bgm.wav", file: bgmFile };
+  if (logoAssetId && assetId === logoAssetId) return { src: "assets/demo-logo.svg" };
+  throw new AssetResolverError(
+    "ASSET_NOT_RESOLVED",
+    `demo 没有 assetId ${assetId} 的本地映射`,
+    { assetId },
+  );
+};
 
 const baseProps = specToProps(spec, chapter, {
   maxFrames,
-  audio: { src: "assets/demo-voice.wav", file: voiceFile },
-  bgm: spec.audio.bgm
-    ? { src: "assets/demo-bgm.wav", file: bgmFile }
-    : null,
-  logo: { src: "assets/demo-logo.svg" },
+  assets,
 });
 
 const ratios: Array<{ key: string; size: SizeProps }> =
@@ -112,6 +117,7 @@ const ratios: Array<{ key: string; size: SizeProps }> =
 const screenshots = [{ shotId: "sh02", frame: Math.min(40, maxFrames - 1), tag: "keyword" }];
 const summary: Record<string, unknown> = {
   fixture: fixturePath,
+  voice: voiceInput,
   fps,
   seconds,
   durationInFrames: maxFrames,
@@ -119,6 +125,11 @@ const summary: Record<string, unknown> = {
 };
 
 console.log(`fixture: ${path.relative(root, fixturePath)}`);
+if (m1.remapped.length > 0) {
+  const pairs = [...new Set(m1.remapped.map((item) => `${item.from}→${item.to}`))].join(" / ");
+  console.log(`M1 夹具显式替换（渲染器仍严格拒绝未实现 recipe）: ${pairs}`);
+}
+console.log(`人声: ${path.relative(root, voiceInput)}`);
 console.log(`切片: ${maxFrames} 帧（${seconds}s @ ${fps}fps），${baseProps.shots.length} 镜`);
 
 for (const ratio of ratios) {

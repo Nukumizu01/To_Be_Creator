@@ -10,9 +10,9 @@
 pnpm --filter @video/render typecheck
 pnpm --filter @video/render test
 
-# fixture → 物理 props → 9:16 / 16:9 两版成片（占位人声，不调 TTS）
-pnpm --filter @video/render demo
-pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16   # 冒烟
+# fixture → 物理 props → 9:16 / 16:9 两版成片（真实人声 + 占位 BGM）
+pnpm --filter @video/render demo -- --voice public/assets/voice-15s.wav
+pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16 --voice public/assets/voice-15s.wav   # 冒烟
 
 pnpm --filter @video/render still -- --shot sh01 --frame 42    # 单帧 PNG
 pnpm --filter @video/render render:shot -- --shot sh01         # 单镜头 video-only
@@ -24,20 +24,24 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 `demo` 的产物落在 `out/demo/<ratio>/`：`props.json`、`ch01-video.mp4`、`ch01.mp4`、`<name>-final.mp4`、`manifest.json`。
 `out/` 是本机中间产物，不入库。
 
+人声必须显式传入真实 wav（`--voice`）；没有真实素材时 demo 直接报错，不再合成占位人声。
+占位音频合成本只保留在 `test/` 与 BGM 铺底验证里。
+
 ## 验收（本机 RTX 4060 Laptop / 16GB）
 
 `demo` 默认渲 fixture 前 450 帧（15s @ 30fps），两版都跑：
 
 | 比例 | 总耗时 | 逐镜头渲染 | 终混 | 成片 |
 |---|---|---|---|---|
-| 9:16 1080×1920 | 71.9s | 61.9s（6 镜，平均 10.1s，最慢 11.8s） | 1.8s | `out/demo/9x16/demo-9x16-final.mp4` |
-| 16:9 1920×1080 | 64.3s | 60.7s（平均 9.9s，最慢 11.7s） | 1.8s | `out/demo/16x9/demo-16x9-final.mp4` |
+| 9:16 1080×1920 | 275.1s（首镜 210.3s 为 Chrome/字体首次初始化；warm 49.0s） | 251.8s（6 镜） | 1.4s | `out/demo/9x16/demo-9x16-final.mp4` |
+| 16:9 1920×1080 | 47.9s（bundle 命中） | 45.1s（6 镜，平均 7.4s，最慢 10.1s） | 1.3s | `out/demo/16x9/demo-16x9-final.mp4` |
 
-- 单镜头重渲：`sh03` 83 帧 **11.7s**（bundle 命中缓存，< 20s）。
-- 逐帧一致性：重渲 450 帧，**450/450 一致**；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
-- 响度：两版均 **−14.16 LUFS**，TP −11.41 dB。
+- 单镜头重渲：warm 6–10s（bundle 命中缓存，< 20s）。
+- 逐帧一致性：`verify:frames` 重渲 450 帧，**450/450 一致**；digest 9:16 `f1a5feba…396970`，16:9 `869d1c4d…519a8`（`out/frame-proof.json`）。
+- 响度：两版均 **−14.28 LUFS**，TP −3.58 dB。
 - 文字溢出：`verify:overflow` 40 项全绿（最紧 924/946px）。
 - 截图：`out/demo/9x16/screenshots/9x16-keyword.png`、`out/demo/16x9/screenshots/16x9-keyword.png`。
+- 人声：真实 15s wav（`public/assets/voice-15s.wav`，本地 GPT-SoVITS 样例；`public/` 不入库）。
 
 > 首次渲染会下载 Chrome Headless Shell（约 150MB）。建议先跑
 > `pnpm --filter @video/render exec remotion browser ensure`，否则第一次 demo 要多等几分钟。
@@ -62,6 +66,34 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 `assertPhysicalProps` 会拒掉任何非物理字段（`*Ms`、`*Millis`、`*Sample`、`*Seconds`、`script`、`segments`、`fromWord`/`toWord`、`anchor`、`chars`、`score`），并对镜空档、Σ 帧不闭合、字越过镜头结尾报错。换稿只改 props，不改 TSX。
 
+### 素材解析（AssetResolver）
+
+`specToProps(spec, chapter, { assets })` 不再接受 `audio/bgm/logo` 直传路径，而是要求注入：
+
+```ts
+type AssetResolver = (assetId: string) => { src: string; file?: string };
+
+specToProps(spec, chapter, {
+  maxFrames: 450,
+  assets: (assetId) => ({ src: "assets/voice.wav", file: "D:/assets/voice.wav" }),
+});
+```
+
+- `src`：`staticFile()` 可读的 public 相对路径；`file`：ffmpeg 可读的绝对路径（可选）。
+- 渲染层**不实现存储**：对象存储 / 本地目录 / URL 的解析由基础设施（F）或前端注入。
+- 缺失 resolver、resolver 抛错、返回空 `src` 都会抛 `AssetResolverError`
+  （`ASSET_RESOLVER_MISSING` / `ASSET_NOT_RESOLVED`，带 `assetId`），不会静默回退到某个默认路径。
+- `chapter.measurement.asset.id`、`spec.audio.bgm.assetId`、`spec.theme.logo.assetId` 都经过 resolver。
+
+### M1 recipe 边界
+
+M1 只实现 `talking-card` / `keyword` 两套模板。`data-viz` / `code-demo` 在 `specToProps` 阶段
+直接抛 `RecipeNotImplementedError`（`code = "RECIPE_NOT_IMPLEMENTED"`，带 `shotId` 与 `recipe`），
+没有 fallback 映射；M2 再补两套模板。
+
+spec fixture 合法地包含四类 recipe，所以 demo / 单测用 `scripts/m1-fixture.ts` **显式**把未实现
+recipe 换成 M1 模板，并在日志里打印替换对。这是调用方夹具预处理，不是渲染器降级。
+
 ## 合成链（design §9.2）
 
 ```
@@ -75,20 +107,25 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 - 渲染并发固定 **2**（16GB 内存约束），在 `remotion.config.ts` 与 `pipeline/render.ts` 双处体现；
 - 帧图用 PNG、h264 / crf 18 / yuv420p；
 - 同一 `runProject` 内所有章必须 fps / size / theme / bgm / targetLufs 一致，否则直接报错；
-- 输出 `manifest.json` 记录 bundle 键、逐镜耗时/命中缓存、实测 LUFS 与真峰值，便于复现与对账。
+- **bundle 键包含 publicDir 内容指纹**；`renderShotFile` / `renderShotStill` 会校验
+  `render-bundle.json` 中的 `publicDir` 与内容指纹，素材变化必须重新 `ensureBundle`，
+  不再读 bundle 缓存目录里的副本（eval ISSUE #1）；
+- 镜头缓存键同时包含 publicDir 指纹：换 logo / 插图 / 人声即换镜头文件；
+- 输出 `manifest.json` 记录 bundle 键、publicDir 指纹、逐镜耗时/命中缓存、实测 LUFS 与真峰值，便于复现与对账。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
 | `src/types.ts` | `Props` 物理层类型（唯一输入） |
+| `src/assets.ts` | `AssetResolver` 接口与显式失败（不实现存储） |
 | `src/props.ts` | `validateProps` / `assertPhysicalProps`，禁语义字段 |
 | `src/adapters/fromSpec.ts` | Spec → Props；`withSize` 切画幅 |
 | `src/recipes/` | `talking-card` 与 `keyword` 两套版式 |
 | `src/text/` | 断行/字号自适应、字幕分页 |
 | `src/pipeline/` | bundle 缓存、单镜渲染、章拼接、终混、ffmpeg 封装 |
 | `cli/` | demo / still / render-shot / 两个验收脚本 |
-| `scripts/` | 硬编码时间检查、demo 素材合成 |
+| `scripts/` | 硬编码时间检查、demo 素材合成、M1 夹具显式替换 |
 
 ## 依赖与理由
 
@@ -110,4 +147,5 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 
 ## 测试
 
-`test/` 覆盖四类：props 守卫、字幕断行与镜头布局、Spec → Props 适配、终混参数（ducking 表达式、两章后移、无写死秒数）。均为纯计算，不需要 GPU。
+`test/` 覆盖五类：props 守卫、字幕断行与镜头布局、Spec → Props 适配、终混参数（ducking 表达式、两章后移、无写死秒数）、
+集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、bundle 键纳入 publicDir）。均为纯计算，不需要 GPU。

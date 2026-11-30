@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts",
+    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts test/integration.test.ts",
     "studio": "remotion studio src/entry.tsx",
     "still": "tsx cli/still.ts",
     "demo": "tsx cli/demo.ts",

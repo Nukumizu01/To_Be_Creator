@@ -21,35 +21,38 @@
 
 ---
 
-## 2. fixture 缺少真实音频
+## 2. fixture 缺少真实音频（已定接口，待 fixtures 提供文件）
 
 `packages/spec/fixtures/valid/*.json` 的 `measurement.asset` 只有
-`id / sampleRate / durationSamples`，没有音频文件。渲染 demo 需要一条
-与词流同步的 wav 才能验证 mux / ducking / loudnorm。
+`id / sampleRate / durationSamples`，没有音频文件。
 
-当前处理：`packages/render/scripts/wav.ts` 用纯 Node 合成占位人声 + 占位 BGM，
-不参与生产。**请求地基 Agent** 在 fixtures 里加一条 15s 的真实/占位 wav
-（或提供 `assetId → 文件路径` 的解析约定），这样 demo 可以完全不合成音频。
+当前处理：demo 已不接受占位人声，必须用 `--voice <real-15s.wav>` 显式传入真实 wav；
+占位音频只保留在单测里。**仍请求地基 Agent** 在 fixtures 里加一条 15s 真实 wav，
+或在 fixture README 里给出 `assetId → 文件` 的约定，让 demo 可以零参数复现。
 
 ---
 
-## 3. `theme.logo` / `audio.bgm` 的 assetId → 路径解析归属未定
+## 3. `theme.logo` / `audio.bgm` / 人声的 assetId → 路径解析（已定，归 infra）
 
-Spec 里是内容寻址 `sha256:...`，渲染 props 需要可读路径。
-目前 `specToProps()` 要求调用方传入 `{ src, file }`（Renderer 侧已解析）。
-**请求基础设施 Agent** 明确：
-
-- `packages/render` 是否允许持有 `assets/` 的路径解析；
-- 还是由 `infra/` 提供 `resolveAsset(assetId) → { publicPath, absolutePath }`。
-
-在约定落地前，demo 用 `public/assets/*` 临时文件，不写回 spec。
+渲染侧已定义 `AssetResolver = (assetId) => { src, file? }`，`specToProps()` 必须注入；
+缺失 / 解析失败会抛 `AssetResolverError`，不会静默回退。**渲染层不实现存储**。
+请基础设施 Agent 提供生产实现（对象存储 → public 路径 + ffmpeg 绝对路径）；
+demo 只在 `cli/demo.ts` 内用本地映射，不写回 spec。
 
 ---
 
 ## 4. 根 `package.json` 可加一条渲染 demo 快捷命令
 
 ```json
-"render:demo": "pnpm --filter @video/render demo"
+"render:demo": "pnpm --filter @video/render demo -- --voice public/assets/voice-15s.wav"
 ```
 
 属于根目录，未直接改。
+
+---
+
+## 5. eval ISSUE #1（bundle publicDir）已解决
+
+`ensureBundle()` 现在接收 `publicDir` 并把内容指纹纳入缓存键；
+`runProject` / `renderShotFile` / `renderShotStill` 全程透传并校验 `render-bundle.json`。
+评测可以把探针素材放在 `eval/out/**/public`，不必再写 bundle 缓存目录。

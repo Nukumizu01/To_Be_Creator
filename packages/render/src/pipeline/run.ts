@@ -79,6 +79,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
   const bundleResult = await ensureBundle({
     root,
     cacheDir,
+    publicDir,
     fresh: options.freshBundle,
     log,
   });
@@ -126,6 +127,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
       const file = path.join(outDir, "screenshots", `${shot.tag}${label}.png`);
       await renderShotStill({
         serveUrl: bundleResult.serveUrl,
+        publicDir,
         props: chapter,
         shot: target,
         frame: Math.min(shot.frame, target.durationInFrames - 1),
@@ -143,6 +145,8 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
     renderer: {
       bundleKey: bundleResult.key,
       bundleCached: bundleResult.cached,
+      publicKey: bundleResult.publicKey,
+      publicDir: bundleResult.publicDir,
       ffmpeg: ffmpegPath(),
       concurrency: 2,
     },
