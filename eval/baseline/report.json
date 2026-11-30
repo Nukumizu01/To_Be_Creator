@@ -1,0 +1,869 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-30T12:07:04.942Z",
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32-x64",
+    "cpus": 16,
+    "producer": "offline-stub@1（不调 LLM / TTS）",
+    "producerKind": "stub"
+  },
+  "producerSplitDate": "2026-11-30",
+  "renderedCases": [
+    "tech-01",
+    "life-01",
+    "business-01",
+    "education-01"
+  ],
+  "cases": [
+    {
+      "id": "tech-01",
+      "domain": "tech",
+      "title": "天空为什么是蓝的",
+      "pass": true,
+      "durationMs": 58830,
+      "chapters": 1,
+      "shots": 25,
+      "segments": 31,
+      "issues": [],
+      "human": {
+        "total": 24,
+        "scores": {
+          "topic": 5,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 14,
+      "specHash": "sha256:6b6fcf40de52caa34d955ecd7c2fa29b3a952471eab422d00b122f007c8b2503",
+      "render": {
+        "caseId": "tech-01",
+        "chapterId": "ch01",
+        "scale": 0.5,
+        "size": {
+          "width": 540,
+          "height": 960
+        },
+        "frames": {
+          "preview": 45,
+          "render": 90
+        },
+        "previewMs": 5523,
+        "renderMs": 9013,
+        "consistency": {
+          "framesCompared": 5,
+          "framesMatched": 5,
+          "ratio": 1,
+          "shotKeysStable": true,
+          "mp4FramesEqual": true
+        },
+        "loudness": {
+          "lufs": -13.77,
+          "truePeakDb": -12.13
+        },
+        "captions": {
+          "pages": 1,
+          "ok": true,
+          "failures": []
+        },
+        "renderError": null
+      }
+    },
+    {
+      "id": "tech-02",
+      "domain": "tech",
+      "title": "电池为什么越用越不耐用",
+      "pass": true,
+      "durationMs": 90930,
+      "chapters": 1,
+      "shots": 38,
+      "segments": 47,
+      "issues": [],
+      "human": {
+        "total": 22,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 3,
+          "style": 4,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 4,
+      "specHash": "sha256:bbb9d29731d7fc0468c1ec825076bf7695c5587b18f97e1ec3a15ba3daaf03f5",
+      "render": null
+    },
+    {
+      "id": "tech-03",
+      "domain": "tech",
+      "title": "大模型怎么记住上下文",
+      "pass": true,
+      "durationMs": 146873,
+      "chapters": 2,
+      "shots": 62,
+      "segments": 73,
+      "issues": [],
+      "human": {
+        "total": 27,
+        "scores": {
+          "topic": 5,
+          "motion": 5,
+          "texture": 4,
+          "style": 4,
+          "creativity": 5,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 8,
+      "specHash": "sha256:45efdb7926e91b0808adacb63dedd864f986bd4f2c689daba623482c4da1fd5a",
+      "render": null
+    },
+    {
+      "id": "tech-04",
+      "domain": "tech",
+      "title": "点开链接之后发生了什么",
+      "pass": true,
+      "durationMs": 243810,
+      "chapters": 3,
+      "shots": 102,
+      "segments": 125,
+      "issues": [],
+      "human": {
+        "total": 21,
+        "scores": {
+          "topic": 4,
+          "motion": 3,
+          "texture": 4,
+          "style": 3,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 9,
+      "specHash": "sha256:0728d918798de790f41892dbce7dfc4a3bf471d9dfca0f9098cbc1ff2a33cfd7",
+      "render": null
+    },
+    {
+      "id": "tech-05",
+      "domain": "tech",
+      "title": "量子计算不能替代什么",
+      "pass": true,
+      "durationMs": 305348,
+      "chapters": 3,
+      "shots": 128,
+      "segments": 156,
+      "issues": [],
+      "human": {
+        "total": 26,
+        "scores": {
+          "topic": 4,
+          "motion": 5,
+          "texture": 4,
+          "style": 4,
+          "creativity": 4,
+          "layout": 5
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 8,
+      "specHash": "sha256:c6e97b65a700d47c0e4ad34ba6668c2c1637eff70373e2d8be25a3674b1469aa",
+      "render": null
+    },
+    {
+      "id": "life-01",
+      "domain": "life",
+      "title": "剩菜到底能放几天",
+      "pass": true,
+      "durationMs": 59003,
+      "chapters": 1,
+      "shots": 25,
+      "segments": 30,
+      "issues": [],
+      "human": {
+        "total": 23,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 4,
+      "specHash": "sha256:d3efa67e9ef301ee33f35233674ffead79dccd6eddd322b216c861cec688d17e",
+      "render": {
+        "caseId": "life-01",
+        "chapterId": "ch01",
+        "scale": 0.5,
+        "size": {
+          "width": 540,
+          "height": 960
+        },
+        "frames": {
+          "preview": 45,
+          "render": 90
+        },
+        "previewMs": 5025,
+        "renderMs": 11122,
+        "consistency": {
+          "framesCompared": 5,
+          "framesMatched": 5,
+          "ratio": 1,
+          "shotKeysStable": true,
+          "mp4FramesEqual": true
+        },
+        "loudness": {
+          "lufs": -13.49,
+          "truePeakDb": -11.78
+        },
+        "captions": {
+          "pages": 1,
+          "ok": true,
+          "failures": []
+        },
+        "renderError": null
+      }
+    },
+    {
+      "id": "life-02",
+      "domain": "life",
+      "title": "洗完澡为什么会痒",
+      "pass": true,
+      "durationMs": 73568,
+      "chapters": 1,
+      "shots": 31,
+      "segments": 37,
+      "issues": [],
+      "human": {
+        "total": 25,
+        "scores": {
+          "topic": 5,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 1,
+      "specHash": "sha256:127df3114688566160e999f67e09368cdeffc35ee1463dab8cb3da785c160b95",
+      "render": null
+    },
+    {
+      "id": "life-03",
+      "domain": "life",
+      "title": "咖啡因的清醒是借来的",
+      "pass": true,
+      "durationMs": 119355,
+      "chapters": 1,
+      "shots": 51,
+      "segments": 60,
+      "issues": [],
+      "human": {
+        "total": 22,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 3,
+          "style": 3,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 2,
+      "specHash": "sha256:53a1c64b1f385641f58c7cca8ea06fcd6182de889dda7c1d389726565cb8a47f",
+      "render": null
+    },
+    {
+      "id": "life-04",
+      "domain": "life",
+      "title": "租房签约前要确认的事",
+      "pass": true,
+      "durationMs": 176820,
+      "chapters": 2,
+      "shots": 75,
+      "segments": 89,
+      "issues": [],
+      "human": {
+        "total": 26,
+        "scores": {
+          "topic": 5,
+          "motion": 5,
+          "texture": 4,
+          "style": 4,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 4,
+      "specHash": "sha256:82ec362c1ee289b503cc402a9f453fbac56e295e72d01dbc944be54d891bf772",
+      "render": null
+    },
+    {
+      "id": "life-05",
+      "domain": "life",
+      "title": "一年五十本书怎么读",
+      "pass": true,
+      "durationMs": 272175,
+      "chapters": 3,
+      "shots": 115,
+      "segments": 138,
+      "issues": [],
+      "human": {
+        "total": 20,
+        "scores": {
+          "topic": 3,
+          "motion": 3,
+          "texture": 4,
+          "style": 3,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 5,
+      "specHash": "sha256:6cf609d0647b01dcbc730e9929476cab44e043a544841f38225662c60848a906",
+      "render": null
+    },
+    {
+      "id": "business-01",
+      "domain": "business",
+      "title": "景区咖啡为什么贵三倍",
+      "pass": true,
+      "durationMs": 59603,
+      "chapters": 1,
+      "shots": 25,
+      "segments": 25,
+      "issues": [],
+      "human": {
+        "total": 21,
+        "scores": {
+          "topic": 4,
+          "motion": 3,
+          "texture": 3,
+          "style": 4,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 1,
+      "specHash": "sha256:65d04be97fd516c10917f83a9fcd4dfac9f4ca09d07eef09b15c80147d88b66d",
+      "render": {
+        "caseId": "business-01",
+        "chapterId": "ch01",
+        "scale": 0.5,
+        "size": {
+          "width": 960,
+          "height": 540
+        },
+        "frames": {
+          "preview": 45,
+          "render": 90
+        },
+        "previewMs": 4843,
+        "renderMs": 11059,
+        "consistency": {
+          "framesCompared": 5,
+          "framesMatched": 5,
+          "ratio": 1,
+          "shotKeysStable": true,
+          "mp4FramesEqual": true
+        },
+        "loudness": {
+          "lufs": -14,
+          "truePeakDb": -12.69
+        },
+        "captions": {
+          "pages": 1,
+          "ok": true,
+          "failures": []
+        },
+        "renderError": null
+      }
+    },
+    {
+      "id": "business-02",
+      "domain": "business",
+      "title": "奶茶店的盈亏平衡点",
+      "pass": true,
+      "durationMs": 89910,
+      "chapters": 1,
+      "shots": 37,
+      "segments": 38,
+      "issues": [],
+      "human": {
+        "total": 24,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 1,
+      "specHash": "sha256:acaf5c819503183c84c1fba04c481d100f80268c48a121a90733cd56abb826be",
+      "render": null
+    },
+    {
+      "id": "business-03",
+      "domain": "business",
+      "title": "订阅制为什么更赚钱",
+      "pass": true,
+      "durationMs": 150293,
+      "chapters": 2,
+      "shots": 63,
+      "segments": 65,
+      "issues": [],
+      "human": {
+        "total": 26,
+        "scores": {
+          "topic": 5,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 5,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 2,
+      "specHash": "sha256:9f18d8012c11ea5e4f638c7b2a48df8c5f72639f93e371053c0054a9821970db",
+      "render": null
+    },
+    {
+      "id": "business-04",
+      "domain": "business",
+      "title": "一周做完竞品分析",
+      "pass": true,
+      "durationMs": 212745,
+      "chapters": 2,
+      "shots": 89,
+      "segments": 90,
+      "issues": [],
+      "human": {
+        "total": 23,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 4,
+          "style": 3,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 4,
+      "specHash": "sha256:17e5bde237bf8d240fc8292d279effbad73765983731f4076bc882bbd1d69b06",
+      "render": null
+    },
+    {
+      "id": "business-05",
+      "domain": "business",
+      "title": "社区团购的现金流",
+      "pass": true,
+      "durationMs": 301710,
+      "chapters": 3,
+      "shots": 126,
+      "segments": 129,
+      "issues": [],
+      "human": {
+        "total": 25,
+        "scores": {
+          "topic": 5,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 4,
+      "specHash": "sha256:ed0136c52f65fccbe2ff98996fc5ede824774b7ee9c70e1c42f40791112ee070",
+      "render": null
+    },
+    {
+      "id": "education-01",
+      "domain": "education",
+      "title": "背单词为什么会忘",
+      "pass": true,
+      "durationMs": 60203,
+      "chapters": 1,
+      "shots": 24,
+      "segments": 35,
+      "issues": [],
+      "human": {
+        "total": 22,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 3,
+          "style": 4,
+          "creativity": 3,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 3,
+      "specHash": "sha256:1d001466f0d3a94c476d5a1af6825cd937da30c5cefba840b5501b5be7a906ae",
+      "render": {
+        "caseId": "education-01",
+        "chapterId": "ch01",
+        "scale": 0.5,
+        "size": {
+          "width": 540,
+          "height": 960
+        },
+        "frames": {
+          "preview": 45,
+          "render": 90
+        },
+        "previewMs": 4971,
+        "renderMs": 8525,
+        "consistency": {
+          "framesCompared": 5,
+          "framesMatched": 5,
+          "ratio": 1,
+          "shotKeysStable": true,
+          "mp4FramesEqual": true
+        },
+        "loudness": {
+          "lufs": -13.59,
+          "truePeakDb": -10.98
+        },
+        "captions": {
+          "pages": 1,
+          "ok": true,
+          "failures": []
+        },
+        "renderError": null
+      }
+    },
+    {
+      "id": "education-02",
+      "domain": "education",
+      "title": "费曼学习法怎么用",
+      "pass": true,
+      "durationMs": 91725,
+      "chapters": 1,
+      "shots": 37,
+      "segments": 53,
+      "issues": [],
+      "human": {
+        "total": 27,
+        "scores": {
+          "topic": 5,
+          "motion": 5,
+          "texture": 4,
+          "style": 5,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 1,
+      "specHash": "sha256:95c282df2df4ef6c4c0797b9b055110c6848803e5ef5601d0e4232798ad99ca7",
+      "render": null
+    },
+    {
+      "id": "education-03",
+      "domain": "education",
+      "title": "怎么讲清楚函数",
+      "pass": true,
+      "durationMs": 150653,
+      "chapters": 2,
+      "shots": 62,
+      "segments": 85,
+      "issues": [],
+      "human": {
+        "total": 24,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 4,
+          "style": 4,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 2,
+      "specHash": "sha256:068f16c4119d8d422a99ec28df257bfcf41fbda248487200840dcb6b175e32f4",
+      "render": null
+    },
+    {
+      "id": "education-04",
+      "domain": "education",
+      "title": "三个月雅思六点五复习表",
+      "pass": true,
+      "durationMs": 238433,
+      "chapters": 3,
+      "shots": 98,
+      "segments": 135,
+      "issues": [],
+      "human": {
+        "total": 20,
+        "scores": {
+          "topic": 3,
+          "motion": 3,
+          "texture": 3,
+          "style": 3,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 6,
+      "specHash": "sha256:2d2be63146f275e4ddac9f3c823ff22633ac1b5ad2e83d18bfa914c18af33223",
+      "render": null
+    },
+    {
+      "id": "education-05",
+      "domain": "education",
+      "title": "从错题本到知识图谱",
+      "pass": true,
+      "durationMs": 301080,
+      "chapters": 3,
+      "shots": 123,
+      "segments": 174,
+      "issues": [],
+      "human": {
+        "total": 23,
+        "scores": {
+          "topic": 4,
+          "motion": 4,
+          "texture": 4,
+          "style": 3,
+          "creativity": 4,
+          "layout": 4
+        }
+      },
+      "usage": {
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "credits": 0
+      },
+      "producerMs": 3,
+      "specHash": "sha256:f967e8b52c622c768ff42c5d1b752b6bb8b2d202e20c4054eadbb965fa13e681",
+      "render": null
+    }
+  ],
+  "metrics": {
+    "passRate": 1,
+    "passed": 20,
+    "total": 20,
+    "humanMedian": 23.5,
+    "humanTopShare": 0.25,
+    "previewMs": {
+      "samples": 4,
+      "p50": 4971,
+      "p90": 5523,
+      "max": 5523
+    },
+    "renderMs": {
+      "samples": 4,
+      "p50": 9013,
+      "p90": 11122,
+      "max": 11122
+    },
+    "consistency": {
+      "framesCompared": 20,
+      "framesMatched": 20,
+      "ratio": 1,
+      "shotKeysStable": true,
+      "mp4FramesEqual": true
+    },
+    "tokens": {
+      "in": 0,
+      "out": 0
+    },
+    "credits": 0,
+    "elapsedMs": 170991
+  },
+  "thresholds": {
+    "version": 1,
+    "passRate": {
+      "target": 0.5,
+      "min": 0.4
+    },
+    "human": {
+      "medianTarget": 22,
+      "medianMin": 20,
+      "topShareTarget": 0.15,
+      "topShareMin": 0.15
+    },
+    "preview": {
+      "frames": 45,
+      "targetMs": 4000,
+      "maxMs": 12000
+    },
+    "render": {
+      "frames": 90,
+      "targetMs": 8000,
+      "maxMs": 25000
+    },
+    "consistency": {
+      "minRatio": 1,
+      "requireSamples": 1
+    },
+    "regression": {
+      "passRateDrop": 0.05,
+      "timeFactor": 1.6,
+      "extraMs": 3000
+    }
+  },
+  "gate": {
+    "ok": true,
+    "checks": [
+      {
+        "id": "passRate",
+        "ok": true,
+        "detail": "100.0%（20/20），目标 ≥50% / 红线 <40%"
+      },
+      {
+        "id": "humanMedian",
+        "ok": true,
+        "detail": "23.5/30，目标 ≥22 / 红线 <20"
+      },
+      {
+        "id": "humanTopShare",
+        "ok": true,
+        "detail": "25% 条目 ≥26 分，目标 ≥15%"
+      },
+      {
+        "id": "render.samples",
+        "ok": true,
+        "detail": "渲染样本 4 条（要求 ≥1）"
+      },
+      {
+        "id": "render.errors",
+        "ok": true,
+        "detail": "无渲染异常"
+      },
+      {
+        "id": "preview.p90",
+        "ok": true,
+        "detail": "5523ms（45 帧 @0.5 分辨率），目标 ≤4000ms / 红线 >12000ms"
+      },
+      {
+        "id": "render.p90",
+        "ok": true,
+        "detail": "11122ms（90 帧 @0.5 分辨率），目标 ≤8000ms / 红线 >25000ms"
+      },
+      {
+        "id": "consistency.ratio",
+        "ok": true,
+        "detail": "20/20 帧一致（100.0%），要求 100%"
+      },
+      {
+        "id": "consistency.frames",
+        "ok": true,
+        "detail": "mp4 总帧数一致=true / props 哈希一致=true"
+      },
+      {
+        "id": "regression.passRate",
+        "ok": true,
+        "detail": "通过率 100.0% vs 基线 100.0%（允许下降 ≤5%）"
+      },
+      {
+        "id": "regression.consistency",
+        "ok": true,
+        "detail": "一致性 100.0% vs 基线 100.0%"
+      }
+    ],
+    "failures": []
+  }
+}

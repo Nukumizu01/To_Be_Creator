@@ -1,0 +1,37 @@
+{
+  "id": "tech-01",
+  "domain": "tech",
+  "title": "天空为什么是蓝的",
+  "input": "为什么天空是蓝的，而不是紫色的",
+  "brief": {
+    "targetSeconds": 60,
+    "audience": "对日常科学好奇的普通观众",
+    "tone": "科普",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 55,
+      "max": 70
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 5,
+      "motion": 4,
+      "texture": 4,
+      "style": 4,
+      "creativity": 3,
+      "layout": 4
+    },
+    "note": "选题干净，瑞利散射解释到位；动效只有高亮，创意一般。"
+  },
+  "seed": 20261101
+}

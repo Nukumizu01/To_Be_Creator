@@ -1,0 +1,37 @@
+{
+  "id": "life-01",
+  "domain": "life",
+  "title": "剩菜到底能放几天",
+  "input": "冰箱里的剩菜到底还能放几天",
+  "brief": {
+    "targetSeconds": 60,
+    "audience": "自己做饭的上班族",
+    "tone": "温和",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 55,
+      "max": 70
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 4,
+      "style": 4,
+      "creativity": 3,
+      "layout": 4
+    },
+    "note": "给的是可执行判断法而不是吓人结论；动效朴素。"
+  },
+  "seed": 20261106
+}

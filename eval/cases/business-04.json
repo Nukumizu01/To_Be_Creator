@@ -1,0 +1,37 @@
+{
+  "id": "business-04",
+  "domain": "business",
+  "title": "一周做完竞品分析",
+  "input": "小团队怎么用一周做完一次竞品分析",
+  "brief": {
+    "targetSeconds": 210,
+    "audience": "十人以内团队负责人",
+    "tone": "叙事",
+    "aspect": "16:9",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 2,
+      "max": 2
+    },
+    "durationSec": {
+      "min": 195,
+      "max": 225
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 4,
+      "style": 3,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "按天排任务，可执行；风格略普通。"
+  },
+  "seed": 20261114
+}

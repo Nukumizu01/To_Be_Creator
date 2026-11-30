@@ -1,8 +1,11 @@
 # ISSUE（跨目录变更申请）
 
-> 规则：只改自己目录；跨目录改动先写 ISSUE.md。本文件由对齐 Agent 提出，等待对应 owner 处理。
+> 规则：只改自己目录；跨目录改动先写 ISSUE.md。本文件由各 Agent 追加，等待对应 owner 处理。
+> integration/m1 合并时按主题去重，重复条目只保留一处；已解决项在标题后标注状态。
 
-## 1. 根 README 需要登记 `services/align`
+## 对齐 Agent（feat/c-align）
+
+### 1. 根 README 需要登记 `services/align`
 
 **原因**：AGENTS.md 铁律 7「新增依赖必须写进 README，并说明为什么标准库不够」。
 `services/align` 新增了 Python 3.11 sidecar（whisperx / torch CPU / soundfile / fastapi），
@@ -25,14 +28,14 @@
 
 **影响面**：无代码耦合。`services/align` 只读 wav、输出 JSON；`packages/spec` 消费 `measurement.words[]`。
 
-## 2. 文档口径确认（已按 design-v1.0 §6.2 执行）
+### 2. 文档口径确认（已按 design-v1.0 §6.2 执行）
 
 `docs/GPT-SoVITS-时间戳与视频构建流程.md` §4.2 的示例写的是 `device="cpu"`，
 `docs/design-v1.0.md` §6.2 的代码块写的是 `device="cuda"`，但同节文字明确
 「**本机跑在 CPU**（`device="cpu"`）：8GB 显存要留给 GPT-SoVITS」。
 本服务按 **CPU** 实现。两份文档的代码块可以统一为 `device="cpu"`（docs 只读，未改）。
 
-## 3. `apps/agent` 缺 `AlignTool`，现有 TTS 契约接不上对齐
+### 3. `apps/agent` 缺 `AlignTool`，现有 TTS 契约接不上对齐
 
 **现状**（main 同步后）：
 
@@ -55,10 +58,106 @@
 **兼容性证据**：`services/align/out/align.90s.json`（真实音频 93.1s / 15 段 / 291 字）
 经 `packages/spec` 的 `safeParseSpec` 校验通过（schema + 五条恒等式 0 issue，estimate 5 个）。
 
-## 4. `packages/tts` 需要「PCM → wav」出口（或明确归属）
+---
 
-**原因**：`concatSegments()` 返回 `Int16Array pcm`，但 align 只读 wav 文件；
-`packages/render/scripts/wav.ts` 有写 wav 的代码，但在渲染目录，align/TTS 不能跨目录复用。
+## TTS Runtime Agent（feat/b-tts）
 
-**建议改动**：`packages/tts` 导出最小的 `writeWav(path, pcm, sampleRate)`（16-bit PCM 单声道即可），
-或在 infra/assets 里统一提供；不要复制第三份 wav 头实现。
+### 1. `packages/tts` 已提供唯一的生产用 wav 出口（合并自对齐 Agent #4）
+
+**背景**：对齐 Agent 的 ISSUE #4 要求“不要复制第三份 wav 头”。
+`packages/tts/src/runtime/wav.ts` 现已导出：
+
+```ts
+encodeWav(pcm: Int16Array, sampleRate: number): Buffer
+writeWav(path: string, pcm: Int16Array, sampleRate: number): void
+parseWav(bytes: Uint8Array): { pcm, sampleRate, channels, bitsPerSample }
+```
+
+44 字节头与 `packages/render/scripts/wav.ts`、`eval/src/render/wav.ts` 的布局逐字节一致，
+但输入是 `Int16Array`（`concatSegments()` 的产物），不是 Float32。
+
+**建议改动**：
+
+- `packages/render/scripts/wav.ts` / `eval/src/render/wav.ts` 的写头部分改为
+  `import { encodeWav } from "@video/tts"`；demo 的 Float32 生成器转成 int16 后再调用。
+- render/eval 的 `package.json` 增加 `"@video/tts": "workspace:*"`（render 生产管线本来就需要它）。
+- 删除两份 `RIFF`/`fmt `/`data` 手写头，避免三个版本漂移。
+
+**影响面**：只影响 demo/评测音轨生成；生产 TTS 音轨已由 `synthesizeChapter()` 落盘。
+
+### 2. `apps/agent` 的 TTS tool 应改为调用 runtime 管线
+
+**现状**：`packages/tts` 现在导出 `GsvClient` / `synthesizeChapter()`，一次返回
+`{ wavPath, segments, durationSamples, pcm }`，其中 `segments` 已是 spec.Segment[]（s001…，
+带 start/end/pauseSamples）。这正好补上对齐 Agent ISSUE #3 提到的“split → synth → concat → 写 wav”缺口。
+
+**建议改动**：
+
+- `apps/agent/src/tools/tts` 不再自己拼 wav / 不再返回只有 `clauses[]` 的旧结构；
+  直接调用 `synthesizeChapter()`，把 `segments` 与 `wavPath` 传给 align。
+- GPU 串行：TTS 已在 `D:\cache\vibe-video\tts\gpu.lock` 内执行；Agent 不需要再加锁。
+
+**影响面**：`TtsSynthesizeResult` 字段会变；需要 Agent owner 确认契约后再改。
+
+### 3. 渲染侧需要与 TTS 共用一把 GPU 锁
+
+**原因**：design §2.1 约束 3「TTS 与渲染串行」目前只有 TTS 侧实现。
+`withGpuLock()` 默认锁文件是 `<cacheDir>/gpu.lock`（生产建议
+`D:\cache\vibe-video\tts\gpu.lock`）。渲染进程若不加同一把锁，仍可能和 TTS 抢 8GB 显存。
+
+**建议改动**：render CLI / worker 在开始 Remotion 渲染前 `withGpuLock({ lockPath: "D:\\cache\\vibe-video\\tts\\gpu.lock", owner: "render" }, ...)`。
+锁实现只依赖 `node:fs` 的 `wx`，不需要新增依赖；也可以由 infra 提供统一封装。
+
+**影响面**：渲染启动会多一次等锁；TTS 与渲染不会重叠。
+
+### 4. 本机默认引擎配置仍是“银狼 v2Pro + CPU + e5/e4”，与设计口径不一致
+
+**现状**：`GPT_SoVITS/configs/tts_infer.yaml` 的 `custom:` 节点优先于顶层配置，
+当前是 `device: cpu`、`SliverWolf-e5.ckpt` + `SliverWolf_e4_s80.pth`。
+design §7.1 写的是 `SliverWolf-e15.ckpt` + `SliverWolf_e8_s160.pth`，且本机有 4060 可用。
+TTS Runtime 验收时**没有改引擎配置**，而是用独立 yaml
+`D:\cache\vibe-video\gsv\firefly-v2.yaml` 启动 Firefly v2（cuda + is_half）。
+
+**需要决策**：由 infra/引擎 owner 决定是否把 `custom:` 改成设计口径，或提供
+`firefly` / `silverwolf` 两套启动配置。TTS 侧只依赖 `POST /tts`，不依赖默认 profile。
+
+### 5. `weight.json` 已在本机修复（未入库）
+
+`D:\Soft\GPT-SoVITS\GPT-SoVITS-v2pro-20250604-nvidia50\weight.json` 原来的 v2 是
+`GPT=Firefly` + `SoVITS=SliverWolf_e4_s80`（跨角色错配）。已改为：
+
+- `v1` / `v2` → Firefly GPT + Firefly SoVITS；
+- `v2Pro` → SliverWolf-e15 + SliverWolf_e8_s160。
+
+原文件备份为 `weight.json.bak-tts-runtime`。该文件在引擎目录，不提交仓库。
+`assertWeightJsonConsistent()` 会在启动/报告时继续做同角色校验。
+
+### 6. api_v2 会原地重写 `-c` 配置（TTS 侧已绕过，需引擎 owner 知悉）
+
+**现象**：`TTS_Config.save_configs()` 在 `init_t2s_weights` / `init_vits_weights`
+（以及 `set_device` / `set_half_precision`）时调用，把 `-c` 指向的 YAML **原地重写**，
+并且会按权重文件里的 `model.version` 改写 `custom.version`（Firefly v2 权重会被写成 v1）。
+
+**TTS 侧处理**：`pnpm gsv:serve` 先把仓库配置字节复制到
+`D:\cache\vibe-video\gsv\<profile>.run.yaml`，再把运行副本传给 `api_v2.py -c`；
+repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手校验的是运行副本实际加载结果。
+
+**建议（引擎 owner 决策）**：
+
+1. 给 `api_v2.py` 加 `--config-readonly` / 环境变量，加载后不再 `save_configs()`；**建议**。
+2. 或接受“运行副本”约定，所有启动脚本统一走 `gsv:serve`，禁止直接 `-c` 仓库文件。
+
+**影响面**：不改引擎也能跑；但不了解这一点的人会看到仓库配置被改成 v1。
+
+### 7. 根 README 依赖表需要登记 `@video/tts` 与两套配置（owner: A）
+
+`packages/tts` 新增了 runtime 子层与 `packages/tts/config/*.yaml`；根 README 的目录树/
+依赖表需要补：`@video/tts` 同时被 render / eval 作为 workspace 依赖引用（wav 编码器），
+以及 `tts_infer.firefly.yaml` / `tts_infer.silverwolf.yaml` 的启动约定。本 Agent 不改根 README。
+
+---
+
+## 评测 / 前端 / 校验 / Agent / infra
+
+各自跨目录清单分别维护在 `eval/ISSUE.md`、`packages/render/ISSUE.md`、`infra/ISSUE.md`、
+`apps/agent/ISSUE.md`，根 ISSUE 不重复转抄。

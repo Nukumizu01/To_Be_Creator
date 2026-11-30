@@ -1,0 +1,37 @@
+{
+  "id": "tech-03",
+  "domain": "tech",
+  "title": "大模型怎么记住上下文",
+  "input": "大模型是怎么记住前面聊过的内容的",
+  "brief": {
+    "targetSeconds": 150,
+    "audience": "有一点技术背景的产品与研发",
+    "tone": "科普",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 2,
+      "max": 2
+    },
+    "durationSec": {
+      "min": 138,
+      "max": 165
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 5,
+      "motion": 5,
+      "texture": 4,
+      "style": 4,
+      "creativity": 5,
+      "layout": 4
+    },
+    "note": "把上下文窗口讲成工作台，比喻立得住；两章节奏好。"
+  },
+  "seed": 20261103
+}

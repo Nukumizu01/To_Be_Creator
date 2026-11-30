@@ -1,0 +1,37 @@
+{
+  "id": "education-04",
+  "domain": "education",
+  "title": "三个月雅思六点五复习表",
+  "input": "三个月通过雅思六点五的复习计划",
+  "brief": {
+    "targetSeconds": 240,
+    "audience": "在校大学生",
+    "tone": "叙事",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 3,
+      "max": 3
+    },
+    "durationSec": {
+      "min": 222,
+      "max": 260
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 3,
+      "motion": 3,
+      "texture": 3,
+      "style": 3,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "计划表实用，但内容同质；三章有重复。"
+  },
+  "seed": 20261119
+}

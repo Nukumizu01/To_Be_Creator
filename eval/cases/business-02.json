@@ -1,0 +1,37 @@
+{
+  "id": "business-02",
+  "domain": "business",
+  "title": "奶茶店的盈亏平衡点",
+  "input": "一家奶茶店每天要卖多少杯才不亏本",
+  "brief": {
+    "targetSeconds": 90,
+    "audience": "准备开小店的人",
+    "tone": "科普",
+    "aspect": "16:9",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 82,
+      "max": 100
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 4,
+      "texture": 4,
+      "style": 4,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "固定成本/变动成本拆得干净，数字例子可信。"
+  },
+  "seed": 20261112
+}

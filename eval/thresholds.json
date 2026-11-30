@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "passRate": { "target": 0.5, "min": 0.4 },
+  "human": {
+    "medianTarget": 22,
+    "medianMin": 20,
+    "topShareTarget": 0.15,
+    "topShareMin": 0.15
+  },
+  "preview": { "frames": 45, "targetMs": 4000, "maxMs": 12000 },
+  "render": { "frames": 90, "targetMs": 8000, "maxMs": 25000 },
+  "consistency": { "minRatio": 1, "requireSamples": 1 },
+  "regression": { "passRateDrop": 0.05, "timeFactor": 1.6, "extraMs": 3000 }
+}

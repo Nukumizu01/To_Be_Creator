@@ -1,0 +1,37 @@
+{
+  "id": "education-02",
+  "domain": "education",
+  "title": "费曼学习法怎么用",
+  "input": "费曼学习法到底应该怎么用",
+  "brief": {
+    "targetSeconds": 90,
+    "audience": "自学者与家长",
+    "tone": "温和",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 82,
+      "max": 100
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 5,
+      "motion": 5,
+      "texture": 4,
+      "style": 5,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "示范了一段真实讲解，风格统一；比空讲概念强。"
+  },
+  "seed": 20261117
+}

@@ -1,0 +1,37 @@
+{
+  "id": "tech-05",
+  "domain": "tech",
+  "title": "量子计算不能替代什么",
+  "input": "量子计算为什么不能直接替代经典计算机",
+  "brief": {
+    "targetSeconds": 300,
+    "audience": "科技媒体读者",
+    "tone": "犀利",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "expect": {
+    "chapters": {
+      "min": 3,
+      "max": 3
+    },
+    "durationSec": {
+      "min": 280,
+      "max": 320
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 4,
+      "motion": 5,
+      "texture": 4,
+      "style": 4,
+      "creativity": 4,
+      "layout": 5
+    },
+    "note": "先把误解打掉再讲适用问题，排版克制；三章略长。"
+  },
+  "seed": 20261105
+}

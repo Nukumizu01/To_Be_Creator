@@ -1,24 +1,31 @@
 /**
  * demo：fixture → 15s 物理 props → 9:16 / 16:9 两版成片。
  *
- *   pnpm --filter @video/render demo
+ *   pnpm --filter @video/render demo -- --voice D:/path/to/real-15s.wav
  *   pnpm --filter @video/render demo -- --seconds 2 --ratio 9x16   # 冒烟
  *
- * 音轨来自 packages/spec/fixtures 的真实 wav（15s / 32k / mono / 16bit），
- * 通过 fixtures/assets.json 的 sha256 清单定位并校验；demo 不再合成音频。
+ * 人声必须使用真实 wav（A/TTS 线产物）；占位音频只保留在单测里。
+ * 素材解析走 AssetResolver：fixture 的 assetId → demo 自己的 public 路径，
+ * 不修改 spec、不假设 infra 的存储实现。
  */
 
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSpec } from "@video/spec";
 import { specToProps, withSize } from "../src/adapters/fromSpec";
+import { AssetResolverError, type AssetResolver } from "../src/assets";
 import { assertPhysicalProps } from "../src/props";
 import { runProject } from "../src/pipeline/run";
 import type { Props, SizeProps } from "../src/types";
 import { asNumber, asString, parseArgs } from "./args";
+import {
+  applyM1DemoSubstitution,
+  M1_DEMO_ONLY,
+  M1_RECIPE_SUBSTITUTED,
+} from "../scripts/m1-fixture";
 import { writeDemoLogo } from "../scripts/demo-logo";
+import { synthPad, writeWav } from "../scripts/wav";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = parseArgs();
@@ -31,7 +38,9 @@ const outRoot = path.resolve(root, asString(args.out, path.join("out", "demo")))
 const ratioArg = asString(args.ratio, "both");
 const force = Boolean(args.force);
 
-const spec = parseSpec(JSON.parse(readFileSync(fixturePath, "utf8")));
+const parsedSpec = parseSpec(JSON.parse(readFileSync(fixturePath, "utf8")));
+const m1 = applyM1DemoSubstitution(parsedSpec);
+const spec = m1.spec;
 const chapter = spec.chapters[0]!;
 const { fps, width, height } = spec.size;
 const seconds = asNumber(args.seconds, 15);
@@ -42,49 +51,69 @@ const assetsDir = path.join(publicDir, "assets");
 mkdirSync(assetsDir, { recursive: true });
 
 /* ------------------------------------------------------------------ *
- * 1. fixture 音频（内容寻址清单；不合成、不实现通用 resolver）
+ * 1. 真实人声（必须显式提供，不再合成占位人声）
  * ------------------------------------------------------------------ */
 
-const fixturesDir = path.resolve(root, "..", "spec", "fixtures");
-const assetsFile = path.join(fixturesDir, "assets.json");
-const assets = JSON.parse(readFileSync(assetsFile, "utf8")) as Record<string, string>;
-
-/**
- * 只做 demo 需要的「清单查找 + 内容校验」：
- * assets.json 是 sha256 → 相对路径，路径越界/哈希不符直接报错。
- * 通用 assetId → 存储路径解析归 infra（packages/render/ISSUE.md #3）。
- */
-function fixtureAudio(relativePath: string): { src: string; file: string; key: string } {
-  const entry = Object.entries(assets).find(([, value]) => value === relativePath);
-  if (!entry) {
-    throw new Error(
-      `fixtures/assets.json 缺少 ${relativePath}；先跑 pnpm --filter @video/spec fixtures:audio`,
-    );
-  }
-  const [key] = entry;
-  const file = path.join(fixturesDir, relativePath);
-  const actual = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
-  if (actual !== key) {
-    throw new Error(`${relativePath} 内容 hash 漂移：${actual} ≠ ${key}`);
-  }
-  return { src: path.relative(publicDir, file).split(path.sep).join("/"), file, key };
+const aFixtureVoice = path.resolve(root, "..", "spec", "fixtures", "audio", "demo-15s.wav");
+const temporaryVoice = path.join(assetsDir, "voice-15s.wav");
+const requestedVoice = asString(
+  args.voice,
+  existsSync(aFixtureVoice)
+    ? aFixtureVoice
+    : existsSync(temporaryVoice)
+      ? temporaryVoice
+      : "",
+);
+const voiceInput = requestedVoice ? path.resolve(root, requestedVoice) : "";
+const voiceSource =
+  voiceInput === aFixtureVoice ? "A_FIXTURE" : voiceInput ? "EXPLICIT" : "MISSING";
+if (!voiceInput || !existsSync(voiceInput)) {
+  throw new Error(
+    `demo 需要真实人声 wav：优先放 ${path.relative(root, aFixtureVoice)}，或显式 --voice <path-to-15s.wav>（占位音频只用于单测）`,
+  );
 }
 
-const voiceAsset = fixtureAudio("audio/demo-15s.wav");
-const bgmAsset = spec.audio.bgm ? fixtureAudio("audio/demo-bgm-15s.wav") : null;
+const voiceFile = path.join(assetsDir, "demo-voice.wav");
+copyFileSync(voiceInput, voiceFile);
+
+/* ------------------------------------------------------------------ *
+ * 2. 占位 BGM（只用于验证 ducking / loudnorm；非人声）
+ * ------------------------------------------------------------------ */
+
+const bgmSampleRate = 48000;
+const loopFrames = Math.max(1, Math.round(maxFrames / 4));
+const bgmFile = path.join(assetsDir, "demo-bgm.wav");
+writeWav(bgmFile, {
+  sampleRate: bgmSampleRate,
+  channels: 1,
+  samples: synthPad(Math.round((loopFrames * bgmSampleRate) / fps), bgmSampleRate),
+});
 
 const logoFile = path.join(assetsDir, "demo-logo.svg");
 writeDemoLogo(logoFile, spec.theme.palette[2] ?? spec.theme.palette[1] ?? "#FFB020");
 
 /* ------------------------------------------------------------------ *
- * 2. props（只有物理层）
+ * 3. props（只有物理层；素材由 resolver 解析）
  * ------------------------------------------------------------------ */
+
+const voiceAssetId = chapter.measurement.asset.id;
+const bgmAssetId = spec.audio.bgm?.assetId ?? null;
+const logoAssetId = spec.theme.logo?.assetId ?? null;
+
+const assets: AssetResolver = (assetId) => {
+  if (assetId === voiceAssetId) return { src: "assets/demo-voice.wav", file: voiceFile };
+  if (bgmAssetId && assetId === bgmAssetId) return { src: "assets/demo-bgm.wav", file: bgmFile };
+  if (logoAssetId && assetId === logoAssetId) return { src: "assets/demo-logo.svg" };
+  throw new AssetResolverError(
+    "ASSET_NOT_RESOLVED",
+    `demo 没有 assetId ${assetId} 的本地映射`,
+    { assetId },
+  );
+};
 
 const baseProps = specToProps(spec, chapter, {
   maxFrames,
-  audio: { src: voiceAsset.src, file: voiceAsset.file },
-  bgm: bgmAsset ? { src: bgmAsset.src, file: bgmAsset.file } : null,
-  logo: { src: "assets/demo-logo.svg" },
+  assets,
 });
 
 const ratios: Array<{ key: string; size: SizeProps }> =
@@ -100,6 +129,15 @@ const ratios: Array<{ key: string; size: SizeProps }> =
 const screenshots = [{ shotId: "sh02", frame: Math.min(40, maxFrames - 1), tag: "keyword" }];
 const summary: Record<string, unknown> = {
   fixture: fixturePath,
+  voice: {
+    path: voiceInput,
+    source: voiceSource,
+    finalAcceptance: voiceInput === aFixtureVoice,
+  },
+  m1Demo: {
+    mode: m1.mode,
+    substitutions: m1.substitutions,
+  },
   fps,
   seconds,
   durationInFrames: maxFrames,
@@ -107,7 +145,17 @@ const summary: Record<string, unknown> = {
 };
 
 console.log(`fixture: ${path.relative(root, fixturePath)}`);
-console.log(`音轨: ${path.relative(root, voiceAsset.file)} (${voiceAsset.key.slice(0, 19)}…)`);
+if (m1.substitutions.length > 0) {
+  const detail = m1.substitutions
+    .map((item) => `${item.chapterId}/${item.shotId}:${item.from}→${item.to}`)
+    .join(" / ");
+  console.log(`${M1_DEMO_ONLY} · ${M1_RECIPE_SUBSTITUTED}: ${detail}`);
+}
+console.log(
+  `人声: ${path.relative(root, voiceInput)} (${voiceSource}${
+    voiceInput === aFixtureVoice ? " · 最终验收口径" : " · 临时样例，最终验收必须换成 A fixture"
+  })`,
+);
 console.log(`切片: ${maxFrames} 帧（${seconds}s @ ${fps}fps），${baseProps.shots.length} 镜`);
 
 for (const ratio of ratios) {

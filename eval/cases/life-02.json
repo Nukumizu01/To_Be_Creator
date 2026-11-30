@@ -1,0 +1,37 @@
+{
+  "id": "life-02",
+  "domain": "life",
+  "title": "洗完澡为什么会痒",
+  "input": "为什么洗完澡之后皮肤会发痒",
+  "brief": {
+    "targetSeconds": 75,
+    "audience": "换季皮肤敏感的人",
+    "tone": "温和",
+    "aspect": "9:16",
+    "voice": "vp_silverwolf"
+  },
+  "expect": {
+    "chapters": {
+      "min": 1,
+      "max": 1
+    },
+    "durationSec": {
+      "min": 68,
+      "max": 85
+    }
+  },
+  "human": {
+    "ratedAt": "2026-11-28",
+    "rater": "eval-baseline-v1（人工盲评）",
+    "scores": {
+      "topic": 5,
+      "motion": 4,
+      "texture": 4,
+      "style": 4,
+      "creativity": 4,
+      "layout": 4
+    },
+    "note": "水温与皮脂膜讲得具体，结尾给了三个动作。"
+  },
+  "seed": 20261107
+}

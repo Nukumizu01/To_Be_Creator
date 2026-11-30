@@ -3,14 +3,16 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseSpec } from "@video/spec";
 import { specToProps } from "../src/adapters/fromSpec";
+import type { AssetResolver } from "../src/assets";
 import { duckingExpression, speechIntervals } from "../src/pipeline/mix";
+import { applyM1DemoSubstitution } from "../scripts/m1-fixture";
 
 const fixture = new URL("../../spec/fixtures/valid/spec-1ch-60s.json", import.meta.url);
-const spec = parseSpec(JSON.parse(readFileSync(fixture, "utf8")));
+const spec = applyM1DemoSubstitution(parseSpec(JSON.parse(readFileSync(fixture, "utf8")))).spec;
+const assets: AssetResolver = (assetId) => ({ src: `assets/${assetId.slice(7, 15)}.wav` });
 const props = specToProps(spec, spec.chapters[0]!, {
   maxFrames: 450,
-  audio: { src: "assets/demo-voice.wav" },
-  bgm: { src: "assets/demo-bgm.wav" },
+  assets,
 });
 
 test("人声区间：来自词流，单位是秒，按帧合并", () => {
@@ -50,7 +52,7 @@ test("ducking 表达式是 between(t,起,止) 的并集，不含写死秒数", (
 test("两章时区间整体后移，不重置", () => {
   const second = specToProps(spec, spec.chapters[0]!, {
     maxFrames: 450,
-    audio: { src: "assets/demo-voice.wav" },
+    assets,
   });
   const single = speechIntervals([props]);
   const doubled = speechIntervals([props, second]);

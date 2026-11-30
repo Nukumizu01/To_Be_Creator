@@ -8,6 +8,7 @@
  */
 
 import { sampleToFrame, type Chapter, type VideoSpec } from "@video/spec";
+import { assertAssetResolver, resolveAsset, type AssetResolver } from "../assets";
 import type {
   Cue,
   Props,
@@ -20,39 +21,70 @@ import type {
 export interface SpecToPropsOptions {
   /** 只渲切片的前 N 帧（demo 用 15s = 450 帧）；不传则整章。 */
   maxFrames?: number;
-  /** 人声轨：public 相对路径 + 可选绝对路径。 */
-  audio: { src: string; file?: string };
-  bgm?: { src: string; file?: string } | null;
-  logo?: { src: string } | null;
+  /**
+   * `assetId → { src, file? }`。必需：渲染层不实现存储，也不回退到
+   * `public/assets` 猜测路径。缺失或解析失败会抛 AssetResolverError。
+   */
+  assets?: AssetResolver;
   size?: SizeProps;
 }
 
-/**
- * 数据 / 代码两个 recipe 尚未实现（数据/代码可后补），
- * 先用两个已实现 recipe 承载，映射是固定表，不做内容判断。
- */
-const RECIPE_FALLBACK: Record<string, RenderRecipe> = {
-  "talking-card": "talking-card",
-  keyword: "keyword",
-  "data-viz": "keyword",
-  "code-demo": "talking-card",
-};
+/** M1 只实现两套模板；data-viz / code-demo 明确失败，等 M2。 */
+export const M1_RECIPES = ["talking-card", "keyword"] as const satisfies readonly RenderRecipe[];
+
+export class RecipeNotImplementedError extends Error {
+  override name = "RecipeNotImplementedError";
+  readonly code = "RECIPE_NOT_IMPLEMENTED";
+  readonly shotId: string;
+  readonly recipe: string;
+
+  constructor(shotId: string, recipe: string) {
+    super(
+      `RECIPE_NOT_IMPLEMENTED: 镜头 ${shotId} 使用 recipe "${recipe}"；M1 只实现 ${M1_RECIPES.join(" / ")}`,
+    );
+    this.shotId = shotId;
+    this.recipe = recipe;
+  }
+}
+
+/** 严格映射；没有默认分支，未实现就是失败，不做静默降级。 */
+function toRenderRecipe(shot: { id: string; recipe: string }): RenderRecipe {
+  switch (shot.recipe) {
+    case "talking-card":
+      return "talking-card";
+    case "keyword":
+      return "keyword";
+    default:
+      throw new RecipeNotImplementedError(shot.id, shot.recipe);
+  }
+}
 
 export function specToProps(
   spec: VideoSpec,
   chapter: Chapter,
   options: SpecToPropsOptions,
 ): Props {
+  const resolver = assertAssetResolver(options.assets);
   const { fps } = spec.size;
   const { sampleRate, durationSamples } = chapter.measurement.asset;
   const chapterFrames = sampleToFrame(durationSamples, sampleRate, fps);
   const limit = Math.max(1, Math.min(options.maxFrames ?? chapterFrames, chapterFrames));
+
+  const voice = resolveAsset(resolver, chapter.measurement.asset.id, "人声");
+  const bgmAsset = spec.audio.bgm
+    ? resolveAsset(resolver, spec.audio.bgm.assetId, "BGM")
+    : null;
+  const logoAsset = spec.theme.logo
+    ? resolveAsset(resolver, spec.theme.logo.assetId, "Logo")
+    : null;
 
   const shots: ShotProps[] = [];
   for (const shot of chapter.shots) {
     if (shot.startFrame >= limit) continue;
     const duration = Math.min(shot.startFrame + shot.durationInFrames, limit) - shot.startFrame;
     if (duration < 1) continue;
+
+    const recipe = toRenderRecipe(shot);
 
     const words: Word[] = [];
     for (let index = shot.fromWord; index <= shot.toWord; index += 1) {
@@ -79,7 +111,7 @@ export function specToProps(
       id: shot.id,
       from: shot.startFrame,
       durationInFrames: duration,
-      recipe: RECIPE_FALLBACK[shot.recipe] ?? "talking-card",
+      recipe,
       title: shot.title ?? chapter.title,
       ...(shot.kicker ? { kicker: shot.kicker } : {}),
       ...(shot.bullets ? { bullets: shot.bullets } : {}),
@@ -95,10 +127,10 @@ export function specToProps(
     theme: {
       palette: spec.theme.palette,
       font: spec.theme.font,
-      ...(options.logo && spec.theme.logo
+      ...(logoAsset && spec.theme.logo
         ? {
             logo: {
-              src: options.logo.src,
+              src: logoAsset.src,
               placement: spec.theme.logo.placement,
               opacity: spec.theme.logo.opacity,
             },
@@ -112,16 +144,17 @@ export function specToProps(
       },
       ...(spec.theme.motion ? { motion: spec.theme.motion } : {}),
     },
-    audio: options.audio,
-    bgm: options.bgm
-      ? {
-          src: options.bgm.src,
-          ...(options.bgm.file ? { file: options.bgm.file } : {}),
-          gainDb: spec.audio.bgm?.gainDb ?? -18,
-          loop: spec.audio.bgm?.loop ?? true,
-          duckingDb: spec.audio.bgm?.duckingDb ?? -8,
-        }
-      : null,
+    audio: { src: voice.src, ...(voice.file ? { file: voice.file } : {}) },
+    bgm:
+      bgmAsset && spec.audio.bgm
+        ? {
+            src: bgmAsset.src,
+            ...(bgmAsset.file ? { file: bgmAsset.file } : {}),
+            gainDb: spec.audio.bgm.gainDb,
+            loop: spec.audio.bgm.loop,
+            duckingDb: spec.audio.bgm.duckingDb,
+          }
+        : null,
     targetLufs: spec.audio.targetLufs,
     shots,
   };

@@ -1,0 +1,58 @@
+name: eval
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 决策 A：PR 门禁固定在 windows-latest（与生产本机一致，避免字体/Chromium 假红）
+  golden-set-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: install
+        run: pnpm install --frozen-lockfile
+
+      # F（基础设施 Agent）复核点：Chromium 缓存键只跟 lockfile 走；
+      # 若 Remotion 升级后命中旧浏览器，把版本号并入 key。
+      - name: cache chromium
+        uses: actions/cache@v4
+        with:
+          path: packages/render/node_modules/.remotion
+          key: remotion-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: ensure chromium
+        run: pnpm --filter @video/render exec remotion browser ensure
+
+      - name: build spec
+        run: pnpm --filter @video/spec build
+
+      - name: eval gate
+        # CI 只渲 1 条探针控成本；main 夜间可另跑 --render=all
+        run: pnpm eval --gate --render=1
+
+      - name: upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report-windows
+          path: |
+            eval/out/report.md
+            eval/out/report.json
+          if-no-files-found: warn
