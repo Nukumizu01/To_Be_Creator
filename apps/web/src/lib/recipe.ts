@@ -1,55 +1,42 @@
 /**
- * Recipe 降级策略（M1 demo 专用）。
+ * Recipe 前端辅助。
  *
- * spec 有 4 种版式，packages/render 只实现 2 种。口径（与 D 线约定一致）：
- *   - 渲染层**默认拒绝**未实现的版式：`toRenderRecipe("data-viz")` 直接抛错；
- *   - 只有显式传 `M1_DEMO_DEGRADE`（M1 演示）才降级为 keyword，并写入 trace；
- *   - 预览与出片调用**同一个函数、同一份参数**，因此不可能出现“预览图表、出片 keyword”。
+ * 映射本身**不在前端**：唯一来源是 `@video/render` 的 `m1-demo` 子路径（D 维护）。
+ * 预览与出片都调同一个 `m1RenderRecipe(shot.recipe)`，前端不再保留任何映射表，
+ * 避免出现「预览 keyword、出片 talking-card」这类跨端漂移（I-1）。
  *
- * UI 必须显示「M1 暂不支持，已降级」，trace 记 `RECIPE_DEGRADED`。
+ * 只 import 纯子路径：该模块只有 import type + 纯函数，不含 Remotion / Node / ffmpeg。
  */
 
+import { m1RenderRecipe } from "@video/render/m1-demo";
 import type { Recipe, RenderRecipe } from "./contracts";
 
-/** 与 packages/render/src/types.ts 的 RECIPES 一致；这是唯一的原生映射。 */
-const NATIVE_RECIPE: Partial<Record<Recipe, RenderRecipe>> = {
-  "talking-card": "talking-card",
-  keyword: "keyword",
-};
-
-export type DegradePolicy = { allowDegrade: boolean };
-
-/** 唯一允许降级的入口：M1 演示。D 线默认走 toRenderRecipe(recipe) 并拒绝。 */
-export const M1_DEMO_DEGRADE: DegradePolicy = { allowDegrade: true };
-
+/**
+ * 未知 recipe 的显式错误类型。
+ *
+ * `m1RenderRecipe` 对未知值抛普通 Error（D 的口径：不猜映射）；调用方需要
+ * 类型化错误时在边界转成这个类。前端自身不产生映射，因此这里只做类型收窄。
+ */
 export class RecipeUnsupportedError extends Error {
-  constructor(readonly recipe: Recipe) {
-    super(`RECIPE_UNSUPPORTED: 渲染层尚未实现 ${recipe}（默认拒绝；M1 演示需显式 degrade）`);
+  constructor(
+    readonly recipe: string,
+    options?: { cause?: unknown },
+  ) {
+    super(`RECIPE_UNSUPPORTED: 不做映射猜测（${recipe}）`, options);
     this.name = "RecipeUnsupportedError";
   }
 }
 
-/**
- * spec 版式 → 渲染层版式。
- * 未实现且未显式降级时抛错——绝不静默换成别的版式。
- */
-export function toRenderRecipe(recipe: Recipe, policy?: DegradePolicy): RenderRecipe {
-  const native = NATIVE_RECIPE[recipe];
-  if (native) return native;
-  if (!policy?.allowDegrade) throw new RecipeUnsupportedError(recipe);
-  return "keyword";
-}
-
-/** 该版式是否发生了降级（预览/出片都必须用同一个结果）。 */
-export function isDegraded(recipe: Recipe, policy?: DegradePolicy): boolean {
-  return toRenderRecipe(recipe, policy) !== recipe;
+/** 该 recipe 在 M1 是否会被替换成别的模板（映射结果由 D 决定）。 */
+export function isDegraded(recipe: Recipe): boolean {
+  return m1RenderRecipe(recipe) !== recipe;
 }
 
 export function isRecipe(value: string): value is Recipe {
   return value === "talking-card" || value === "keyword" || value === "data-viz" || value === "code-demo";
 }
 
-/** 打字用：让 Record 覆盖全部 4 值，避免新增版式时漏掉。 */
+/** 打字用：Record 覆盖全部 4 值，新增版式时若漏掉会编译失败。 */
 export const RECIPE_COVERAGE: Record<Recipe, true> = {
   "talking-card": true,
   keyword: true,

@@ -576,7 +576,8 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
                 <div className="side-block" style={{ borderTop: 0 }}>
                   <div className="banner-inline">
                     M1 暂不支持 {degradedShots.length} 镜（
-                    {degradedShots.map((shot) => shot.id).join("、")}），已按关键词版式出片；trace 记 RECIPE_DEGRADED。
+                    {degradedShots.map((shot) => shot.id).join("、")}
+                    ），已按 D 的 m1 映射替换模板出片；trace 记 RECIPE_DEGRADED。
                   </div>
                 </div>
               ) : null}

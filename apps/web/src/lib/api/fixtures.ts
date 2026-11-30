@@ -25,7 +25,7 @@ import type {
   VoiceProfile,
   VerifyIssue,
 } from "../contracts";
-import { M1_DEMO_DEGRADE, toRenderRecipe } from "../recipe";
+import { m1RenderRecipe } from "@video/render/m1-demo";
 
 export const SAMPLE_RATE = 48_000;
 export const FPS = 30;
@@ -148,7 +148,7 @@ export function buildChapter(size: { fps: number; width: number; height: number 
     });
 
     segments.push({ id: segId, text: seed.narration, startSample, endSample });
-    const renderRecipe = toRenderRecipe(seed.recipe, M1_DEMO_DEGRADE);
+    const renderRecipe = m1RenderRecipe(seed.recipe);
     shots.push({
       id: `sh${String(index + 1).padStart(2, "0")}`,
       fromWord,

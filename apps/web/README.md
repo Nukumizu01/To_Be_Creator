@@ -123,21 +123,28 @@ apps/web/
 > 类型等价由 tsc 断言，样例载荷由 zod 严格校验（`strictObject` 拒绝多余字段、`superRefine` 拒绝
 > “done 却没 mp4/timeline”）。任一后端契约变化，`pnpm check` 会直接红。
 
-### 3.2 Recipe：spec 4 值 → 渲染层 2 值（预览与出片同一个降级结果）
+### 3.2 Recipe：映射唯一来源是 D 的 `@video/render/m1-demo`
 
-`packages/spec` 有 4 种版式（`talking-card` / `keyword` / `data-viz` / `code-demo`），
-`packages/render` 只实现 2 种。口径与 D 线一致：
+spec 有 4 种版式（`talking-card` / `keyword` / `data-viz` / `code-demo`），`packages/render`
+只实现 2 种。前端**不再保留任何映射表**，逐镜调用 D 的 `m1RenderRecipe`：
 
-- **默认拒绝**：`toRenderRecipe("data-viz")` 抛 `RecipeUnsupportedError`，不静默换版式；
-- **显式降级**：只有传 `M1_DEMO_DEGRADE`（M1 演示）才降为 `keyword`；
-- **同一个结果**：预览与出片都读 `shot.renderRecipe`（在 spec 生成时用同一个函数、同一份参数算好），
-  不可能出现“预览图表、出片 keyword”；`shot.chart / shot.code` 仍保留在 spec 里，M1 不入画；
-- **UI 提示**：画幅内、播放器、时间轴检视都显示「M1 暂不支持，已降级」；
+| spec.recipe | 出片模板（D 的 m1RenderRecipe） |
+|---|---|
+| `talking-card` | `talking-card` |
+| `keyword` | `keyword` |
+| `data-viz` | `keyword` |
+| `code-demo` | **`talking-card`**（不是 keyword，I-1 重点） |
+
+- **同源**：`shot.renderRecipe` 在 spec 生成时由 `m1RenderRecipe(shot.recipe)` 定死，
+  `shot.degraded = renderRecipe !== recipe`；预览（`StageView`）与出片（mock 入队 / 真接口适配）
+  都读这两个字段，不存在“预览 keyword、出片 talking-card”。
+- **未知 recipe**：D 的函数直接抛错（不猜映射）；前端 `RecipeUnsupportedError` 仅作为类型化错误出口。
+- **UI**：画幅内、播放器、时间轴检视显示「M1 暂不支持，已降级」。
 - **trace**：出片时记 `RECIPE_DEGRADED`（`src/lib/trace.ts`，含 jobId / shotId / from / to / policy），
-  评测面板会列出降级镜头。
+  `to` 与 D 的映射逐条一致；评测面板列出降级镜头。
 
-测试覆盖：默认拒绝（抛错）、显式降级落在 render 白名单、每镜 `renderRecipe` 与
-`toRenderRecipe(recipe, M1_DEMO_DEGRADE)` 完全一致、`degraded` 标记与 trace 条数。
+测试覆盖：4 条映射逐条对齐 D（含 `code-demo → talking-card`）、未知 recipe 抛错、
+每镜 `renderRecipe` 与 `m1RenderRecipe(recipe)` 一致、`degraded` 标记、trace 条数与 `to` 字段。
 
 ---
 
@@ -200,6 +207,7 @@ GET   /voices
 | `@types/react` / `@types/react-dom` | dev | 同上 |
 | `@types/node` | dev | 契约测试里构造 `Chapter` 需要 node 类型；`check:contract` 的 tsconfig 用它 |
 | `@video/spec` | dev | 契约测试直接用官方 `resolveChapterShots` 复核 mock 帧号（铁律 1），不自己重算；仅测试与生成器使用，运行时不打包 |
+| `@video/render` | runtime | M1 的 recipe 映射唯一来源：只 import `@video/render/m1-demo` 这个纯子路径（仅 `import type` + 纯函数），**不引入 Remotion / Node / ffmpeg**；Vite 产物里没有 remotion 相关代码 |
 | `tsx` | dev | `node --test` 直接跑 `.ts` 测试，与 `packages/*` 一致，不额外引入测试框架 |
 
 **没有**引入 UI 组件库、图标库、状态管理库、请求库、日期库：视觉来自自有 CSS 令牌，
