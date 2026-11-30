@@ -154,6 +154,8 @@ class Cdp {
       return true;
     })()`);
     if (!clicked) throw new Error(`找不到可点击元素：${text}`);
+    // 等 React 提交 + 浏览器绘制，避免截到上一帧的选中态
+    await sleep(350);
   }
 
   async scrollTo(text) {
@@ -182,6 +184,7 @@ class Cdp {
   }
 
   async shot(name) {
+    await sleep(150);
     const { data } = await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     const file = join(OUT, `${name}.png`);
     writeFileSync(file, Buffer.from(data, "base64"));
@@ -223,6 +226,12 @@ async function main() {
 
   await cdp.scrollToSelector(".player");
   await cdp.shot("03b-player-portrait");
+
+  // 四种版式：talking-card / keyword 已在上面，这里看 data-viz 与 code-demo
+  await cdp.click("信里数过的四季");
+  await cdp.shot("03c-recipe-data-viz");
+  await cdp.click("一行决定");
+  await cdp.shot("03d-recipe-code-demo");
 
   await cdp.scrollTo("时间轴检视");
   await cdp.shot("04-timeline-inspector");
@@ -268,6 +277,7 @@ async function main() {
 
   await cdp.goto(`${BASE}/#/dev/overflow`);
   await cdp.waitText("测量结果", 20000);
+  await cdp.shot("11-overflow-top");
   await cdp.scrollToId("measure");
   await cdp.shot("11-overflow-check");
   const report = await cdp.eval("JSON.stringify(window.__overflowReport ?? null)");

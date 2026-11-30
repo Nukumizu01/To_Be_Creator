@@ -207,6 +207,8 @@
 | 积分明细表 `UsageTable` | `.tbl` + `.tbl-card` | 时间、模型、tokens、积分、余额 |
 | 音色选择 `VoicePicker` | `.mv-row` + `.avatar` | 1080p / 9:16 与音色同页 |
 | 画幅切换 `RatioPicker` | `.ratio` / `.ratios` | 只保留 16:9 与 9:16（design §14 v1 矩阵） |
+| 数据图 `ChartView` | `.stage` 内的 cqw 柱状图 | spec 的 `data-viz` 版式；渲染层暂未实现，预览自己画 |
+| 代码演示 `CodeView` | `.stage-code` + `--f-mono` | spec 的 `code-demo` 版式；同上 |
 
 ---
 

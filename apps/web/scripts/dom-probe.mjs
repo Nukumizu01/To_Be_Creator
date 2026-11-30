@@ -9,9 +9,13 @@ import http from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [url, ...selectors] = process.argv.slice(2);
+const RAW_ARGS = process.argv.slice(2);
+const url = RAW_ARGS[0];
+const EVAL_INDEX = RAW_ARGS.indexOf("--eval");
+const EVAL_EXPR = EVAL_INDEX >= 0 ? RAW_ARGS[EVAL_INDEX + 1] : null;
+const selectors = RAW_ARGS.slice(1).filter((arg) => arg !== EVAL_EXPR && !arg.startsWith("--"));
 if (!url) {
-  console.error("用法：node scripts/dom-probe.mjs <url> [selector...]");
+  console.error("用法：node scripts/dom-probe.mjs <url> [selector...] [--eval <js>]");
   process.exit(1);
 }
 
@@ -89,6 +93,13 @@ async function main() {
   await send("Page.navigate", { url });
   await sleep(2500);
 
+  const evalIndex = process.argv.indexOf("--eval");
+  if (evalIndex !== -1 && EVAL_EXPR) {
+    const value = await evaluate(EVAL_EXPR);
+    console.log("eval →", JSON.stringify(value));
+    await sleep(500);
+  }
+
   const report = await evaluate(`(() => {
     const out = [];
     for (const selector of ${JSON.stringify(selectors)}) {
@@ -98,6 +109,7 @@ async function main() {
         out.push({
           selector,
           cls: el.className,
+          text: (el.textContent || "").trim().slice(0, 40),
           top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height),
           overflow: s.overflow, display: s.display, position: s.position,
           scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
@@ -110,8 +122,13 @@ async function main() {
 }
 
 main()
-  .catch((error) => console.error("✗", error.message))
+  .catch((error) => {
+    console.error("✗", error.message);
+    browser.kill();
+    process.exitCode = 1;
+  })
   .finally(() => {
     ws?.close();
     browser.kill();
+    setTimeout(() => process.exit(process.exitCode ?? 0), 200);
   });

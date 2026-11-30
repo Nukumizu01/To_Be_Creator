@@ -10,10 +10,13 @@
 
 import type {
   Brief,
+  Chart,
+  CodeBlock,
   CritiqueSummary,
   Outline,
   ProjectSummary,
   Question,
+  Recipe,
   SpecChapter,
   SpecSegment,
   SpecShot,
@@ -85,8 +88,10 @@ interface ShotSeed {
   title: string;
   kicker: string;
   narration: string;
-  recipe: "talking-card" | "keyword";
+  recipe: Recipe;
   bullets?: string[];
+  chart?: Chart;
+  code?: CodeBlock;
 }
 
 /** 十二个镜头 × 五秒 = 六十秒；每镜旁白约二十字（约 4.0 字/秒）。 */
@@ -94,12 +99,14 @@ const SHOT_SEEDS: ShotSeed[] = [
   { title: "雨落在铁皮顶上", kicker: "一 · 站台", narration: "雨先落在铁皮顶上，声音很密。", recipe: "keyword", bullets: ["铁皮顶", "雨声很密", "灯还没亮"] },
   { title: "她把信按进内袋", kicker: "一 · 站台", narration: "她把那封信按进外套内袋，怕它淋湿。", recipe: "talking-card" },
   { title: "末班车十一分钟", kicker: "一 · 站台", narration: "站牌写着末班车还有十一分钟。", recipe: "keyword", bullets: ["十一分钟", "空站台", "风穿过长椅"] },
-  { title: "邮戳是三年前", kicker: "二 · 那封信", narration: "信封上的邮戳是三年前，边缘已经发白。", recipe: "talking-card" },
+  { title: "信里数过的四季", kicker: "二 · 那封信", narration: "信里数过四季，每一季都写下了天气。", recipe: "data-viz",
+    chart: { type: "bar", unit: "次", series: [{ label: "春", value: 12 }, { label: "夏", value: 18 }, { label: "秋", value: 9 }, { label: "冬", value: 15 }] } },
   { title: "她一直没拆", kicker: "二 · 那封信", narration: "她一直没拆，像在等一个更合适的晚上。", recipe: "talking-card" },
   { title: "站牌在响", kicker: "二 · 那封信", narration: "风把站牌吹得轻轻响，像有人在催。", recipe: "keyword", bullets: ["风", "站牌轻响", "雨小了"] },
   { title: "车来了", kicker: "三 · 车来了", narration: "车来了，灯从雨里慢慢推近。", recipe: "keyword", bullets: ["进站", "灯光推近", "水汽升起"] },
   { title: "有人也在等", kicker: "三 · 车来了", narration: "车窗里有人也在等，手里拎着同样的伞。", recipe: "talking-card" },
-  { title: "车又走了", kicker: "三 · 车来了", narration: "她没有上车，车又慢慢走远。", recipe: "talking-card" },
+  { title: "一行决定", kicker: "三 · 车来了", narration: "她没有上车，只在便签里写下一行，又删掉。", recipe: "code-demo",
+    code: { language: "ts", snippet: "if (lastBus) {\n  stay();\n} else {\n  wait();\n}" } },
   { title: "字迹被雨晕开", kicker: "四 · 拆信", narration: "她终于拆开信，字迹被雨水晕开一小片。", recipe: "talking-card" },
   { title: "她笑了一下", kicker: "四 · 拆信", narration: "她读完，抬头笑了一下，没有出声。", recipe: "keyword", bullets: ["读完", "笑了一下", "没有出声"] },
   { title: "空站台", kicker: "四 · 拆信", narration: "镜头停在空站台上，雨还在下。", recipe: "keyword", bullets: ["空站台", "雨还在下", "灯熄灭"] },
@@ -148,6 +155,8 @@ export function buildChapter(size: { fps: number; width: number; height: number 
       title: seed.title,
       kicker: seed.kicker,
       ...(seed.bullets ? { bullets: seed.bullets } : {}),
+      ...(seed.chart ? { chart: seed.chart } : {}),
+      ...(seed.code ? { code: seed.code } : {}),
       startFrame: frameAt(startSample, size.fps),
       durationInFrames: frameAt(endSample, size.fps) - frameAt(startSample, size.fps),
     });

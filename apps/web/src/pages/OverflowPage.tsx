@@ -59,7 +59,9 @@ export function OverflowPage() {
         let overflowY = 0;
         let clipped = false;
         const measured: { cls: string; sh: number; ch: number }[] = [];
-        const parts = stage.querySelectorAll<HTMLElement>(".stage-title, .stage-body, .stage-bullets, .stage-caption");
+        const parts = stage.querySelectorAll<HTMLElement>(
+          ".stage-title, .stage-body, .stage-bullets, .stage-caption, .stage-chart, .stage-code",
+        );
         for (const part of parts) {
           const rect = part.getBoundingClientRect();
           overflowX = Math.max(overflowX, inner.left - rect.left, rect.right - inner.right);

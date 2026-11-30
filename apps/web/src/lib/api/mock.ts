@@ -459,13 +459,28 @@ export const mockApi = {
   async resume(threadId: string, resume: Resume): Promise<RunResult> {
     const thread = store.threads[threadId];
     if (!thread) throw new Error("会话不存在");
-    const key = resume.idempotencyKey;
-    if (thread.applied.includes(key)) {
+    const key = resume.kind === "render" ? "" : resume.idempotencyKey;
+    if (resume.kind !== "render" && thread.applied.includes(key)) {
       return { status: "interrupt", thread: snapshot(thread) };
     }
     await sleep(600);
 
     try {
+      if (resume.kind === "render") {
+        // 只由 worker 签名回调；mock 里用这份 resume 推进时间线，不读 mp4 字节。
+        if (resume.status === "failed") {
+          aiMessage(thread, `渲染失败：${resume.error ?? "未知错误"}。草稿与已确认内容都保留，可以直接重试。`);
+          save();
+          return { status: "aborted", thread: snapshot(thread), message: "渲染失败" };
+        }
+        thread.renderMaterialized = false;
+        thread.renderStartedAt = Date.now() - RENDER_MS - 1;
+        thread.spec = null;
+        const done = snapshot(thread);
+        save();
+        return { status: "completed", thread: done, message: "渲染完成" };
+      }
+
       if (resume.kind === "brief") {
         applyBriefEdits(thread, resume.edits);
         const draftBrief = { ...thread.brief! };

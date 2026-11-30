@@ -138,7 +138,7 @@ export function RechargeGate({ blocked, onRecharge }: { blocked: BlockedState; o
 interface BriefQuestion {
   field: FieldKey;
   question: string;
-  options: [string, string];
+  options: string[];
 }
 
 export function BriefCard({

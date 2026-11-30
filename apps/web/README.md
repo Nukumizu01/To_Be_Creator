@@ -21,11 +21,14 @@ pnpm --filter @video/web preview    # 预览构建产物（4173）
 测试与守卫：
 
 ```bash
-pnpm --filter @video/web test          # 14 条：格式化 / 帧闭合 / 三个确认点 / 幂等 / 余额不足
+pnpm --filter @video/web test          # 22 条：契约对齐 / 版式降级 / 格式化 / 帧闭合 / 三个确认点 / 幂等 / 余额不足
 pnpm --filter @video/web typecheck
-pnpm --filter @video/web check         # 令牌守卫 + 文案守卫（不含内部节点名）
+pnpm --filter @video/web check         # 令牌守卫 + 文案守卫 + 契约双向断言
 pnpm --filter @video/web exec node scripts/demo-shots.mjs http://localhost:4173
 ```
+
+`test` 的 `pretest` 与 `check:contract` 会先构建 `@video/spec`：契约对齐测试直接用
+官方 `resolveChapterShots` 复核 mock 的帧号，所以不能让 spec 走源码猜测。
 
 `demo-shots.mjs` 用本机 Edge 无头模式真实点击按钮，走完三个确认点，截图写到
 `apps/web/screenshots/`（该目录不入库）。
@@ -42,7 +45,8 @@ pnpm --filter @video/web exec node scripts/demo-shots.mjs http://localhost:4173
 | `?reset=1&seed=low#/agent/th_rain_neon` | 低余额（点「确认需求」触发充值闸门） |
 
 `#/dev/overflow` 是排版自检页：用同一套 cqw 排版渲染 12 镜 × 2 画幅，逐镜测量
-文字是否越界或被截断，结果同时挂到 `window.__overflowReport`。
+标题/正文/要点/字幕/图表/代码块是否越界或被截断，结果同时挂到 `window.__overflowReport`。
+当前 **24/24 通过**。
 
 ---
 
@@ -107,6 +111,30 @@ apps/web/
   草稿、消息、已确认内容都不动，充值后拿同一个 `resume` 续跑（幂等键不变）。
 - 每条 AI 消息带 token 与积分；顶栏余额实时刷新。
 
+### 3.1 契约对齐（与 `apps/agent/src/contracts.ts` 一致）
+
+| 前端 | 后端来源 | 校验方式 |
+|---|---|---|
+| `AgentInterrupt`（3 个 kind） | `contracts.ts` 判别联合 | `test/contracts.parity.ts` 双向赋值（`pnpm check:contract`）+ `AgentInterruptSchema.parse` |
+| `Resume` = brief / outline / **render** | `ResumeSchema` | 同上；render 只收 worker 形状（done 必带 mp4+timeline） |
+| `Brief` / `Question` / `Outline` / `*Edits` | `schemas.ts` 的 `z.infer` | 同上（含 `options: string[]` 与 `idempotencyKey` 必填） |
+| `TimelineEntry` | `contracts.ts` | 双向赋值（shotId + 整数采样点） |
+
+> 类型等价由 tsc 断言，样例载荷由 zod 严格校验（`strictObject` 拒绝多余字段、`superRefine` 拒绝
+> “done 却没 mp4/timeline”）。任一后端契约变化，`pnpm check` 会直接红。
+
+### 3.2 Recipe：spec 4 值 → 渲染层 2 值
+
+`packages/spec` 有 4 种版式（`talking-card` / `keyword` / `data-viz` / `code-demo`），
+`packages/render` 目前只实现 2 种。前端不崩的口径：
+
+- `src/lib/recipe.ts` 的 `RENDER_RECIPE` 做**显式降级**：`data-viz`、`code-demo` → `keyword`；
+  `RECIPE_DEGRADED` 标记是否发生降级（供日志/评测）。
+- 预览层（`StageView`）对 4 种版式分别渲染：数据图按 `chart.series` 画柱状图、代码演示按
+  `code.snippet` 画代码块，不需要等待渲染层补齐。
+- 测试覆盖：`RecipeSchema.options` 与 `RENDER_RECIPE` 的键集合必须相等；映射结果必须落在
+  `packages/render` 的 `RECIPES` 白名单内；mock 12 镜必须包含全部 4 种版式。
+
 ---
 
 ## 4. mock → 真接口
@@ -118,15 +146,27 @@ const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 export const api = baseUrl ? createHttpApi(baseUrl) : wrapMock();
 ```
 
-真接口路径（`src/lib/api/http.ts`）：
+- `VITE_API_BASE`：真实服务根地址（不含末尾 `/` 也行，代码会去掉）。未设置时 100% 走 mock。
+- 目前**没有**可联调的服务端：`apps/agent` 只有进程内 `AgentRuntime`，HTTP 层等 J 的 server。
+  前端只提供适配层 `src/lib/api/http.ts`，页面代码不感知 mock/live。
+
+### 4.1 `/threads` 端点清单（适配层已按此实现）
+
+| 方法 | 路径 | 用途 | 请求 / 响应要点 |
+|---|---|---|---|
+| `POST` | `/threads` | 开新会话（首轮对话） | `{ input: string }` → `RunResult` |
+| `GET` | `/threads/:id` | 拉会话快照（含消息、interrupt、spec、issues、estimates） | `ThreadSnapshot` |
+| `POST` | `/threads/:id/resume` | 三个确认点的 resume | `{ resume: Resume }` → `RunResult`（`insufficient` 时带 required/balance） |
+| `POST` | `/threads/:id/render/confirm` | 用户确认成片（收尾） | `RunResult` |
+| `POST` | `/threads/:id/fix` | 「指出问题」→ 定点修复 | `{ prompt, issueId? }` → `RunResult` |
+
+配套端点：
 
 ```
 GET   /me                 GET  /settings      PATCH /settings
 GET   /usage              POST /billing/topup
 GET   /projects           GET  /assets        POST /assets (multipart)   DELETE /assets/:id
 GET   /voices
-GET   /threads/:id        POST /threads       POST /threads/:id/resume
-POST  /threads/:id/render/confirm             POST /threads/:id/fix
 ```
 
 后端 ledger 里的 `node` 只在这里映射成对外的 `stage`（`understand/outline/script/shots/review/fix`），
@@ -154,6 +194,8 @@ POST  /threads/:id/render/confirm             POST /threads/:id/fix
 | `@vitejs/plugin-react` | dev | JSX 转换与 Fast Refresh；无此插件 vite 只能跑纯 TS |
 | `typescript` | dev | 契约必须编译期校验（interrupt 判别联合、spec 字段） |
 | `@types/react` / `@types/react-dom` | dev | 同上 |
+| `@types/node` | dev | 契约测试里构造 `Chapter` 需要 node 类型；`check:contract` 的 tsconfig 用它 |
+| `@video/spec` | dev | 契约测试直接用官方 `resolveChapterShots` 复核 mock 帧号（铁律 1），不自己重算；仅测试与生成器使用，运行时不打包 |
 | `tsx` | dev | `node --test` 直接跑 `.ts` 测试，与 `packages/*` 一致，不额外引入测试框架 |
 
 **没有**引入 UI 组件库、图标库、状态管理库、请求库、日期库：视觉来自自有 CSS 令牌，

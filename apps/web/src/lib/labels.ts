@@ -26,4 +26,6 @@ export const SEVERITY_TAG: Record<VerifyIssue["severity"], string> = {
 export const RECIPE_LABEL: Record<Recipe, string> = {
   "talking-card": "口播大字",
   keyword: "关键词",
+  "data-viz": "数据图",
+  "code-demo": "代码演示",
 };

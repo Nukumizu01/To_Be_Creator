@@ -2,10 +2,16 @@
  * 前端只消费这些契约；来源是 apps/agent 的 interrupt/resume 契约（design §8.5）
  * 与 packages/spec 的 VideoSpec（v0.3）。前端不推导时间，只展示后端给的
  * 采样点 / 帧号（铁律 1：时间只有整数采样点，帧是派生量）。
+ *
+ * 对齐关系（test/contract-parity.test.ts + test/tsconfig.contracts.json 双向断言）：
+ *   Brief / Question / Outline / OutlineEdits / AgentInterrupt / Resume
+ *     ≡ apps/agent/src/contracts.ts 的 z.infer 结果
+ *   Recipe ≡ packages/spec/src/chapter.ts 的 Recipe（4 值）
+ *   渲染层只认 2 值，降级映射见 lib/recipe.ts
  */
 
 /* ------------------------------------------------------------------ *
- * 对话阶段
+ * 对话阶段（apps/agent/src/schemas.ts）
  * ------------------------------------------------------------------ */
 
 export type BriefField = "topic" | "duration" | "tone" | "audience";
@@ -20,12 +26,15 @@ export interface Brief {
 export interface Question {
   field: BriefField;
   question: string;
-  /** 恰好两个建议；隐含第三个选项“你定”。 */
-  options: [string, string];
+  /** 后端是 z.array(...).length(2)，类型上即 string[]；界面按前两个渲染 + “你定”。 */
+  options: string[];
 }
 
+/** `sec01` 形式的章节 id（后端用正则约束，这里保留字面量形状便于收窄）。 */
+export type SectionId = string;
+
 export interface OutlineSection {
-  id: string;
+  id: SectionId;
   title: string;
   points: string[];
   durationSec: number;
@@ -42,7 +51,7 @@ export interface Outline {
 
 export type AgentInterrupt =
   | { kind: "confirm_brief"; brief: Brief; questions: Question[] }
-  | { kind: "confirm_outline"; outline: Outline; editableSections: string[] }
+  | { kind: "confirm_outline"; outline: Outline; editableSections: SectionId[] }
   | { kind: "await_render"; jobId: string; progress: number };
 
 export type ConfirmCardKind = "brief" | "outline" | "render";
@@ -58,6 +67,7 @@ export function cardKindOf(interrupt: AgentInterrupt): ConfirmCardKind {
   }
 }
 
+/** 对应后端 BriefPatchSchema（全部可选）。 */
 export interface BriefEdits {
   topic?: string;
   durationSec?: number;
@@ -65,27 +75,57 @@ export interface BriefEdits {
   audience?: string;
 }
 
+/** 对应后端 OutlinePatchSchema.sections[i]（最多 6 节）。 */
 export interface OutlineEditSection {
-  id: string;
+  id: SectionId;
   title?: string;
   points?: string[];
 }
 
+/** 对应后端 OutlinePatchSchema。 */
 export interface OutlineEdits {
   instruction?: string;
   title?: string;
   sections?: OutlineEditSection[];
 }
 
-export type Resume =
-  | { kind: "brief"; approved: boolean; edits?: BriefEdits; idempotencyKey: string }
-  | { kind: "outline"; approved: boolean; edits?: OutlineEdits; idempotencyKey: string };
+/** 对应后端 TimelineEntrySchema：时间戳一律整数采样点。 */
+export interface TimelineEntry {
+  shotId: string;
+  startSample: number;
+  endSample: number;
+}
+
+export type BriefResume = {
+  kind: "brief";
+  approved: boolean;
+  edits?: BriefEdits;
+  idempotencyKey: string;
+};
+
+export type OutlineResume = {
+  kind: "outline";
+  approved: boolean;
+  edits?: OutlineEdits;
+  idempotencyKey: string;
+};
+
+/** render 只由 worker 签名回调，前端不构造；保留完整形状以对齐契约。 */
+export type RenderResume = {
+  kind: "render";
+  status: "done" | "failed";
+  mp4?: string;
+  timeline?: TimelineEntry[];
+  error?: string;
+};
+
+export type Resume = BriefResume | OutlineResume | RenderResume;
 
 /* ------------------------------------------------------------------ *
- * Spec（预览/检视只读投影）
+ * Spec（预览/检视只读投影；Recipe 与 packages/spec 一致，共 4 值）
  * ------------------------------------------------------------------ */
 
-export type Recipe = "talking-card" | "keyword";
+export type Recipe = "talking-card" | "keyword" | "data-viz" | "code-demo";
 
 export interface SpecWord {
   t: string;
@@ -101,6 +141,26 @@ export interface SpecSegment {
   endSample: number;
 }
 
+/** 对应 spec 的 ChartSchema。 */
+export interface Chart {
+  type: "bar" | "line" | "pie";
+  unit?: string;
+  series: { label: string; value: number }[];
+}
+
+/** 对应 spec 的 CodeSchema。 */
+export interface CodeBlock {
+  language: string;
+  snippet: string;
+}
+
+/** 对应 spec 的 ShotImageSchema。 */
+export interface ShotImage {
+  assetId: string;
+  fit: "cover" | "contain";
+  focalPoint?: { x: number; y: number };
+}
+
 export interface SpecShot {
   id: string;
   fromWord: number;
@@ -109,6 +169,9 @@ export interface SpecShot {
   title: string;
   kicker?: string;
   bullets?: string[];
+  chart?: Chart;
+  code?: CodeBlock;
+  image?: ShotImage;
   startFrame: number;
   durationInFrames: number;
 }

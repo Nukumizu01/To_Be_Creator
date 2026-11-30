@@ -12,7 +12,11 @@ export function App() {
   const [hash, setHash] = useState(currentHash());
 
   useEffect(() => {
-    const onChange = () => setHash(currentHash());
+    const onChange = () => {
+      setHash(currentHash());
+      // 路由切换回到顶部：参考稿对非工作台页面也是这个行为
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);

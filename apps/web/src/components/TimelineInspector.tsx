@@ -8,16 +8,12 @@ import type { SpecShot, VideoSpecView, VerifyIssue } from "../lib/contracts";
 import { Icon } from "./Icon";
 import { StageView } from "./StageView";
 import { shotAt, timecode } from "./Player";
+import { RECIPE_LABEL } from "../lib/labels";
 
 const SEVERITY_TAG: Record<VerifyIssue["severity"], { cls: string; label: string }> = {
   error: { cls: "rose", label: "阻断" },
   warn: { cls: "amber", label: "提醒" },
   info: { cls: "sky", label: "参考" },
-};
-
-const RECIPE_LABEL: Record<SpecShot["recipe"], string> = {
-  "talking-card": "口播大字",
-  keyword: "关键词",
 };
 
 export function TimelineInspector({

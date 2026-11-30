@@ -6,7 +6,7 @@
  */
 
 import type { CSSProperties } from "react";
-import type { SpecShot, SpecWord } from "../lib/contracts";
+import type { Chart, CodeBlock, SpecShot, SpecWord } from "../lib/contracts";
 import { Icon } from "./Icon";
 
 function rgbaLike(hex: string, alpha: number): string {
@@ -69,7 +69,9 @@ export function StageView({
       <div className={`stage ${portrait ? "is-portrait" : ""}`} style={style}>
         {shot.kicker ? <p className="stage-kicker">{shot.kicker}</p> : null}
         <h3 className="stage-title">{shot.title}</h3>
-        {shot.bullets && shot.bullets.length > 0 ? (
+        {shot.recipe === "data-viz" && shot.chart ? <ChartView chart={shot.chart} /> : null}
+        {shot.recipe === "code-demo" && shot.code ? <CodeView code={shot.code} /> : null}
+        {shot.recipe !== "data-viz" && shot.recipe !== "code-demo" && shot.bullets && shot.bullets.length > 0 ? (
           <ul className="stage-bullets">
             {shot.bullets.map((bullet) => (
               <li key={bullet}>{bullet}</li>
@@ -100,6 +102,45 @@ export function StagePlaceholder({ label, ratio }: { label: string; ratio: strin
         </span>
         <Icon name="film" size={28} />
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * data-viz / code-demo：spec 有这 4 种版式，预览必须都画得出来。
+ * 渲染层只支持 2 种，交给 Remotion 前用 lib/recipe.ts 显式降级。
+ * ------------------------------------------------------------------ */
+
+export function ChartView({ chart }: { chart: Chart }) {
+  const max = Math.max(1, ...chart.series.map((item) => Math.abs(item.value)));
+  return (
+    <div className="stage-chart" role="img" aria-label={`${chart.type} 图表，${chart.series.length} 项`}>
+      <div className="stage-bars">
+        {chart.series.map((item) => (
+          <div className="stage-bar-col" key={item.label}>
+            <span className="stage-bar-val num">{item.value}</span>
+            <span className="stage-bar-track">
+              <span
+                className="stage-bar"
+                style={{ height: `${Math.max(6, Math.round((Math.abs(item.value) / max) * 100))}%` }}
+              />
+            </span>
+            <span className="stage-bar-lbl">{item.label}</span>
+          </div>
+        ))}
+      </div>
+      {chart.unit ? <span className="stage-chart-unit">单位：{chart.unit}</span> : null}
+    </div>
+  );
+}
+
+export function CodeView({ code }: { code: CodeBlock }) {
+  return (
+    <div className="stage-code">
+      <span className="stage-code-lang">{code.language}</span>
+      <pre>
+        <code>{code.snippet}</code>
+      </pre>
     </div>
   );
 }
