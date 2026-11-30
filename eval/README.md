@@ -208,3 +208,5 @@ pnpm eval --producer=live --render=all --record --split-date=2026-12-08 --accept
 - **token/积分为 0** 是这一层的正常值（不调 LLM）；接入 `live` 后由 ledger 填。
 - 一致性是抽样 5 帧 + 总帧数 + props 哈希；逐帧全量比对在 `packages/render` 的 `verify:frames` 里做（450/450），不在每次 CI 里跑。
 - 渲染耗时是固定探针，不是 60s 全片；跨机器耗时回归需 `--timing-baseline` + 合适的 `timeFactor`。
+- 渲染探针使用 **eval 自己的** `eval/out/render/<case>/public` 作为 `publicDir`（D 的契约：public 内容参与 bundle 缓存键）；
+  `AssetResolver` 只映射人声 / Logo，未知 assetId 或 BGM 一律显式 `AssetResolverError`，不回退 `public/assets` 猜测。

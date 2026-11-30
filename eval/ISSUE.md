@@ -55,19 +55,18 @@
 
 ## 二、请求其它 Agent（未直接改）
 
-### 1. 请求渲染 Agent：给 `runProject` / `renderChapter` 一个 `scale` 或 `publicDir` 参数
+### 1. ~~请求渲染 Agent：给 `runProject` / `renderChapter` 一个 `scale` 或 `publicDir` 参数~~（已由 D 落地）
 
-现状：`Electron`/Remotion 的 `staticFile()` 只从 **bundle 的 `public/`** 取资源；
-评测为了不写 `packages/render/public/`，只能把探针 wav/logo 写进
-`eval/out/**/.cache/bundle-*/public/assets/`（bundle 缓存目录，运行后即删）。
-这依赖「bundle 缓存键不含 public」的实现细节，属于隐性耦合。
+D 已提供：
 
-建议（任一）：
+- `specToProps(spec, chapter, { maxFrames, assets })`，`assets` 是必需的 `AssetResolver`；
+- `ensureBundle({ publicDir })`，publicDir 内容参与 bundle 缓存键；
+- `runProject({ publicDir })` 三处（preview / render / repeat）都透传。
 
-- `runProject({ publicDir })` 真正透传给 `renderMedia` 的 `publicDir`；
-- 或在 `renderShotFile` / `renderStill` 加 `publicDir` 选项。
-
-在落地前，评测侧保持现有做法并标注为临时。
+评测侧现在用 **eval 自己的** `eval/out/render/<case>/public`，不再读写 `packages/render/public`；
+未知 assetId / BGM 由 `createProbeAssetResolver` 显式抛 `AssetResolverError`，不回退路径猜测。
+回归测试：`eval/test/render-public.test.ts`（临时改名 render/public 后仍能渲染）、
+`eval/test/assets.test.ts`（audio / logo / 未知 id / BGM / 缺 resolver）。
 
 ### 2. 请求基础设施 Agent：CI 上跑渲染的预算
 
