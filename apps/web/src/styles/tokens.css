@@ -1,0 +1,189 @@
+/* VibeVideo — 设计令牌（唯一允许出现颜色字面量的文件）
+ *
+ * 来源：前端样式参考/tobecreator-ui/{styles,styles-p1,styles-p2}.css
+ * 规则：
+ *  1. 其它 CSS/TSX 只许用 var(--*)；颜色字面量只在本文件出现（scripts/check-tokens.mjs 强制）。
+ *  2. 半透明一律用 color-mix(in srgb, var(--token) N%, transparent) 派生，不新增色值。
+ *  3. 画幅内的字号必须用 cqw/clamp（design §14：模板必须响应式）。
+ */
+
+@font-face {
+  font-family: "TBC Serif";
+  src: local("Noto Serif SC"), local("Songti SC"), local("SimSun");
+  font-weight: 300 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TBC Sans";
+  src: local("Noto Sans SC"), local("PingFang SC"), local("Microsoft YaHei");
+  font-weight: 300 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* ---------- 色板：语义 ---------- */
+  --bg: #F3F0F7;
+  --surface: color-mix(in srgb, #FFFFFF 72%, transparent);
+  --surface-solid: #FFFFFF;
+  --ink: #1E1A2E;
+  --ink-hover: #2E2843;
+  --ink-2: #5C5670;
+  --ink-3: #9893A8;
+  --line: color-mix(in srgb, var(--ink) 8%, transparent);
+  --line-2: color-mix(in srgb, var(--ink) 15%, transparent);
+  --violet: #6C56E6;
+  --violet-hi: #8A79F2;
+  --violet-ink: #4B38C4;
+  --violet-soft: #E9E4FD;
+  --violet-grad-a: #7C69F0;
+  --violet-grad-b: #5B45DC;
+  --peach: #F4B9A0;
+  --rose: #F2C4D5;
+  --sky: #BFDDF5;
+  --mint: #C5E8D6;
+  --butter: #F5E0A8;
+  --danger: #C9485F;
+  --danger-soft: #FBE3E8;
+
+  /* ---------- 色板：点缀底/字（原 .tag.*） ---------- */
+  --tint-mint: #DDF2E7;
+  --tint-mint-ink: #2E6B4E;
+  --tint-peach: #FBE0D3;
+  --tint-peach-ink: #8A4A2E;
+  --tint-rose: #F8DCE7;
+  --tint-rose-ink: #8A3D60;
+  --tint-amber: #FBEFCB;
+  --tint-amber-ink: #7A5A12;
+  --tint-sky: #DCEEFB;
+  --tint-sky-ink: #285E86;
+
+  /* ---------- 画框/代码/连线 ---------- */
+  --frame-ink: #2A2440;
+  --coin-ink: #7A4A1E;
+  --code-bg: #211D33;
+  --code-ink: #D9D3F2;
+  --code-dim: #8F87B3;
+  --wire: #9C8AF2;
+  --port: #B9B1D3;
+  --zone-top: #F7F4FB;
+  --zone-bottom: #EEE9F6;
+  --canvas-dot: #D8D3E4;
+
+  /* ---------- 字体 ---------- */
+  --f-display: "TBC Serif", "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --f-ui: "TBC Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-mono: Consolas, "Cascadia Mono", monospace;
+
+  /* ---------- 字号档位（屏幕 UI；画幅内用 cqw） ---------- */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 15px;
+  --fs-lg: 16px;
+  --fs-lg2: 17px;
+  --fs-xl: 18px;
+  --fs-2xl: 20px;
+  --fs-3xl: 22px;
+  --fs-4xl: 24px;
+  --fs-5xl: 28px;
+  --fs-5xl2: 30px;
+  --fs-6xl: 34px;
+  --fs-7xl: 40px;
+  --fs-8xl: 46px;
+  --fs-hero: clamp(46px, 6.2vw, 88px);
+
+  /* ---------- 行高 ---------- */
+  --lh-tight: 1.1;
+  --lh-title: 1.3;
+  --lh-body: 1.65;
+  --lh-loose: 1.85;
+
+  /* ---------- 间距（4px 基线 + 保留 2px 半步） ---------- */
+  --sp-05: 2px;
+  --sp-1: 4px;
+  --sp-15: 6px;
+  --sp-2: 8px;
+  --sp-25: 10px;
+  --sp-3: 12px;
+  --sp-35: 14px;
+  --sp-4: 16px;
+  --sp-45: 18px;
+  --sp-5: 20px;
+  --sp-55: 22px;
+  --sp-6: 24px;
+  --sp-65: 26px;
+  --sp-7: 28px;
+  --sp-75: 30px;
+  --sp-8: 40px;
+  --sp-9: 64px;
+  --sp-10: 110px;
+  --sp-11: 120px;
+
+  /* ---------- 圆角 ---------- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-2xl: 22px;
+  --r-3xl: 24px;
+  --r-4xl: 28px;
+  --r-5xl: 36px;
+  --r-pill: 999px;
+
+  /* ---------- 阴影 / 玻璃 ---------- */
+  --shadow-1: 0 1px 2px rgba(40, 30, 80, 0.05), 0 10px 26px -14px rgba(40, 30, 80, 0.22);
+  --shadow-2: 0 2px 6px rgba(40, 30, 80, 0.06), 0 40px 80px -36px rgba(60, 40, 120, 0.42);
+  --shadow-violet: 0 16px 30px -16px rgba(91, 69, 220, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --shadow-ink: 0 14px 26px -16px rgba(30, 26, 46, 0.9);
+  --shadow-frame: 0 26px 50px -34px rgba(40, 30, 80, 0.55);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-pop: 0 50px 100px -40px rgba(50, 36, 100, 0.5);
+  --glass-blur: blur(22px) saturate(140%);
+  --glass-bg-top: rgba(255, 255, 255, 0.82);
+  --glass-bg-bottom: rgba(255, 255, 255, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.85);
+
+  /* ---------- 动效 ---------- */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 0.2s;
+  --t-base: 0.3s;
+  --t-slow: 0.6s;
+
+  /* ---------- 布局 ---------- */
+  --rail: 88px;
+  --rail-sm: 64px;
+  --topbar: 76px;
+  --wrap: 1180px;
+  --thread-w: 760px;
+  --side-w: 372px;
+  --side-w-md: 340px;
+
+  /* ---------- 断点（媒体查询里不能引用 var，这里只是文档化取值） ---------- */
+  --bp-xs: 480px;
+  --bp-sm: 720px;
+  --bp-md: 1024px;
+  --bp-lg: 1280px;
+  --bp-xl: 1440px;
+
+  /* ---------- 内容画框（9:16 / 16:9 共用一套相对排版，双轴取小值防溢出） ---------- */
+  --stage-pad: min(5cqw, 4.2cqh);
+  --stage-gap: min(3cqw, 2.6cqh);
+  --stage-title: min(7.2cqw, 9.5cqh);
+  --stage-kicker: min(3.2cqw, 3.8cqh);
+  --stage-body: min(4.2cqw, 5cqh);
+  --stage-caption: min(3.6cqw, 4.4cqh);
+  --stage-radius: 2.4cqw;
+}
+
+/* 9:16 竖屏：字号档位等比放大（竖屏更远观看，标题占比要更大） */
+.stage.is-portrait {
+  --stage-title: min(8.4cqw, 7.6cqh);
+  --stage-kicker: min(3.6cqw, 3.2cqh);
+  --stage-body: min(4.6cqw, 4.2cqh);
+  --stage-caption: min(4cqw, 3.6cqh);
+}

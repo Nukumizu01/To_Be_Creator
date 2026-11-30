@@ -1,0 +1,7 @@
+# 构建产物与本地证据不入库
+dist/
+screenshots/
+*.tsbuildinfo
+
+# 无头浏览器临时 profile（Edge/Chrome 会写很多小文件）
+.tmp-edge-*/

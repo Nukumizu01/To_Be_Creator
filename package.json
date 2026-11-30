@@ -10,10 +10,11 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "build:spec": "pnpm --filter @video/spec build",
+    "typecheck": "pnpm build:spec && pnpm -r typecheck",
+    "test": "pnpm build:spec && pnpm -r test",
     "eval": "pnpm --filter @video/eval eval",
-    "build": "pnpm -r build",
+    "build": "pnpm build:spec && pnpm -r --filter \"!@video/spec\" build",
     "build:schema": "pnpm --filter @video/spec build:schema",
     "fixtures:gen": "pnpm --filter @video/spec fixtures:gen",
     "fixtures:audio": "pnpm --filter @video/spec fixtures:audio",
