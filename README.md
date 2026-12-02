@@ -145,9 +145,12 @@ cd services\align
 .venv\Scripts\python.exe -m align.server --port 8787
 
 # 2) API server（apps/agent，node:http + SSE）
-$env:AGENT_LLM_BASE_URL="https://api.deepseek.com/v1"
-$env:AGENT_LLM_MODEL="deepseek-chat"
-$env:AGENT_LLM_API_KEY="<real-key>"
+# OpenCode Go（OpenAI 兼容 /chat/completions；会自动带 x-opencode-session 等头）
+$env:AGENT_LLM_PROVIDER="opencode-go"
+$env:AGENT_LLM_BASE_URL="https://opencode.ai/zen/go/v1"
+$env:AGENT_LLM_MODEL="<opencode-go-model-id>"
+$env:AGENT_LLM_API_KEY="<opencode-go-key>"
+# 也可用 OPENCODE_GO_API_KEY；M1 E2E 不允许 fake LLM
 pnpm --filter @video/agent run server
 
 # 3) worker（单进程、单重负载 job；另开一个终端）
@@ -162,6 +165,7 @@ pnpm e2e:m1
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `AGENT_LLM_BASE_URL` / `AGENT_LLM_MODEL` / `AGENT_LLM_API_KEY` | 无 | 必填；openai-compatible `/chat/completions` |
+| `AGENT_LLM_PROVIDER` | — | 设为 `opencode-go` 时默认 base URL 为 `https://opencode.ai/zen/go/v1`，并自动注入 `x-opencode-session/client/project` 等请求头 |
 | `AGENT_LLM_JSON_MODE` | `auto` | `auto` / `json_schema` / `json_object` / `none` |
 | `AGENT_LLM_TIMEOUT_MS` | `120000` | 单次 LLM HTTP 超时 |
 | `AGENT_PORT` | `8788` | API 端口 |

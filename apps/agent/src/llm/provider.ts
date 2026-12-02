@@ -5,6 +5,7 @@
  * 时只改本文件，节点代码不动。
  */
 
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { z } from "zod";
 
@@ -342,6 +343,48 @@ export interface LlmEnv {
   [key: string]: string | undefined;
 }
 
+const OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
+
+/** OpenCode Go 走 OpenAI 兼容 /chat/completions，但额外要求会话/客户端标识头。 */
+export function isOpenCodeGoEnv(env: LlmEnv, baseUrl?: string): boolean {
+  const resolvedBaseUrl =
+    baseUrl ??
+    env["AGENT_LLM_BASE_URL"] ??
+    env["OPENAI_COMPAT_BASE_URL"] ??
+    env["OPENAI_BASE_URL"] ??
+    "";
+  return (
+    env["AGENT_LLM_PROVIDER"] === "opencode-go" ||
+    resolvedBaseUrl.includes("opencode.ai/zen/go") ||
+    Boolean(
+      env["OPENCODE_GO_API_KEY"] ??
+        env["OPENCODE_API_KEY"] ??
+        env["OPENCODE_ZEN_API_KEY"],
+    )
+  );
+}
+
+/**
+ * 生成 OpenCode Go 所需的请求头。
+ * session 用于把同一会话路由到同一上游、保持 prompt cache 命中；
+ * client / user-agent 用于上游识别调用方。
+ */
+export function buildOpenCodeGoHeaders(env: LlmEnv): Record<string, string> {
+  const sessionId =
+    env["AGENT_LLM_SESSION_ID"]?.trim() ||
+    env["OPENCODE_GO_SESSION_ID"]?.trim() ||
+    `sess_${randomUUID().replace(/-/gu, "").slice(0, 22)}`;
+
+  return {
+    "user-agent": env["AGENT_LLM_USER_AGENT"]?.trim() || "vibe-video/1.0",
+    "x-opencode-session": sessionId,
+    "x-opencode-client": env["AGENT_LLM_CLIENT"]?.trim() || "vibe-video",
+    "x-opencode-project": env["AGENT_LLM_PROJECT_ID"]?.trim() || "global",
+    "HTTP-Referer": "https://opencode.ai/",
+    "X-Title": "vibe-video",
+  };
+}
+
 /**
  * 从环境变量选模型。
  *
@@ -352,14 +395,25 @@ export interface LlmEnv {
 export function createChatModelFromEnv(env: LlmEnv = process.env): ChatModel | null {
   // 只在读默认 process.env 时加载 cwd 的 .env；测试传自定义 env 不会碰文件。
   if (env === process.env) loadDotEnvIfPresent();
-  const baseUrl =
+  const explicitBaseUrl =
     env["AGENT_LLM_BASE_URL"] ??
     env["OPENAI_COMPAT_BASE_URL"] ??
     env["OPENAI_BASE_URL"];
+  const baseUrl =
+    explicitBaseUrl ??
+    (env["AGENT_LLM_PROVIDER"] === "opencode-go"
+      ? OPENCODE_GO_BASE_URL
+      : undefined);
   const model = env["AGENT_LLM_MODEL"] ?? env["OPENAI_MODEL"];
   if (!baseUrl || !model) return null;
 
-  const apiKey = env["AGENT_LLM_API_KEY"] ?? env["OPENAI_API_KEY"] ?? "";
+  const apiKey =
+    env["AGENT_LLM_API_KEY"] ??
+    env["OPENAI_API_KEY"] ??
+    env["OPENCODE_GO_API_KEY"] ??
+    env["OPENCODE_API_KEY"] ??
+    env["OPENCODE_ZEN_API_KEY"] ??
+    "";
   const jsonModeRaw = env["AGENT_LLM_JSON_MODE"];
   const jsonMode: OpenAICompatibleConfig["jsonMode"] =
     jsonModeRaw === "json_schema" || jsonModeRaw === "json_object" || jsonModeRaw === "none" || jsonModeRaw === "auto"
@@ -367,12 +421,16 @@ export function createChatModelFromEnv(env: LlmEnv = process.env): ChatModel | n
       : "auto";
   const timeoutRaw = env["AGENT_LLM_TIMEOUT_MS"];
   const timeoutMs = timeoutRaw ? Number(timeoutRaw) : undefined;
+  const extraHeaders = isOpenCodeGoEnv(env, baseUrl)
+    ? buildOpenCodeGoHeaders(env)
+    : undefined;
 
   return new OpenAICompatibleChatModel({
     baseUrl,
     model,
     apiKey,
     jsonMode,
+    ...(extraHeaders ? { extraHeaders } : {}),
     ...(timeoutMs && Number.isFinite(timeoutMs) ? { timeoutMs } : {}),
   });
 }

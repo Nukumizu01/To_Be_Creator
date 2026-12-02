@@ -5,7 +5,9 @@ import {
   LlmOutputError,
   OpenAICompatibleChatModel,
   StructuredOutputError,
+  buildOpenCodeGoHeaders,
   createChatModelFromEnv,
+  isOpenCodeGoEnv,
 } from "../src/index.js";
 
 const OutputSchema = z.strictObject({ value: z.number().int() });
@@ -108,6 +110,38 @@ test("环境变量未配置时返回 null；配置后返回实例", () => {
   const model = createChatModelFromEnv({
     AGENT_LLM_BASE_URL: "http://localhost:1234/v1",
     AGENT_LLM_MODEL: "unit-model",
+  });
+  assert.ok(model instanceof OpenAICompatibleChatModel);
+});
+
+test("OpenCode Go：自动识别并生成会话/客户端请求头", () => {
+  assert.equal(
+    isOpenCodeGoEnv({ AGENT_LLM_PROVIDER: "opencode-go" }),
+    true,
+  );
+  assert.equal(
+    isOpenCodeGoEnv({ AGENT_LLM_BASE_URL: "https://opencode.ai/zen/go/v1" }),
+    true,
+  );
+  assert.equal(isOpenCodeGoEnv({ AGENT_LLM_BASE_URL: "https://api.example.com/v1" }), false);
+
+  const headers = buildOpenCodeGoHeaders({
+    AGENT_LLM_SESSION_ID: "sess_unit_test",
+    AGENT_LLM_CLIENT: "vibe-video-test",
+    AGENT_LLM_PROJECT_ID: "proj_test",
+  });
+  assert.equal(headers["x-opencode-session"], "sess_unit_test");
+  assert.equal(headers["x-opencode-client"], "vibe-video-test");
+  assert.equal(headers["x-opencode-project"], "proj_test");
+  assert.equal(headers["user-agent"], "vibe-video/1.0");
+  assert.equal(headers["HTTP-Referer"], "https://opencode.ai/");
+});
+
+test("OpenCode Go：AGENT_LLM_PROVIDER 缺省 base URL 时也能构造实例", () => {
+  const model = createChatModelFromEnv({
+    AGENT_LLM_PROVIDER: "opencode-go",
+    AGENT_LLM_MODEL: "deepseek-v4-pro",
+    OPENCODE_GO_API_KEY: "sk-test",
   });
   assert.ok(model instanceof OpenAICompatibleChatModel);
 });
