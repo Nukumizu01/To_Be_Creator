@@ -195,3 +195,26 @@ repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手�
 
 **集成验证（integration/m1）**：`data-viz → keyword`、`code-demo → talking-card` 两端一致；
 预览字段 `shot.renderRecipe` 与出片 `applyM1DemoSubstitution` 的 `to` 对 12 个镜头逐一相等。
+
+---
+
+## J 运行时集成（feat/j-runtime）
+
+### J-1. `packages/render/src/m1-demo.ts` 相对导入缺少 `.js`（已改）
+
+`import type { Recipe } from "./types"` 在 NodeNext/跨包消费时无法解析。改为 `./types.js`；
+只改导入后缀，不涉及映射逻辑。否则 `@video/render/m1-demo` 无法被 apps/agent 直接引用。
+
+### J-2. `packages/verify` evidenceDir 被按 evidencePath 校验（已改）
+
+`verifyVideo()` 把 `evidence/<videoId>` 目录传给 `toRelativeEvidencePath()`，后者要求
+`evidence/<videoId>/<file>` 三段，导致任意非空 outDir 都报 `VERIFY_FAILED`。
+改为相对路径 + `isSafeEvidenceDir()` 校验；`issue.evidencePath` 仍走严格三段校验。
+这让 `verify.run` 在 API worker 回调里可用；42 项 verify 测试仍全绿。
+
+### J-3. apps/agent 的 build 与 runtime 共享 tsconfig
+
+server / 真实 tools 需要 import `@video/render`、`@video/verify`、`@video/worker` 的源码或
+dist；`tsconfig.json` 改为 Bundler + paths（typecheck），`tsconfig.build.json` 仍按 NodeNext
+产出 dist。运行 server 用 `tsx`，不依赖先 build agent。
+

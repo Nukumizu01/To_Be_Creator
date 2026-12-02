@@ -7,11 +7,40 @@
 import {
   LlmOutputError,
   StructuredOutputError,
+  type AgentRunResult,
+  type AgentRuntime,
   type ChatCompletionRequest,
   type ChatMessage,
   type ChatModel,
   type ChatUsage,
 } from "../src/index.js";
+import type { VideoSpec } from "@video/spec";
+
+/**
+ * 新图在 validate 后会停在 await_render；测试用空 mp4 路径 + 从 Spec 派生的
+ * timeline 直接 resume，避免每个测试重复写这段。
+ */
+export async function resumeRenderDone(
+  agent: AgentRuntime,
+  threadId: string,
+  spec: VideoSpec,
+): Promise<AgentRunResult> {
+  const chapter = spec.chapters[0]!;
+  const words = chapter.measurement.words;
+  const total = chapter.measurement.asset.durationSamples;
+  const timeline = chapter.shots.map((shot, index) => {
+    const next = chapter.shots[index + 1];
+    return {
+      shotId: shot.id,
+      startSample: words[shot.fromWord]!.startSample,
+      endSample: next ? words[next.fromWord]!.startSample : total,
+    };
+  });
+  return agent.resumeRender({
+    threadId,
+    resume: { kind: "render", status: "done", mp4: "out/test-final.mp4", timeline },
+  });
+}
 
 export type FakeHandler = (request: ChatCompletionRequest<unknown>, callIndex: number) => unknown;
 

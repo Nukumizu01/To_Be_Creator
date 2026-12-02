@@ -39,3 +39,7 @@ export {
   type CreativeContract,
   type CreativeContractLayer,
 } from "./goodVido.js";
+export { RuntimeTtsTool, type RuntimeTtsOptions } from "./runtimeTts.js";
+export { HttpAlignTool, type HttpAlignOptions } from "./httpAlign.js";
+export { QueueRenderTool, type QueueRenderOptions } from "./queueRender.js";
+export { RuntimeVerifyTool, type RuntimeVerifyOptions } from "./runtimeVerify.js";

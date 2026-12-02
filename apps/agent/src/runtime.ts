@@ -44,6 +44,8 @@ export interface CreateAgentOptions {
   voice?: Voice;
   sampleRate?: number;
   creditPricing?: CreditPricing;
+  m1Demo?: boolean;
+  renderScale?: number;
   now?: () => number;
 }
 
@@ -161,6 +163,8 @@ export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
     sampleRate,
     pcmCache: new Map<string, Int16Array>(),
     validatedSpecs: new Map<string, VideoSpec>(),
+    ...(options.m1Demo !== undefined ? { m1Demo: options.m1Demo } : {}),
+    ...(options.renderScale !== undefined ? { renderScale: options.renderScale } : {}),
     ...(options.creditPricing ? { creditPricing: options.creditPricing } : {}),
     ...(options.now ? { now: options.now } : {}),
   };

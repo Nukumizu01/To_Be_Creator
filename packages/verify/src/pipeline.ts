@@ -13,7 +13,7 @@ import { buildChapters, buildShots, shotAt } from "./chapters";
 import { runChecks } from "./checks";
 import { confirmIssues } from "./confirm";
 import { decodeAudioWindows, decodeFrames } from "./decode";
-import { toRelativeEvidencePath } from "./evidencePath";
+import { isSafeEvidenceDir, toRelativeEvidencePath } from "./evidencePath";
 import { captureFrameFromVideo, captureSampleFrames } from "./evidence";
 import { probe } from "./ffmpeg";
 import { dominantColorsFromBins } from "./palette";
@@ -265,6 +265,14 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
     issue.chapterId = shot.chapterId;
   }
 
+  const relativeEvidenceDir = path
+    .relative(path.resolve(options.outDir), path.resolve(evidenceDir))
+    .split(path.sep)
+    .join("/");
+  if (!isSafeEvidenceDir(relativeEvidenceDir)) {
+    throw new Error(`evidenceDir 不合法（必须是 evidence/<videoId> 的相对路径）：${relativeEvidenceDir}`);
+  }
+
   return {
     id: videoId,
     file,
@@ -274,7 +282,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
     checks,
     issues,
     vlm,
-    evidenceDir: toRelativeEvidencePath(options.outDir, evidenceDir),
+    evidenceDir: relativeEvidenceDir,
     ms: Date.now() - started,
   };
 }

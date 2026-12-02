@@ -15,7 +15,7 @@ import {
   type AgentStateType,
 } from "../src/index.js";
 import { createSynthNode } from "../src/nodes/synth.js";
-import { FakeChatModel } from "./helpers.js";
+import { FakeChatModel, resumeRenderDone } from "./helpers.js";
 import { createScenarioModel, SCENARIOS } from "./fixtures/scenarios.js";
 import { createFixtureAlignTool, fixtureWords, makeTempAssetDir } from "./fixtures/spec-fixture.js";
 
@@ -42,6 +42,16 @@ async function runGraph(align: AlignTool, scenarioIndex = 0) {
     threadId,
     resume: { kind: "outline", approved: true, idempotencyKey: "o" },
   });
+  if (result.interrupt?.kind === "await_render" && result.spec) {
+    return {
+      scenario,
+      model,
+      ledger,
+      agent,
+      threadId,
+      result: await resumeRenderDone(agent, threadId, result.spec),
+    };
+  }
 
   return { scenario, model, ledger, agent, threadId, result };
 }

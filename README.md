@@ -74,12 +74,14 @@ pnpm eval                             # 评测 golden set + CI 门禁；eval/ �
 │  ├─ tts/                   # 已合并：无损切句、停顿表、int16 拼接、裁剪、内容寻址缓存
 │  └─ render/                # 已合并：物理 props → 逐镜头 Remotion → 章拼接 → 终混（-14 LUFS）
 ├─ apps/
-│  └─ agent/                 # 已合并（前半段）：LangGraph intake → brief → outline → script
-├─ services/align/           # 待合并：强制对齐（WhisperX，CPU 独立 venv）
-├─ infra/                    # 待合并：存储 / 队列 / 资源解析
-├─ packages/verify/          # 待合并：成片评审
-├─ eval/                     # 待合并：golden set + 评分 + CI 门禁
-└─ apps/web/                 # 待合并：前端
+│  └─ agent/                 # LangGraph 前半段 + 中段 + M1 API server（node:http + SSE）
+├─ services/
+│  ├─ align/                 # 强制对齐（WhisperX，CPU 独立 venv）
+│  └─ worker/                # M1 渲染队列（SQLite job 表 + 单 worker + 子进程超时）
+├─ infra/                    # 存储 / 队列 / 资源解析
+├─ packages/verify/          # 成片评审
+├─ eval/                     # golden set + 评分 + CI 门禁
+└─ apps/web/                 # 前端
 ```
 
 ---
@@ -123,6 +125,65 @@ $env:GSV_PYTHON="$env:GSV_ROOT\runtime\python.exe"
 - 端口固定 `9880`，调用入口是 `POST http://127.0.0.1:9880/tts`。
 - GPT-SoVITS 自带的默认 `tts_infer.yaml` **只作兜底，不作为生产真相源**；生产调用必须用 `-c` 显式指定上表 profile。
 - 也可用封装命令 `pnpm --filter @video/tts gsv:serve -- firefly 9880` / `pnpm --filter @video/tts gsv:serve -- silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
+
+### 3.2 M1 本地运行（API server + worker + E2E）
+
+M1 单章链路已经接成可运行进程：
+
+```
+Web/脚本 → apps/agent API(:8788) → LangGraph(真 LLM) → GPT-SoVITS → align
+        → timed Spec → services/worker(SQLite job 表) → Remotion → mp4
+        → worker callback → verify → 会话完成
+```
+
+前置：GPT-SoVITS `:9880`（见 §3.1）、align `:8787`、真实 openai-compatible LLM。
+**M1 E2E 禁止 fake LLM 兜底**：缺配置 / 鉴权失败 / 余额不足都会显式失败，不降级。
+
+```powershell
+# 1) 对齐 sidecar（独立 venv；CPU）
+cd services\align
+.venv\Scripts\python.exe -m align.server --port 8787
+
+# 2) API server（apps/agent，node:http + SSE）
+$env:AGENT_LLM_BASE_URL="https://api.deepseek.com/v1"
+$env:AGENT_LLM_MODEL="deepseek-chat"
+$env:AGENT_LLM_API_KEY="<real-key>"
+pnpm --filter @video/agent run server
+
+# 3) worker（单进程、单重负载 job；另开一个终端）
+pnpm --filter @video/worker run worker
+
+# 4) 一条 60–90s 单章端到端
+pnpm e2e:m1
+```
+
+环境变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `AGENT_LLM_BASE_URL` / `AGENT_LLM_MODEL` / `AGENT_LLM_API_KEY` | 无 | 必填；openai-compatible `/chat/completions` |
+| `AGENT_LLM_JSON_MODE` | `auto` | `auto` / `json_schema` / `json_object` / `none` |
+| `AGENT_LLM_TIMEOUT_MS` | `120000` | 单次 LLM HTTP 超时 |
+| `AGENT_PORT` | `8788` | API 端口 |
+| `AGENT_M1_DEMO` | `1` | validate 后把 data-viz/code-demo 映射为两套 M1 模板 |
+| `AGENT_CREDITS` | `10000` | 本地账本初始积分 |
+| `AGENT_THREADS_FILE` | `.data/agent/threads.json` | 会话快照 + resume 幂等缓存 |
+| `AGENT_TTS_BASE_URL` / `AGENT_TTS_PROFILE` / `AGENT_TTS_CACHE` | `:9880` / `firefly` / `D:\cache\vibe-video\tts` | TTS runtime |
+| `AGENT_ALIGN_BASE_URL` | `http://127.0.0.1:8787` | align sidecar |
+| `AGENT_RENDER_SCALE` | `1` | 正式 1；预览 0.5 |
+| `WORKER_DB` | `.data/worker/jobs.db` | API 与 worker 共用的 job 表 |
+| `WORKER_JOB_TIMEOUT_MS` | `900000` | 单次渲染硬超时；到点 kill 后重试 |
+| `WORKER_POLL_MS` | `1000` | 空队列轮询间隔 |
+| `WORKER_CALLBACK_TOKEN` | `m1-local-worker` | worker → API 回调令牌 |
+| `API_BASE_URL` | `http://127.0.0.1:8788` | worker 回调地址 |
+
+- job 状态：`queued → rendering(%) → encoding → done/failed`；失败 3 次 + 2s/4s/8s 退避。
+- 同一 `dedupe_key = specId:revision:scale` 只入队一次；resume 重放不重复渲染、不重复扣费。
+- M1 硬约束：同一时间只跑一个渲染 job；TTS 在 API 进程、渲染在 worker，二者不并发。
+- `pnpm e2e:m1` 产物在 `out/e2e/<runId>/`：`spec.json`、`words.json`、`final.mp4`、
+  `trace.json`、`render/manifest.json`；跑完用 ffprobe 校验 60–90s / 1080×1920 / 有音轨。
+  真实 LLM 计费记录在 `trace.json.llm`（`mode:"live"`、model、tokensIn/Out、credits、llmCalls>0）。
+- `/fix` 在 M1 只记录意见，不做定点自动修复；不会伪造 patch。
 
 ---
 
