@@ -16,7 +16,7 @@ import path from "node:path";
 import { createAgent, type AgentRuntime, type AgentRunResult } from "./runtime.js";
 import { ResumeSchema, type AgentInterrupt, type Resume } from "./contracts.js";
 import type { VideoSpec } from "@video/spec";
-import { MockLedger, type Ledger } from "./ledger/ledger.js";
+import { MockLedger, InsufficientCreditsError, type Ledger } from "./ledger/ledger.js";
 import {
   HttpAlignTool,
   QueueRenderTool,
@@ -26,6 +26,7 @@ import {
 } from "./tools/index.js";
 import { ThreadStore, newThread, resumeCacheKey, type ThreadRecord } from "./server/store.js";
 import { meView, messageUsage, toProject, toSnapshot, toUsageView } from "./server/view.js";
+import { openJobStore, type JobStore } from "@video/worker/jobs";
 import type {
   ChatMessageView,
   PipelineSettingsView,
@@ -44,6 +45,7 @@ interface Ctx {
   runtime: AgentRuntime;
   ledger: MockLedger;
   store: ThreadStore;
+  jobs: JobStore;
   settings: PipelineSettingsView;
   subscribers: Map<string, Set<ServerResponse>>;
 }
@@ -208,9 +210,27 @@ function titleFromInput(input: string): string {
 async function runIntake(ctx: Ctx, thread: ThreadRecord, input: string): Promise<RunResultView> {
   thread.messages.push({ id: messageId(), role: "me", text: input, at: Date.now() });
   const before = ctx.ledger.listEvents().length;
-  const result = await ctx.runtime.run({ threadId: thread.id, input });
+  let result: AgentRunResult;
+  try {
+    result = await ctx.runtime.run({ threadId: thread.id, input });
+  } catch (error) {
+    return insufficientOrThrow(ctx, thread, error);
+  }
   applyRunResult(ctx, thread, result, takeUsage(ctx.ledger, before));
   return resultView(thread, result);
+}
+
+function insufficientOrThrow(ctx: Ctx, thread: ThreadRecord, error: unknown): RunResultView {
+  if (!(error instanceof InsufficientCreditsError)) throw error;
+  thread.lastError = `积分不足：需要 ${error.required}，余额 ${error.balance}`;
+  ctx.store.put(thread);
+  return {
+    status: "insufficient",
+    message: thread.lastError,
+    required: error.required,
+    balance: error.balance,
+    thread: toSnapshot(thread),
+  };
 }
 
 async function resumeThread(ctx: Ctx, thread: ThreadRecord, resume: Resume): Promise<RunResultView> {
@@ -228,7 +248,15 @@ async function resumeThread(ctx: Ctx, thread: ThreadRecord, resume: Resume): Pro
 
   ctx.store.markPendingApproved(thread);
   const before = ctx.ledger.listEvents().length;
-  const result = await ctx.runtime.resume({ threadId: thread.id, resume });
+  const recovering = thread.lastError?.startsWith("积分不足") === true;
+  let result: AgentRunResult;
+  try {
+    result = recovering
+      ? await ctx.runtime.continue(thread.id)
+      : await ctx.runtime.resume({ threadId: thread.id, resume });
+  } catch (error) {
+    return insufficientOrThrow(ctx, thread, error);
+  }
   applyRunResult(ctx, thread, result, takeUsage(ctx.ledger, before));
   thread.resumeCache[key] = {
     status: result.status,
@@ -243,6 +271,16 @@ async function resumeThread(ctx: Ctx, thread: ThreadRecord, resume: Resume): Pro
 
 function notFound(res: ServerResponse): void {
   fail(res, 404, "NOT_FOUND", "接口不存在");
+}
+
+/**
+ * M1 硬约束：同一时间只允许一个重负载 job。
+ * worker 正在渲染时，不接受新的生成（TTS/LLM）请求。
+ */
+function rejectIfRendering(ctx: Ctx, res: ServerResponse): boolean {
+  if (!ctx.jobs.hasActiveRender()) return false;
+  fail(res, 409, "HEAVY_JOB_ACTIVE", "有渲染任务进行中；M1 同一时间只允许一个重负载 job，请稍后再试");
+  return true;
 }
 
 function routePath(url: string): { pathname: string; search: URLSearchParams } {
@@ -315,7 +353,18 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     return;
   }
 
+  if (method === "POST" && pathname === "/billing/topup") {
+    const body = (await parseBody(req)) as { credits?: unknown };
+    if (typeof body.credits !== "number" || !Number.isFinite(body.credits) || body.credits <= 0) {
+      return fail(res, 400, "INVALID_CREDITS", "credits 必须是正数");
+    }
+    ctx.ledger.grant(body.credits);
+    json(res, 200, meView(ctx.ledger.getBalance(), LOW_WATER_MARK));
+    return;
+  }
+
   if (method === "POST" && pathname === "/threads") {
+    if (rejectIfRendering(ctx, res)) return;
     const body = (await parseBody(req)) as { input?: unknown };
     if (typeof body.input !== "string" || !body.input.trim()) {
       return fail(res, 400, "INPUT_REQUIRED", "input 不能为空");
@@ -358,6 +407,7 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
 
   const resumeMatch = /^\/threads\/([^/]+)\/resume$/u.exec(pathname);
   if (method === "POST" && resumeMatch) {
+    if (rejectIfRendering(ctx, res)) return;
     const thread = threadOr404(ctx, res, decodeURIComponent(resumeMatch[1]!));
     if (!thread) return;
     const body = (await parseBody(req)) as { resume?: unknown };
@@ -497,6 +547,7 @@ async function main(): Promise<void> {
     runtime,
     ledger,
     store: new ThreadStore(),
+    jobs: openJobStore(process.env["WORKER_DB"]),
     settings: { ratio: "9:16", resolution: "1080p", fps: 30, voiceProfileId: "vp_firefly" },
     subscribers: new Map(),
   };

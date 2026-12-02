@@ -85,6 +85,14 @@ export class AgentRuntime {
     });
   }
 
+  /**
+   * 余额不足后继续：checkpoint 停在失败节点之前（异常没有被节点吞掉），
+   * 这里从该边界继续执行同一个节点。
+   */
+  async continue(threadId: string): Promise<AgentRunResult> {
+    return this.execute(threadIdOrThrow(threadId), null);
+  }
+
   getSpec(specId: string): VideoSpec | undefined {
     return this.deps.validatedSpecs.get(specId);
   }

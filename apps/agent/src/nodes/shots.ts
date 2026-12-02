@@ -10,7 +10,7 @@ import { buildShotsMessages, SHOTS_SYSTEM } from "../llm/prompts/shots.js";
 import { callStructured } from "../llm/structured.js";
 import { ShotDraftListSchema } from "../schemas.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
-import { abort, errorMessage, getThreadId } from "./shared.js";
+import { abort, errorMessage, getThreadId, rethrowIfInsufficient } from "./shared.js";
 
 export function createShotsNode(deps: AgentDeps) {
   return async (
@@ -53,6 +53,7 @@ export function createShotsNode(deps: AgentDeps) {
         ...(deps.now ? { now: deps.now } : {}),
       });
     } catch (error) {
+      rethrowIfInsufficient(error);
       return {
         budget: { ...state.budget, llmCalls: llmBudget.used },
         ...abort(

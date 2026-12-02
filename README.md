@@ -179,11 +179,14 @@ pnpm e2e:m1
 
 - job 状态：`queued → rendering(%) → encoding → done/failed`；失败 3 次 + 2s/4s/8s 退避。
 - 同一 `dedupe_key = specId:revision:scale` 只入队一次；resume 重放不重复渲染、不重复扣费。
-- M1 硬约束：同一时间只跑一个渲染 job；TTS 在 API 进程、渲染在 worker，二者不并发。
+- M1 硬约束：同一时间只跑一个渲染 job；worker 渲染期间 API 对新生成/resume 返回
+  `409 HEAVY_JOB_ACTIVE`，TTS 与渲染不并发。
 - `pnpm e2e:m1` 产物在 `out/e2e/<runId>/`：`spec.json`、`words.json`、`final.mp4`、
   `trace.json`、`render/manifest.json`；跑完用 ffprobe 校验 60–90s / 1080×1920 / 有音轨。
   真实 LLM 计费记录在 `trace.json.llm`（`mode:"live"`、model、tokensIn/Out、credits、llmCalls>0）。
 - `/fix` 在 M1 只记录意见，不做定点自动修复；不会伪造 patch。
+- 余额不足：异常穿出节点、checkpoint 停在失败节点前；`POST /billing/topup` 后用同一个
+  `/resume` 继续（`/billing/topup` 只用于本地 M1 验证，不参与正式结算）。
 
 ---
 
