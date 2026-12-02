@@ -381,11 +381,22 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 
 没有引入测试框架（统一 `node:test` + `node:assert`），也没有引入 bundler。
 
+### 7.6 M1 运行时新增依赖
+
+| 依赖 | 类型 | 为什么标准库不够 |
+|---|---|---|
+| `@video/agent` 的 `@video/render` / `@video/verify` / `@video/worker`（workspace） | runtime | server 要把 timed Spec 入队、跑真实评审、与 worker 共用 job 表；不复制这些实现 |
+| `@video/worker` 的 `@video/render` / `@video/spec`（workspace） | runtime | 渲染子进程只读物理 props；类型与时间契约来自唯一来源 |
+| `node:sqlite` | 标准库 | 单机 job 表的事务 claim / UNIQUE dedupe / 崩溃恢复；M1 不需要 Redis |
+| 根 `tsx` / `@video/render` / `@video/spec` | dev | `scripts/e2e-m1.ts` 直接跑 TS，并复用 render 的 ffprobe 与 spec 类型 |
+
+没有引入 Redis / BullMQ / 新 HTTP 框架：M1 单机单 worker 用标准库即可。
+
 ---
 
 ## 8. 不做什么
 
-- 不在本 README 承诺未合并目录可用：align / infra / verify / eval / web 见各自分支与 ISSUE。
+- 不在本 README 承诺未完成能力：M1 只有单章、两套模板；评审 VLM 未接。
 - 不实现 `assetId → 存储路径` 的通用 resolver。生产素材解析以 infra 的 `resolveAsset` 为准；render demo 只查扁平的 `fixtures/assets.json`，它不扩成 resolver 结构，需要元数据时另起 `assets.v2.json`。
 - 不把 `scene.tts` 旧模型带回来。
 - 不允许用 float 秒做任何累加；帧号只由 `@video/spec` 的 `resolveChapterShots` 派生。
