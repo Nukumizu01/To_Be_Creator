@@ -123,6 +123,10 @@ test("OpenCode Go：自动识别并生成会话/客户端请求头", () => {
     isOpenCodeGoEnv({ AGENT_LLM_BASE_URL: "https://opencode.ai/zen/go/v1" }),
     true,
   );
+  assert.equal(
+    isOpenCodeGoEnv({ AGENT_LLM_BASE_URL: "https://opencode.ai/inference/go/openai/v1" }),
+    true,
+  );
   assert.equal(isOpenCodeGoEnv({ AGENT_LLM_BASE_URL: "https://api.example.com/v1" }), false);
 
   const headers = buildOpenCodeGoHeaders({
@@ -144,4 +148,33 @@ test("OpenCode Go：AGENT_LLM_PROVIDER 缺省 base URL 时也能构造实例", (
     OPENCODE_GO_API_KEY: "sk-test",
   });
   assert.ok(model instanceof OpenAICompatibleChatModel);
+});
+
+test("OpenCode Go：真实调用会带 session 头与 reasoning_effort", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedHeaders: Record<string, string> = {};
+  let capturedBody: Record<string, unknown> = {};
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
+    capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return response(completion('{"value":1}'));
+  }) as unknown as typeof fetch;
+
+  try {
+    const model = createChatModelFromEnv({
+      AGENT_LLM_PROVIDER: "opencode-go",
+      AGENT_LLM_MODEL: "deepseek-v4.1-flash",
+      OPENCODE_GO_API_KEY: "sk-test",
+      AGENT_LLM_SESSION_ID: "sess_unit_test",
+    });
+    assert.ok(model instanceof OpenAICompatibleChatModel);
+    const result = await model.complete(request);
+    assert.equal(result.data.value, 1);
+    assert.equal(capturedHeaders["x-opencode-session"], "sess_unit_test");
+    assert.equal(capturedHeaders["x-opencode-client"], "vibe-video");
+    assert.equal(capturedHeaders.authorization, "Bearer sk-test");
+    assert.equal(capturedBody.reasoning_effort, "low");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

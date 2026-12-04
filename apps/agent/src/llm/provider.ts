@@ -113,6 +113,8 @@ export interface OpenAICompatibleConfig {
   maxTokens?: number;
   timeoutMs?: number;
   pricingUsd?: ModelPricingUsd;
+  /** Some OpenCode Go models always think; low keeps content budget available. */
+  reasoningEffort?: string;
   extraHeaders?: Record<string, string>;
   fetchImpl?: typeof fetch;
 }
@@ -248,6 +250,10 @@ export class OpenAICompatibleChatModel implements ChatModel {
       max_tokens: request.maxTokens ?? this.config.maxTokens,
     };
 
+    if (this.config.reasoningEffort) {
+      body.reasoning_effort = this.config.reasoningEffort;
+    }
+
     if (mode === "json_schema") {
       const jsonSchema = z.toJSONSchema(request.schema);
       body.response_format = {
@@ -343,7 +349,7 @@ export interface LlmEnv {
   [key: string]: string | undefined;
 }
 
-const OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
+const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
 
 /** OpenCode Go 走 OpenAI 兼容 /chat/completions，但额外要求会话/客户端标识头。 */
 export function isOpenCodeGoEnv(env: LlmEnv, baseUrl?: string): boolean {
@@ -355,6 +361,7 @@ export function isOpenCodeGoEnv(env: LlmEnv, baseUrl?: string): boolean {
     "";
   return (
     env["AGENT_LLM_PROVIDER"] === "opencode-go" ||
+    resolvedBaseUrl.includes("opencode.ai/inference/go") ||
     resolvedBaseUrl.includes("opencode.ai/zen/go") ||
     Boolean(
       env["OPENCODE_GO_API_KEY"] ??
@@ -421,9 +428,11 @@ export function createChatModelFromEnv(env: LlmEnv = process.env): ChatModel | n
       : "auto";
   const timeoutRaw = env["AGENT_LLM_TIMEOUT_MS"];
   const timeoutMs = timeoutRaw ? Number(timeoutRaw) : undefined;
-  const extraHeaders = isOpenCodeGoEnv(env, baseUrl)
-    ? buildOpenCodeGoHeaders(env)
-    : undefined;
+  const openCodeGo = isOpenCodeGoEnv(env, baseUrl);
+  const extraHeaders = openCodeGo ? buildOpenCodeGoHeaders(env) : undefined;
+  const reasoningEffort =
+    env["AGENT_LLM_REASONING_EFFORT"]?.trim() ||
+    (openCodeGo ? "low" : undefined);
 
   return new OpenAICompatibleChatModel({
     baseUrl,
@@ -431,6 +440,7 @@ export function createChatModelFromEnv(env: LlmEnv = process.env): ChatModel | n
     apiKey,
     jsonMode,
     ...(extraHeaders ? { extraHeaders } : {}),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
     ...(timeoutMs && Number.isFinite(timeoutMs) ? { timeoutMs } : {}),
   });
 }

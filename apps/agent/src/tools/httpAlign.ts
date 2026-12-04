@@ -123,6 +123,26 @@ export class HttpAlignTool implements AlignTool {
     const partial = payload.partial === true;
     const ok = !partial && checks.segmentsComplete && words.length > 0;
 
+    if (!ok) {
+      const failed = new Set(checks.failedSegments);
+      const failedDetail = request.segments
+        .filter((segment) => failed.has(segment.id))
+        .map((segment) => ({
+          id: segment.id,
+          text: segment.text,
+          durationSamples: segment.endSample - segment.startSample,
+        }));
+      console.error(
+        "[align] partial",
+        JSON.stringify({
+          failedSegments: checks.failedSegments,
+          failedDetail,
+          errors: payload.errors ?? [],
+          warnings: payload.warnings ?? [],
+        }),
+      );
+    }
+
     return {
       ok,
       partial,
