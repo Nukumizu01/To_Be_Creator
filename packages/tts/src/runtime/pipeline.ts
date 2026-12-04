@@ -84,6 +84,8 @@ export interface ChapterSynthesisResult {
   readonly dirtySegmentIds: readonly string[];
   readonly synthCalls: number;
   readonly segmentCacheHits: number;
+  /** 本次实际收到的 fragment 总数；每个响应都已断言为 1 fragment。 */
+  readonly fragmentCount: number;
   readonly httpCalls: number;
   /** 仅本次真正发出的合成请求墙钟总和（含重试），不是纯 GPU 内核时间。 */
   readonly synthElapsedMs: number;
@@ -254,6 +256,7 @@ export async function synthesizeChapter(
       dirtySegmentIds: [],
       synthCalls: 0,
       segmentCacheHits: splitSegments.length,
+      fragmentCount: 0,
       httpCalls: options.client.httpCalls - callsAtStart,
       synthElapsedMs: 0,
       elapsedMs: Math.round(now() - startedAt),
@@ -289,6 +292,7 @@ export async function synthesizeChapter(
     .flatMap((key) => indicesByKey.get(key)!)
     .sort((a, b) => a - b);
   let synthElapsedMs = 0;
+  let fragmentCount = 0;
 
   const synthesizeDirty = async (): Promise<void> => {
     for (const key of dirtyKeys) {
@@ -325,6 +329,7 @@ export async function synthesizeChapter(
       const levelKey = String(synth.level);
       levelCounts[levelKey] = (levelCounts[levelKey] ?? 0) + 1;
       synthElapsedMs += synth.elapsedMs;
+      fragmentCount += synth.fragmentCount;
       options.onProgress?.({
         type: "segment-done",
         index,
@@ -404,6 +409,7 @@ export async function synthesizeChapter(
     dirtySegmentIds,
     synthCalls: dirtyKeys.length,
     segmentCacheHits: splitSegments.length - dirtyIndices.length,
+    fragmentCount,
     httpCalls: options.client.httpCalls - callsAtStart,
     synthElapsedMs,
     elapsedMs: Math.round(now() - startedAt),
