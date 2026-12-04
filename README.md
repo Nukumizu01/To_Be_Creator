@@ -2,10 +2,11 @@
 
 一句话 → 结构化 **Spec** → GPT-SoVITS 配音 → Remotion 逐帧渲染 → 可发布视频。
 
-- 权威设计：`docs/design-v1.0.md`（v1.4）。
+- 权威设计：`docs/design-v1.0.md`（v1.5：Agentic + Visual System）。
 - **契约唯一真相源：`packages/spec` 源码。** `docs/spec-contract-v0.2.*` 是 v0.2 历史契约，只存档，不再作为实现依据；两者冲突时以 `packages/spec` 为准。
 - 共享约束：`AGENTS.md`（八条铁律、目录所有权、回报格式）。
-- 当前阶段：**spec / tts / render / agent 已合并**（agent 为前半段：intake → brief → outline → script）。
+- 当前阶段：**spec / tts / render / agent 已合并**；设计基线 v1.5 要求 Agent 改为 **Director loop + typed tools + skills**，
+  代码仍处于迁移前的前半段（intake → brief → outline → script）。
   `services/align`、`infra/`、`packages/verify`、`eval/`、`apps/web` 仍在各自分支，待合并。
 
 ---
@@ -74,7 +75,7 @@ pnpm eval                             # 评测 golden set + CI 门禁；eval/ �
 │  ├─ tts/                   # 已合并：无损切句、停顿表、int16 拼接、裁剪、内容寻址缓存
 │  └─ render/                # 已合并：物理 props → 逐镜头 Remotion → 章拼接 → 终混（-14 LUFS）
 ├─ apps/
-│  └─ agent/                 # 已合并（前半段）：LangGraph intake → brief → outline → script
+│  └─ agent/                 # 已合并（迁移前）：LangGraph intake → brief → outline → script；目标 Director + tools + skills
 ├─ services/align/           # 待合并：强制对齐（WhisperX，CPU 独立 venv）
 ├─ infra/                    # 待合并：存储 / 队列 / 资源解析
 ├─ packages/verify/          # 待合并：成片评审
