@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { beatFrames, ramp } from "../anim";
 import { activeWordIndex, layoutCaption, pageForFrame } from "../text/caption";
+import { buildPhraseGroups, inGroup, phraseGroupAt } from "../text/highlight";
 import type { Word } from "../types";
 import type { ThemeTokens } from "../theme";
 
@@ -28,13 +29,25 @@ export const Caption: React.FC<{
     [words, caption.maxCharsPerLine, caption.maxLines],
   );
 
-  if (layout.pages.length === 0) return null;
+  const pageIndex = layout.pages.length > 0 ? pageForFrame(words, layout, frame) : -1;
+  const page = pageIndex >= 0 ? layout.pages[pageIndex] : undefined;
+  const active = activeWordIndex(words, frame);
+  const mode = caption.highlight;
 
-  const pageIndex = pageForFrame(words, layout, frame);
-  const page = layout.pages[pageIndex];
+  const phraseGroups = useMemo(() => buildPhraseGroups(words), [words]);
+  const activeGroup = useMemo(
+    () => (mode === "phrase" ? phraseGroupAt(phraseGroups, active) : undefined),
+    [mode, phraseGroups, active],
+  );
+  const activeLine = useMemo(() => {
+    if (mode !== "line" || !page) return -1;
+    return page.lines.findIndex((line) =>
+      line.segments.some((segment) => segment.wordIndex === active),
+    );
+  }, [mode, page, active]);
+
   if (!page) return null;
 
-  const active = activeWordIndex(words, frame);
   const pageStart = words[page.firstWord]?.f ?? 0;
   const enter = pageIndex === 0 ? 1 : ramp(frame, pageStart, beatFrames(durationInFrames, 0.05));
 
@@ -90,7 +103,14 @@ export const Caption: React.FC<{
               }}
             >
               {line.segments.map((segment, si) => {
-                const isActive = segment.wordIndex === active;
+                const isActive =
+                  mode === "none"
+                    ? false
+                    : mode === "line"
+                      ? li === activeLine
+                      : mode === "phrase"
+                        ? inGroup(activeGroup, segment.wordIndex)
+                        : segment.wordIndex === active;
                 return (
                   <span
                     key={si}

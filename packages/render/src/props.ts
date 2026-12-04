@@ -8,7 +8,14 @@
  */
 
 import { z } from "zod";
-import { CUE_ACTIONS, RECIPES, type Props, type ShotProps } from "./types";
+import { SceneSchema } from "./kit/schema";
+import {
+  CAPTION_HIGHLIGHT_MODES,
+  CUE_ACTIONS,
+  RECIPES,
+  type Props,
+  type ShotProps,
+} from "./types";
 
 export const WordSchema = z.strictObject({
   t: z.string().min(1),
@@ -31,6 +38,7 @@ export const ShotPropsSchema = z.strictObject({
   bullets: z.array(z.string().min(1)).max(6).optional(),
   words: z.array(WordSchema),
   cues: z.array(CueSchema).max(24),
+  scene: SceneSchema.optional(),
 });
 
 export const ThemePropsSchema = z.strictObject({
@@ -51,6 +59,7 @@ export const ThemePropsSchema = z.strictObject({
     maxLines: z.number().int().min(1).max(4),
     safeBottomPx: z.number().int().min(0).max(2000),
     style: z.enum(["brand", "plain", "boxed"]),
+    highlight: z.enum(CAPTION_HIGHLIGHT_MODES).optional(),
   }),
   motion: z.string().min(1).optional(),
 });

@@ -200,8 +200,36 @@ const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
 | `src/recipes/` | `talking-card` 与 `keyword` 两套版式 |
 | `src/text/` | 断行/字号自适应、字幕分页 |
 | `src/pipeline/` | bundle 缓存、单镜渲染、章拼接、终混、ffmpeg 封装 |
-| `cli/` | demo / still / render-shot / 两个验收脚本 |
+| `src/kit/` | 视觉模块：Scene、12 运动、4 版式、注册表/校验、图层、背景 |
+| `cli/` | demo / still / render-shot / 两个验收脚本 / `kit` |
 | `scripts/` | 硬编码时间检查、demo 素材合成、M1 夹具显式替换 |
+
+## Motion Kit（v0.2 原型）
+
+设计：`docs/visual-modules-v0.2.md`。一句话：Agent 不写 TSX，而是选「版式 + 图层 + 运动 + 转场」；
+帧由代码派生，模块由注册表统一暴露给工具和 Skill。
+
+```bash
+pnpm --filter @video/render kit -- list          # 模块目录（block / motion / transition / backdrop）
+pnpm --filter @video/render kit -- describe stat-slam
+pnpm --filter @video/render kit -- validate      # 4 个演示镜头走同一份 scene 校验
+pnpm --filter @video/render kit -- stills        # 每镜 3 帧 → out/kit/stills
+pnpm --filter @video/render kit -- video         # 20s 演示片 → out/kit/video/kit-demo.mp4
+pnpm --filter @video/render kit -- stills --film # 32s 样片 24 张 still
+pnpm --filter @video/render kit -- video --film  # 32.7s / 8 镜 → out/kit/film/video/kit-film.mp4
+pnpm --filter @video/render kit -- caption       # 字幕高亮 char/phrase/line/none 对比
+pnpm --filter @video/render kit -- video --film --highlight phrase
+pnpm --filter @video/render kit -- skill         # 由注册表生成 SKILL.md → out/kit/SKILL.md
+```
+
+- `ShotProps.scene?` 存在时走 `SceneRenderer`；缺失时走原 `talking-card` / `keyword`，旧行为不变。
+- `scene` 目前是**渲染层物理形态**（`atFrame`）；Spec 层的 `atWord → atFrame` 适配待地基 Agent 落地
+  （见 `ISSUE.md` #7）。
+- 已实现 4 个版式（`hero-statement` / `stat-slam` / `split-compare` / `list-reveal`）、12 个运动、
+  4 个背景母题、5 种入镜转场；bridge 转场与 `data-chart` / `code-walk` 等版式在 P1。
+- `skills/motion-director.md` 是 `kit -- skill` 的提交版产物，**不要手改**；改注册表后重新生成。
+- 字幕高亮：`theme.caption.highlight = "char" | "phrase" | "line" | "none"`，默认 `char`；
+  kit 样片用 `phrase`（标点 / 最多 4 字一组）。分组只发生在显示层，不改词流。
 
 ## 依赖与理由
 

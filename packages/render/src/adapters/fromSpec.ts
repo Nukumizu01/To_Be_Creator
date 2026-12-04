@@ -10,6 +10,7 @@
 import { sampleToFrame, type Chapter, type VideoSpec } from "@video/spec";
 import { assertAssetResolver, resolveAsset, type AssetResolver } from "../assets";
 import type {
+  CaptionHighlightMode,
   Cue,
   Props,
   Recipe as RenderRecipe,
@@ -78,6 +79,14 @@ export function specToProps(
     ? resolveAsset(resolver, spec.theme.logo.assetId, "Logo")
     : null;
 
+  /**
+   * Spec 0.4 才会正式加 `theme.caption.highlight`；在 0.3 上先做可选读取，
+   * 字段不存在时由 resolveTheme 回落 "char"，旧 Spec 行为不变。
+   */
+  const captionHighlight = (
+    spec.theme.caption as { highlight?: CaptionHighlightMode }
+  ).highlight;
+
   const shots: ShotProps[] = [];
   for (const shot of chapter.shots) {
     if (shot.startFrame >= limit) continue;
@@ -141,6 +150,7 @@ export function specToProps(
         maxLines: spec.theme.caption.maxLines,
         safeBottomPx: spec.theme.caption.safeBottomPx,
         style: spec.theme.caption.style,
+        ...(captionHighlight ? { highlight: captionHighlight } : {}),
       },
       ...(spec.theme.motion ? { motion: spec.theme.motion } : {}),
     },
