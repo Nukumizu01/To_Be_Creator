@@ -132,7 +132,8 @@ $env:GSV_PYTHON="$env:GSV_ROOT\runtime\python.exe"
 - `GSV_ROOT` / `GSV_PYTHON` 由运行环境注入，不提交到仓库；换机器只改环境变量。
 - 端口固定 `9880`，调用入口是 `POST http://127.0.0.1:9880/tts`。
 - GPT-SoVITS 自带的默认 `tts_infer.yaml` **只作兜底，不作为生产真相源**；生产调用必须用 `-c` 显式指定上表 profile。
-- 也可用封装命令 `pnpm --filter @video/tts gsv:serve -- firefly 9880` / `pnpm --filter @video/tts gsv:serve -- silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
+- 也可用封装命令 `pnpm --filter @video/tts gsv:serve firefly 9880` / `pnpm --filter @video/tts gsv:serve silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
+  pnpm 10 下不要写 `gsv:serve -- firefly`：`--` 会被原样传进脚本，profile 变成 `--` 直接退出。
 
 ### 3.2 M1 本地运行（API server + worker + E2E）
 

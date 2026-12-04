@@ -193,9 +193,9 @@ TTS 合成默认在锁内执行；渲染侧只要用**同一个 lockPath**，就
 
 ```bash
 # Firefly v2
-pnpm --filter @video/tts gsv:serve -- firefly 9880
+pnpm --filter @video/tts gsv:serve firefly 9880
 # SliverWolf v2Pro
-pnpm --filter @video/tts gsv:serve -- silverwolf 9880
+pnpm --filter @video/tts gsv:serve silverwolf 9880
 ```
 
 等价命令（从 GPT-SoVITS 引擎根目录）：

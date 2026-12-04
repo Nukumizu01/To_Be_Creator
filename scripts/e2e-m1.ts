@@ -3,7 +3,7 @@
  *
  * 前置（脚本只检查、不替你装模型）：
  *   1. AGENT_LLM_BASE_URL / AGENT_LLM_MODEL / AGENT_LLM_API_KEY（必须是真实 provider）
- *   2. GPT-SoVITS 在 127.0.0.1:9880（pnpm --filter @video/tts gsv:serve -- firefly 9880）
+ *   2. GPT-SoVITS 在 127.0.0.1:9880（pnpm --filter @video/tts gsv:serve firefly 9880）
  *   3. services/align 在 127.0.0.1:8787（.venv\\Scripts\\python.exe -m align.server --port 8787）
  *
  * 用法：
