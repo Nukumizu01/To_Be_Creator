@@ -20,6 +20,18 @@ import { JobStore } from "../services/worker/src/jobs.ts";
 import type { VideoSpec } from "@video/spec";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// e2e 从仓库根运行，cwd 不是 apps/agent，`provider.ts` 的 loadEnvFile(".env") 找不到配置。
+// 这里显式加载同一份文件；`process.loadEnvFile` 不覆盖已有的 shell 变量。
+for (const envFile of [path.join(root, "apps", "agent", ".env"), path.join(root, ".env")]) {
+  if (!existsSync(envFile)) continue;
+  try {
+    process.loadEnvFile(envFile);
+  } catch {
+    // .env 只是便利入口；解析失败时仍以显式环境变量为准
+  }
+}
+
 const args = parseArgs(process.argv.slice(2));
 const runId = `m1-${new Date().toISOString().replace(/[-:.TZ]/gu, "").slice(0, 14)}`;
 const outDir = path.join(root, "out", "e2e", runId);
@@ -47,11 +59,15 @@ function fail(message: string): never {
 }
 
 function preflight(): void {
-  const missing = ["AGENT_LLM_BASE_URL", "AGENT_LLM_MODEL"].filter((key) => !process.env[key]);
-  if (missing.length > 0) {
+  // 与 provider.ts 的解析顺序保持一致：OPENAI_* 也可以；opencode-go 自带 base URL。
+  const baseUrl =
+    process.env["AGENT_LLM_BASE_URL"] ?? process.env["OPENAI_BASE_URL"] ?? (process.env["AGENT_LLM_PROVIDER"] === "opencode-go" ? "<opencode-go>" : undefined);
+  const model = process.env["AGENT_LLM_MODEL"] ?? process.env["OPENAI_MODEL"];
+  if (!baseUrl || !model) {
+    const missing = [...(!baseUrl ? ["AGENT_LLM_BASE_URL"] : []), ...(!model ? ["AGENT_LLM_MODEL"] : [])];
     fail(`缺少 ${missing.join(", ")}；M1 E2E 禁止 fake LLM，必须配置真实 openai-compatible provider`);
   }
-  if (!process.env["AGENT_LLM_API_KEY"] && !process.env["OPENAI_API_KEY"]) {
+  if (!process.env["AGENT_LLM_API_KEY"] && !process.env["OPENAI_API_KEY"] && !process.env["OPENCODE_GO_API_KEY"]) {
     fail("缺少 AGENT_LLM_API_KEY；真实 provider 鉴权失败必须显式失败，不降级");
   }
   const verifyDist = path.join(root, "packages", "verify", "dist", "index.js");
