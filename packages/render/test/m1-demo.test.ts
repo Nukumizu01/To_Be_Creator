@@ -66,7 +66,7 @@ test("m1-demo 子路径是纯模块：只有 type import，无 Remotion/Node/ffm
   const imports = [...source.matchAll(/^import\s+(?:type\s+)?[^;]+?from\s+["']([^"']+)["']/gm)].map(
     (match) => match[1]!,
   );
-  assert.deepEqual(imports, ["@video/spec", "./types"], "只允许类型依赖");
+  assert.deepEqual(imports, ["@video/spec", "./types.js"], "只允许类型依赖");
 
   const runtimeImports = [...source.matchAll(/^import\s+(?!type\b)[^;]+?from\s+["'][^"']+["']/gm)];
   assert.equal(runtimeImports.length, 0, "不允许运行时 import");

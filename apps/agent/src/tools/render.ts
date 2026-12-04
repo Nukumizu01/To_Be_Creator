@@ -12,6 +12,8 @@ export interface RenderEnqueueRequest {
   spec: VideoSpec;
   /** 预览用 0.5，正式 1。 */
   scale: number;
+  /** worker 回调时定位会话。fake 可忽略。 */
+  threadId?: string;
 }
 
 export interface RenderEnqueueResult {

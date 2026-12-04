@@ -1,8 +1,9 @@
 # @video/agent
 
-LangGraph Agent：**对话 → Brief → 大纲 → 稿件 → timed VideoSpec**。
+LangGraph Agent：**对话 → Brief → 大纲 → 稿件 → timed VideoSpec → 渲染入队 → 评审**。
 
-TTS、对齐、渲染、评审只提供接口与 fake，真正的实现由 `packages/tts`、`services/align`、`packages/render`、`packages/verify` 接入。
+TTS / 对齐 / 渲染 / 评审的真实实现在 M1 运行时接入（`src/server.ts`、`src/tools/runtime*.ts`、
+`src/tools/httpAlign.ts`、`src/tools/queueRender.ts`）；`Fake*` 只用于测试。
 
 权威设计：`docs/design-v1.0.md` §8 / §11 / §15；节点细节：`docs/agent-design-v0.1.md`。
 
@@ -33,6 +34,10 @@ START → intake → confirmBrief ⟲
                  ↓
                validate      （组装 timed VideoSpec → parseSpec）
                  ↓
+                render       （enqueue + await_render interrupt + worker callback）
+                 ↓
+               verify        （8 条机检 → Issue[]）
+                 ↓
                 END
 ```
 
@@ -53,7 +58,8 @@ START → intake → confirmBrief ⟲
 | `await_render` | `{ jobId, progress }` | `{ kind:"render", status, mp4?, timeline?, error? }` |
 
 `confirm_brief` / `confirm_outline` 的 resume 必须带 `idempotencyKey`。  
-`await_render` 目前只有契约和 `RenderTool`；它属于下一段图（render → critique），本包不实现。
+`await_render` 由 worker 通过 `POST /threads/:id/render/callback` 带 `idempotencyKey` 回调；
+API 按 key 去重，重放不重复扣费、不重复渲染。
 
 ---
 
@@ -283,9 +289,16 @@ const third = await agent.resume({
 
 ---
 
-## 8. 不做什么
+## 8. M1 运行时与不做什么
 
-- 不实现真 GPT-SoVITS、WhisperX、Remotion、评审；`tools/*` 的 Fake 只用于测试。
+- `src/server.ts`：node:http API（`/me` `/usage` `/projects` `/assets` `/voices` `/threads…`），
+  SSE 走 `Accept: text/event-stream`；与 `apps/web/src/lib/api/http.ts` 同字段。
+- `src/tools/runtimeTts.ts`：`@video/tts` 的 `GsvClient` + 段缓存 + trim；不再用 FakeTtsTool。
+- `src/tools/httpAlign.ts`：`POST services/align /align`，partial / segmentsComplete=false 失败。
+- `src/tools/queueRender.ts`：只写 `services/worker` 的 job 表；Remotion 在 worker 子进程跑。
+- `src/tools/runtimeVerify.ts`：`@video/verify` 8 条机检 → agent VerifyIssue；M1 不开 VLM。
+- LLM 只走真实 openai-compatible provider；fake 模型只存在于 `test/`。
+- `/fix` 在 M1 只记录意见，不做定点自动修复；不伪造 patch。
 - 不产出 `status:"draft"` 的 VideoSpec；中间态在 `state.specDraft`，只有 `validate` 后的 timed spec 才落 `validatedSpecs`。
 - 不把预算数字、评分数、语速/字数/镜头时长阈值写进 prompt；prompt 只描述写作方式与输出 schema。
 - 不修改 `packages/spec` / `packages/tts` / `packages/render` 源码；`pretest` 只生成 spec 的 `dist/`（已被 `.gitignore` 忽略）。

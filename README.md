@@ -5,9 +5,9 @@
 - 权威设计：`docs/design-v1.0.md`（v1.5：Agentic + Visual System）。
 - **契约唯一真相源：`packages/spec` 源码。** `docs/spec-contract-v0.2.*` 是 v0.2 历史契约，只存档，不再作为实现依据；两者冲突时以 `packages/spec` 为准。
 - 共享约束：`AGENTS.md`（八条铁律、目录所有权、回报格式）。
-- 当前阶段：**spec / tts / render / agent 已合并**；设计基线 v1.5 要求 Agent 改为 **Director loop + typed tools + skills**，
-  代码仍处于迁移前的前半段（intake → brief → outline → script）。
-  `services/align`、`infra/`、`packages/verify`、`eval/`、`apps/web` 仍在各自分支，待合并。
+- 当前阶段：**全部模块已合入 `main`**（spec / tts / render / agent / align / worker / verify / eval / web / infra）；
+  设计基线 v1.5 要求 Agent 改为 **Director loop + typed tools + skills**，代码仍处于迁移前的前半段
+  （intake → brief → outline → script）。
 
 ---
 
@@ -33,10 +33,13 @@ pnpm render:demo                      # fixture → 9:16 / 16:9 两版成片（�
 pnpm render:demo -- --seconds 2 --ratio 9x16   # 冒烟（只渲前 2s）
 ```
 
-待合并模块的命令（目录落地后可用）：
+全模块命令：
 
 ```bash
-pnpm eval                             # 评测 golden set + CI 门禁；eval/ 合并前会因缺包失败
+pnpm eval                             # 评测 golden set + CI 门禁
+pnpm --filter @video/worker test      # M1 渲染队列
+pnpm --filter @video/verify test      # 成片评审
+pnpm --filter @video/web test         # 前端预览与契约检查
 ```
 
 要求 Node ≥ 22、pnpm ≥ 10。首次安装后如果要在普通 Node 里 `import "@video/spec"`，先跑一次 `pnpm build`（包导出指向 `dist/`）；只做类型检查时直接读源码（`tsconfig.base.json` 里的 `paths`）。首次渲染会下载 Chrome Headless Shell（约 150MB），建议先跑 `pnpm --filter @video/render exec remotion browser ensure`。
@@ -75,12 +78,14 @@ pnpm eval                             # 评测 golden set + CI 门禁；eval/ �
 │  ├─ tts/                   # 已合并：无损切句、停顿表、int16 拼接、裁剪、内容寻址缓存
 │  └─ render/                # 已合并：物理 props → 逐镜头 Remotion → 章拼接 → 终混（-14 LUFS）
 ├─ apps/
-│  └─ agent/                 # 已合并（迁移前）：LangGraph intake → brief → outline → script；目标 Director + tools + skills
-├─ services/align/           # 待合并：强制对齐（WhisperX，CPU 独立 venv）
-├─ infra/                    # 待合并：存储 / 队列 / 资源解析
-├─ packages/verify/          # 待合并：成片评审
-├─ eval/                     # 待合并：golden set + 评分 + CI 门禁
-└─ apps/web/                 # 待合并：前端
+│  ├─ agent/                 # 已合并：LangGraph 前半段 + 中段 + M1 API server（node:http + SSE）
+│  └─ web/                   # 已合并：前端（M1 recipe 单一映射）
+├─ services/
+│  ├─ align/                 # 已合并：强制对齐（WhisperX，CPU 独立 venv）
+│  └─ worker/                # 已合并：M1 渲染队列（SQLite job 表 + 单 worker + 子进程超时）
+├─ infra/                    # 已合并：存储 / 队列 / 资源解析
+├─ packages/verify/          # 已合并：成片评审
+└─ eval/                     # 已合并：golden set + 评分 + CI 门禁
 ```
 
 ---
@@ -92,10 +97,14 @@ pnpm eval                             # 评测 golden set + CI 门禁；eval/ �
 | `@video/spec` | `packages/spec/src/index.ts` | Spec v0.3 契约、恒等式、patch、帧投影 | `pnpm --filter @video/spec test` |
 | `@video/tts` | `packages/tts/src/index.ts` | 切句 / 停顿 / 拼接 / 裁剪 / 缓存键 | `pnpm --filter @video/tts test` |
 | `@video/render` | `packages/render/src/index.ts` | 物理 props → Remotion → mp4 → 终混 | `pnpm --filter @video/render test` |
-| `@video/agent` | `apps/agent/src/index.ts` | 前半段 Agent（输入 → 稿子） | `pnpm --filter @video/agent test` |
+| `@video/agent` | `apps/agent/src/index.ts` | 前半段 + 中段 Agent、M1 API server（node:http + SSE） | `pnpm --filter @video/agent test` |
+| `@video/worker` | `services/worker/src/index.ts` | M1 渲染队列（SQLite job 表 + 单 worker + 子进程超时） | `pnpm --filter @video/worker test` |
+| `@video/align` | `services/align/align/` | 强制对齐（WhisperX，CPU 独立 venv） | `cd services/align; .venv\Scripts\python.exe -m pytest -q` |
+| `@video/verify` | `packages/verify/src/index.ts` | 成片评审 | `pnpm --filter @video/verify test` |
+| `@video/eval` | `eval/src/cli.ts` | golden set + 评分 + CI 门禁 | `pnpm eval` |
+| `@video/web` | `apps/web/src/main.tsx` | 前端预览（与出片共用 `@video/render/m1-demo`） | `pnpm --filter @video/web test` |
 
-待合并模块（不在本 README 承诺可用）：`@video/align`、`infra`、`@video/verify`、`@video/eval`、`@video/web`。
-各模块自己的命令、输入契约与性能数据以对应目录的 `README.md` 为准。
+当前所有模块均已合入 `main`；各模块自己的命令、输入契约与性能数据以对应目录的 `README.md` 为准。
 
 ### 3.1 TTS 推理服务启动（M1 试运行前置）
 
@@ -124,6 +133,72 @@ $env:GSV_PYTHON="$env:GSV_ROOT\runtime\python.exe"
 - 端口固定 `9880`，调用入口是 `POST http://127.0.0.1:9880/tts`。
 - GPT-SoVITS 自带的默认 `tts_infer.yaml` **只作兜底，不作为生产真相源**；生产调用必须用 `-c` 显式指定上表 profile。
 - 也可用封装命令 `pnpm --filter @video/tts gsv:serve -- firefly 9880` / `pnpm --filter @video/tts gsv:serve -- silverwolf 9880`：它会先把 profile 配置复制到缓存再启动，避免 `api_v2` 回写仓库内的配置文件。
+
+### 3.2 M1 本地运行（API server + worker + E2E）
+
+M1 单章链路已经接成可运行进程：
+
+```
+Web/脚本 → apps/agent API(:8788) → LangGraph(真 LLM) → GPT-SoVITS → align
+        → timed Spec → services/worker(SQLite job 表) → Remotion → mp4
+        → worker callback → verify → 会话完成
+```
+
+前置：GPT-SoVITS `:9880`（见 §3.1）、align `:8787`、真实 openai-compatible LLM。
+**M1 E2E 禁止 fake LLM 兜底**：缺配置 / 鉴权失败 / 余额不足都会显式失败，不降级。
+
+```powershell
+# 1) 对齐 sidecar（独立 venv；CPU）
+cd services\align
+.venv\Scripts\python.exe -m align.server --port 8787
+
+# 2) API server（apps/agent，node:http + SSE）
+# OpenCode Go（OpenAI 兼容 /chat/completions；会自动带 x-opencode-session 等头）
+$env:AGENT_LLM_PROVIDER="opencode-go"
+$env:AGENT_LLM_BASE_URL="https://opencode.ai/inference/go/openai/v1"
+$env:AGENT_LLM_MODEL="<opencode-go-model-id>"
+$env:AGENT_LLM_API_KEY="<opencode-go-key>"
+# 也可用 OPENCODE_GO_API_KEY；M1 E2E 不允许 fake LLM
+pnpm --filter @video/agent run server
+
+# 3) worker（单进程、单重负载 job；另开一个终端）
+pnpm --filter @video/worker run worker
+
+# 4) 一条 60–90s 单章端到端
+pnpm e2e:m1
+```
+
+环境变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `AGENT_LLM_BASE_URL` / `AGENT_LLM_MODEL` / `AGENT_LLM_API_KEY` | 无 | 必填；openai-compatible `/chat/completions` |
+| `AGENT_LLM_PROVIDER` | — | 设为 `opencode-go` 时默认 base URL 为 `https://opencode.ai/inference/go/openai/v1`，并自动注入 `x-opencode-session/client/project` 等请求头 |
+| `AGENT_LLM_JSON_MODE` | `auto` | `auto` / `json_schema` / `json_object` / `none` |
+| `AGENT_LLM_TIMEOUT_MS` | `120000` | 单次 LLM HTTP 超时 |
+| `AGENT_PORT` | `8788` | API 端口 |
+| `AGENT_M1_DEMO` | `1` | validate 后把 data-viz/code-demo 映射为两套 M1 模板 |
+| `AGENT_CREDITS` | `10000` | 本地账本初始积分 |
+| `AGENT_THREADS_FILE` | `.data/agent/threads.json` | 会话快照 + resume 幂等缓存 |
+| `AGENT_TTS_BASE_URL` / `AGENT_TTS_PROFILE` / `AGENT_TTS_CACHE` | `:9880` / `firefly` / `D:\cache\vibe-video\tts` | TTS runtime |
+| `AGENT_ALIGN_BASE_URL` | `http://127.0.0.1:8787` | align sidecar |
+| `AGENT_RENDER_SCALE` | `1` | 正式 1；预览 0.5 |
+| `WORKER_DB` | `.data/worker/jobs.db` | API 与 worker 共用的 job 表 |
+| `WORKER_JOB_TIMEOUT_MS` | `900000` | 单次渲染硬超时；到点 kill 后重试 |
+| `WORKER_POLL_MS` | `1000` | 空队列轮询间隔 |
+| `WORKER_CALLBACK_TOKEN` | `m1-local-worker` | worker → API 回调令牌 |
+| `API_BASE_URL` | `http://127.0.0.1:8788` | worker 回调地址 |
+
+- job 状态：`queued → rendering(%) → encoding → done/failed`；失败 3 次 + 2s/4s/8s 退避。
+- 同一 `dedupe_key = specId:revision:scale` 只入队一次；resume 重放不重复渲染、不重复扣费。
+- M1 硬约束：同一时间只跑一个渲染 job；worker 渲染期间 API 对新生成/resume 返回
+  `409 HEAVY_JOB_ACTIVE`，TTS 与渲染不并发。
+- `pnpm e2e:m1` 产物在 `out/e2e/<runId>/`：`spec.json`、`words.json`、`final.mp4`、
+  `trace.json`、`render/manifest.json`；跑完用 ffprobe 校验 60–90s / 1080×1920 / 有音轨。
+  真实 LLM 计费记录在 `trace.json.llm`（`mode:"live"`、model、tokensIn/Out、credits、llmCalls>0）。
+- `/fix` 在 M1 只记录意见，不做定点自动修复；不会伪造 patch。
+- 余额不足：异常穿出节点、checkpoint 停在失败节点前；`POST /billing/topup` 后用同一个
+  `/resume` 继续（`/billing/topup` 只用于本地 M1 验证，不参与正式结算）。
 
 ---
 
@@ -318,11 +393,22 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 
 没有引入测试框架（统一 `node:test` + `node:assert`），也没有引入 bundler。
 
+### 7.6 M1 运行时新增依赖
+
+| 依赖 | 类型 | 为什么标准库不够 |
+|---|---|---|
+| `@video/agent` 的 `@video/render` / `@video/verify` / `@video/worker`（workspace） | runtime | server 要把 timed Spec 入队、跑真实评审、与 worker 共用 job 表；不复制这些实现 |
+| `@video/worker` 的 `@video/render` / `@video/spec`（workspace） | runtime | 渲染子进程只读物理 props；类型与时间契约来自唯一来源 |
+| `node:sqlite` | 标准库 | 单机 job 表的事务 claim / UNIQUE dedupe / 崩溃恢复；M1 不需要 Redis |
+| 根 `tsx` / `@video/render` / `@video/spec` | dev | `scripts/e2e-m1.ts` 直接跑 TS，并复用 render 的 ffprobe 与 spec 类型 |
+
+没有引入 Redis / BullMQ / 新 HTTP 框架：M1 单机单 worker 用标准库即可。
+
 ---
 
 ## 8. 不做什么
 
-- 不在本 README 承诺未合并目录可用：align / infra / verify / eval / web 见各自分支与 ISSUE。
+- 不在本 README 承诺未完成能力：M1 只有单章、两套模板；评审 VLM 未接。
 - 不实现 `assetId → 存储路径` 的通用 resolver。生产素材解析以 infra 的 `resolveAsset` 为准；render demo 只查扁平的 `fixtures/assets.json`，它不扩成 resolver 结构，需要元数据时另起 `assets.v2.json`。
 - 不把 `scene.tts` 旧模型带回来。
 - 不允许用 float 秒做任何累加；帧号只由 `@video/spec` 的 `resolveChapterShots` 派生。

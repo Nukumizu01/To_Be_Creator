@@ -9,6 +9,7 @@ import {
   afterIntake,
   afterOutline,
   afterResolve,
+  afterRender,
   afterScript,
   afterShots,
   afterSplit,
@@ -47,6 +48,13 @@ function state(patch: Partial<AgentStateType>): AgentStateType {
     segmentCount: 0,
     wordCount: 0,
     shotCount: 0,
+    renderJobId: null,
+    renderMp4: null,
+    renderTimeline: [],
+    renderStatus: "idle",
+    verifyIssues: [],
+    verifyScore: null,
+    m1Substitutions: [],
     budget: { renders: 0, fixes: 0, turns: 0, ttsCalls: 0, llmCalls: 0 },
     intakeAttempts: 0,
     lastResumeKey: null,
@@ -126,4 +134,6 @@ test("中段顺序：script → split → synth → concat → align → shots �
   assert.equal(afterShots(state({ specDraft: draft })), "resolve");
   assert.equal(afterResolve(state({ specDraft: draft })), "validate");
   assert.equal(afterValidate(state({ specDraft: draft })), END);
+  assert.equal(afterValidate(state({ specDraft: draft, specId: "sp_abcdef" })), "render");
+  assert.equal(afterRender(state({ specId: "sp_abcdef", renderMp4: "final.mp4" })), END);
 });

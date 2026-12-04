@@ -16,7 +16,7 @@ import { INTAKE_SYSTEM, buildIntakeMessages } from "../llm/prompts/intake.js";
 import { callStructured } from "../llm/structured.js";
 import { IntakeOutputSchema } from "../schemas.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
-import { abort, errorMessage, getThreadId } from "./shared.js";
+import { abort, errorMessage, getThreadId, rethrowIfInsufficient } from "./shared.js";
 
 export function createIntakeNode(deps: AgentDeps) {
   return async (
@@ -72,6 +72,7 @@ export function createIntakeNode(deps: AgentDeps) {
         },
       };
     } catch (error) {
+      rethrowIfInsufficient(error);
       return {
         budget: {
           ...state.budget,

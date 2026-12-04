@@ -17,7 +17,7 @@ import { SCRIPT_SYSTEM, buildScriptMessages } from "../llm/prompts/script.js";
 import { callStructured } from "../llm/structured.js";
 import { ScriptDraftSchema } from "../schemas.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
-import { abort, errorMessage, getThreadId } from "./shared.js";
+import { abort, errorMessage, getThreadId, rethrowIfInsufficient } from "./shared.js";
 
 export function createScriptNode(deps: AgentDeps) {
   return async (
@@ -59,6 +59,7 @@ export function createScriptNode(deps: AgentDeps) {
         });
         draft = result.data;
       } catch (error) {
+        rethrowIfInsufficient(error);
         return {
           budget: { ...state.budget, llmCalls: llmBudget.used },
           scriptAttempts: attempt,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLedger, createAgent, hasArabicDigits } from "../src/index.js";
-import { FakeChatModel } from "./helpers.js";
+import { FakeChatModel, resumeRenderDone } from "./helpers.js";
 import {
   intakeFor,
   outlineDraftFor,
@@ -129,8 +129,12 @@ test("拒绝 outline（带 edits）必须回到 outline 重生成，不能空转
     threadId,
     resume: { kind: "outline", approved: true, idempotencyKey: "outline_approve_1" },
   });
-  assert.equal(approved.status, "completed");
-  assert.ok(approved.state.script);
+  const done =
+    approved.interrupt?.kind === "await_render" && approved.spec
+      ? await resumeRenderDone(agent, threadId, approved.spec)
+      : approved;
+  assert.equal(done.status, "completed");
+  assert.ok(done.state.script);
 });
 
 test("script 节点遇到阿拉伯数字会带反馈重写，而不是静默放行", async () => {
@@ -166,11 +170,15 @@ test("script 节点遇到阿拉伯数字会带反馈重写，而不是静默放�
     threadId,
     resume: { kind: "outline", approved: true, idempotencyKey: "o" },
   });
+  const done =
+    result.interrupt?.kind === "await_render" && result.spec
+      ? await resumeRenderDone(agent, threadId, result.spec)
+      : result;
 
-  assert.equal(result.status, "completed");
-  assert.equal(result.state.scriptAttempts, 2);
+  assert.equal(done.status, "completed");
+  assert.equal(done.state.scriptAttempts, 2);
   assert.equal(model.callsFor("ScriptDraft"), 2);
-  assert.equal(hasArabicDigits(result.state.script!.text), false);
+  assert.equal(hasArabicDigits(done.state.script!.text), false);
 });
 
 test("拒绝 outline 但没写意见，也要生成重生成指令并重跑", async () => {

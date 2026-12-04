@@ -4,6 +4,7 @@ import { parseSpec } from "@video/spec";
 import { MockLedger, checkScript, createAgent } from "../src/index.js";
 import { createScenarioModel, SCENARIOS } from "./fixtures/scenarios.js";
 import { createFixtureAlignTool, makeTempAssetDir } from "./fixtures/spec-fixture.js";
+import { resumeRenderDone } from "./helpers.js";
 
 interface Row {
   id: string;
@@ -65,7 +66,7 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
     assert.equal(outlineTotal, scenario.brief.durationSec, `${scenario.id}: 大纲时长必须精确闭合`);
     assert.deepEqual(afterBrief.state.brief, scenario.brief, `${scenario.id}: 确认后的 brief 不符`);
 
-    const afterOutline = await agent.resume({
+    let afterOutline = await agent.resume({
       threadId,
       resume: {
         kind: "outline",
@@ -73,6 +74,9 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
         idempotencyKey: `outline_${scenario.id}`,
       },
     });
+    if (afterOutline.interrupt?.kind === "await_render" && afterOutline.spec) {
+      afterOutline = await resumeRenderDone(agent, threadId, afterOutline.spec);
+    }
 
     assert.equal(afterOutline.status, "completed", `${scenario.id}: 应完成全图`);
     assert.equal(afterOutline.state.abortReason, null, `${scenario.id}: 不应 abort`);

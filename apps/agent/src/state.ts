@@ -8,6 +8,7 @@
 import { Annotation } from "@langchain/langgraph";
 import type { SpecSummary } from "@video/spec";
 import { initialBudget, type BudgetState } from "./budgets.js";
+import type { TimelineEntry } from "./contracts.js";
 import type {
   Brief,
   BriefField,
@@ -18,6 +19,7 @@ import type {
   Script,
 } from "./schemas.js";
 import type { SpecDraft } from "./spec/draft.js";
+import type { VerifyIssue } from "./tools/verify.js";
 
 export type SpecStatus = "none" | "draft" | "timed";
 
@@ -137,6 +139,36 @@ export const AgentState = Annotation.Root({
   shotCount: Annotation<number>({
     reducer: (_previous, next) => next,
     default: () => 0,
+  }),
+
+  /* 后段：render → await_render → verify */
+  renderJobId: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  renderMp4: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  renderTimeline: Annotation<TimelineEntry[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
+  }),
+  renderStatus: Annotation<"idle" | "waiting" | "done" | "failed">({
+    reducer: (_previous, next) => next,
+    default: () => "idle",
+  }),
+  verifyIssues: Annotation<VerifyIssue[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
+  }),
+  verifyScore: Annotation<number | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  m1Substitutions: Annotation<string[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
   }),
 
   /* 预算 */

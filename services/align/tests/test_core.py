@@ -278,6 +278,29 @@ def test_partial_marks_segments_incomplete(monkeypatch: pytest.MonkeyPatch) -> N
     assert clean.checks["failedSegments"] == []
 
 
+def test_single_char_segment_uses_segment_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """单字段（如「橙、」）没有句内分配问题：整段边界就是该字边界。"""
+    import numpy as np
+
+    from align import aligner as aligner_mod
+
+    clip = AudioClip(samples=np.zeros(32000, dtype=np.float32), sample_rate=32000)
+    monkeypatch.setattr(aligner_mod, "_run_whisperx", lambda *_args, **_kwargs: [])
+    seg = aligner_mod.SegmentRequest(
+        id="s001",
+        text="橙、",
+        start_sample=0,
+        end_sample=13043,
+    )
+    words, report = aligner_mod._align_segment(clip, seg, object(), 60, 0.5)  # type: ignore[arg-type]
+    assert len(words) == 1
+    assert words[0].t == "橙"
+    assert words[0].start_sample == 0
+    assert words[0].end_sample == 13043
+    assert words[0].estimated is True
+    assert report["estimated"] == 1
+
+
 def test_model_unavailable_reports_code(monkeypatch: pytest.MonkeyPatch) -> None:
     import builtins
 

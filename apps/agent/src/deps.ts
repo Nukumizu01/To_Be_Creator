@@ -36,6 +36,10 @@ export interface AgentDeps {
   sampleRate: number;
   pcmCache: Map<string, Int16Array>;
   validatedSpecs: Map<string, VideoSpec>;
+  /** M1 E2E / demo：validate 后只保留 talking-card / keyword。 */
+  m1Demo?: boolean;
+  /** 正式 1，预览 0.5。 */
+  renderScale?: number;
   creditPricing?: CreditPricing;
   now?: () => number;
 }

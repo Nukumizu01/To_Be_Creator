@@ -21,6 +21,7 @@ export type RouteTarget =
   | "shots"
   | "resolve"
   | "validate"
+  | "render"
   | typeof END;
 
 export function afterIntake(state: AgentStateType): RouteTarget {
@@ -85,6 +86,11 @@ export function afterResolve(state: AgentStateType): RouteTarget {
 }
 
 export function afterValidate(state: AgentStateType): RouteTarget {
+  if (state.abortReason) return END;
+  return state.specId ? "render" : END;
+}
+
+export function afterRender(state: AgentStateType): RouteTarget {
   if (state.abortReason) return END;
   return END;
 }
