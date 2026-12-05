@@ -628,7 +628,9 @@ export function createComputeTools(options: { generation?: GenerationMode } = {}
           `storyboard|${input.specRevision ?? "latest"}|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 120_000, hardMs: 300_000 },
+      // 21 镜 × 3 still 在 1080×1920 实机上约 7 分钟（冷 bundle 另计）；
+      // 文档默认 120s/300s 会先超时、但渲染不会中止，反而留下半完成产物。
+      timeout: { softMs: 900_000, hardMs: 1_200_000 },
       execute: async (input, ctx) => {
         const specFound = await latestOrFail(ctx, "spec");
         const spec = specOf(specFound.content);
@@ -845,7 +847,8 @@ export function createComputeTools(options: { generation?: GenerationMode } = {}
           `render|${input.specRevision ?? "latest"}|${input.scale}|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 600_000, hardMs: 900_000 },
+      // 60s / 1800 帧 / 21 镜在 4060 Laptop 上需要留足冷启动与逐镜余量。
+      timeout: { softMs: 900_000, hardMs: 1_800_000 },
       execute: async (input, ctx) => {
         const specFound = await latestOrFail(ctx, "spec");
         const spec = specOf(specFound.content);
