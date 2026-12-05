@@ -33,16 +33,29 @@ export {
 export { runProject } from "./pipeline/run";
 export type { RunOptions, RunResult, ScreenshotResult } from "./pipeline/run";
 export {
+  RenderAbortError,
+  isRenderAbortError,
+  abortErrorFromSignal,
+  classifyAbortReason,
+  throwIfAborted,
+  raceWithAbort,
+  type RenderAbortCode,
+  type RenderAbortContext,
+} from "./pipeline/abort";
+export {
   STORYBOARD_SCHEMA_VERSION,
   STORYBOARD_FRACTIONS,
   stillFrame,
   stillFileName,
   buildStoryboardManifest,
   verifyStoryboard,
+  renderStoryboard,
   type StoryboardManifest,
   type StoryboardShot,
   type StoryboardStill,
   type StoryboardVerifyResult,
+  type StoryboardRenderHooks,
+  type StoryboardRenderResult,
 } from "./pipeline/storyboard";
 export {
   ensureBundle,

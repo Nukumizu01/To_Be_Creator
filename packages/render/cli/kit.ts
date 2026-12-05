@@ -15,14 +15,16 @@
  * storyboard 出 3 still/镜并写 manifest；video 以 manifest 为硬门。
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertPhysicalProps } from "../src/props";
 import { ensureBundle } from "../src/pipeline/bundle";
 import { renderChapter, renderShotStill } from "../src/pipeline/render";
+import { isRenderAbortError, throwIfAborted } from "../src/pipeline/abort";
 import {
   buildStoryboardManifest,
+  renderStoryboard,
   verifyStoryboard,
   type StoryboardManifest,
 } from "../src/pipeline/storyboard";
@@ -35,7 +37,7 @@ import {
   validateScene,
   skillMarkdown,
 } from "../src/kit/registry";
-import { asString, parseArgs } from "./args";
+import { asNumber, asString, parseArgs } from "./args";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -47,6 +49,17 @@ const demo = Boolean(args.demo);
 const outRoot = path.resolve(root, asString(args.out, path.join("out", "kit")));
 
 const highlightArg = asString(args.highlight, "");
+
+/**
+ * `--timeout-ms 120000` 或 `--timeout 120`（秒）。
+ * 超时通过 AbortSignal.timeout() 触发，reason.name = TimeoutError。
+ */
+function commandSignal(): AbortSignal | undefined {
+  const explicitMs = asNumber(args["timeout-ms"], 0);
+  const seconds = asNumber(args.timeout, 0);
+  const ms = explicitMs > 0 ? explicitMs : seconds > 0 ? Math.round(seconds * 1000) : 0;
+  return ms > 0 ? AbortSignal.timeout(ms) : undefined;
+}
 
 function withHighlight(props: Props): Props {
   if (!highlightArg) return props;
@@ -152,6 +165,7 @@ function storyboardPaths() {
 async function storyboard(): Promise<void> {
   const props = currentProps();
   const paths = storyboardPaths();
+  const signal = commandSignal();
   const manifest = buildStoryboardManifest(props, {
     chapterId: currentLabel(),
     stillPath: (shot, still) =>
@@ -176,18 +190,19 @@ async function storyboard(): Promise<void> {
     return;
   }
 
+  // 先删旧 manifest：即使 bundle / 首张 still 阶段超时，也不会留下上一轮的 pass=true。
+  rmSync(paths.manifest, { force: true });
+
   const bundle = await ensureBundle({
     root,
     cacheDir: path.join(root, "out", ".cache"),
     log: (message) => console.log(message),
   });
+  throwIfAborted(signal, { stage: "storyboard:bundle" });
 
-  mkdirSync(paths.stills, { recursive: true });
-  let rendered = 0;
-  for (const entry of manifest.shots) {
-    const shot = props.shots.find((item) => item.id === entry.shotId);
-    if (!shot) throw new Error(`props 缺少镜头 ${entry.shotId}`);
-    for (const still of entry.stills) {
+  const result = await renderStoryboard(manifest, props, {
+    ...(signal ? { signal } : {}),
+    renderStill: async (shot, still) => {
       const output = path.resolve(root, still.file);
       await renderShotStill({
         serveUrl: bundle.serveUrl,
@@ -196,16 +211,20 @@ async function storyboard(): Promise<void> {
         shot,
         frame: still.frame,
         output,
+        ...(signal ? { signal } : {}),
       });
-      rendered += 1;
-      console.log(`still ${still.file}  (anchor ${entry.anchorPct ?? "?"}% · ${entry.anchorPath})`);
-    }
-  }
+    },
+    writeManifest: (value) => {
+      mkdirSync(paths.dir, { recursive: true });
+      writeFileSync(paths.manifest, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    },
+    removeManifest: () => rmSync(paths.manifest, { force: true }),
+    removeFile: (file) => rmSync(path.resolve(root, file), { force: true }),
+    log: (message) => console.log(message),
+  });
 
-  mkdirSync(paths.dir, { recursive: true });
-  writeFileSync(paths.manifest, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(
-    `\n${rendered} 张 still / ${manifest.shots.length} 镜 → ${path.relative(root, paths.stills)}`,
+    `\n${result.rendered} 张 still / ${manifest.shots.length} 镜 → ${path.relative(root, paths.stills)}`,
   );
   console.log(`manifest → ${path.relative(root, paths.manifest)}`);
 }
@@ -303,6 +322,7 @@ async function captionDemo(): Promise<void> {
 
 async function video(): Promise<void> {
   const props = currentProps();
+  const signal = commandSignal();
   const manifest = readManifest();
   const verification = verifyStoryboard(manifest, props, {
     fileExists: (file) => existsSync(path.resolve(root, file)),
@@ -319,6 +339,8 @@ async function video(): Promise<void> {
     cacheDir: path.join(root, "out", ".cache"),
     log: (message) => console.log(message),
   });
+  throwIfAborted(signal, { stage: "video:bundle" });
+
   const dir = path.join(outRoot, film ? "film/video" : demo ? "demo/video" : "video");
   const result = await renderChapter({
     serveUrl: bundle.serveUrl,
@@ -328,6 +350,7 @@ async function video(): Promise<void> {
     publicDir: bundle.publicDir,
     force: Boolean(args.force),
     log: (message) => console.log(message),
+    ...(signal ? { signal } : {}),
   });
   console.log(
     `\n成片 ${path.relative(root, result.chapterFile)}  ${result.rendered} 镜新渲 / ${result.fromCache} 镜命中缓存  ${(
@@ -336,34 +359,45 @@ async function video(): Promise<void> {
   );
 }
 
-switch (command) {
-  case "list":
-    list();
-    break;
-  case "describe":
-    describe(typeof args.describe === "string" ? args.describe : argv[1]);
-    break;
-  case "validate":
-    validate();
-    break;
-  case "storyboard":
-    await storyboard();
-    break;
-  case "skill":
-    skill();
-    break;
-  case "stills":
-    await stills();
-    break;
-  case "caption":
-    await captionDemo();
-    break;
-  case "video":
-    await video();
-    break;
-  default:
-    console.error(
-      `未知命令 ${command}；可用：list / describe / validate / storyboard / skill / stills / video / caption`,
-    );
-    process.exitCode = 1;
+try {
+  switch (command) {
+    case "list":
+      list();
+      break;
+    case "describe":
+      describe(typeof args.describe === "string" ? args.describe : argv[1]);
+      break;
+    case "validate":
+      validate();
+      break;
+    case "storyboard":
+      await storyboard();
+      break;
+    case "skill":
+      skill();
+      break;
+    case "stills":
+      await stills();
+      break;
+    case "caption":
+      await captionDemo();
+      break;
+    case "video":
+      await video();
+      break;
+    default:
+      console.error(
+        `未知命令 ${command}；可用：list / describe / validate / storyboard / skill / stills / video / caption`,
+      );
+      process.exitCode = 1;
+  }
+} catch (error) {
+  if (isRenderAbortError(error)) {
+    const payload = error.toJSON();
+    console.error(`[${payload.code}] ${payload.message}`);
+    console.error(JSON.stringify(payload, null, 2));
+    process.exitCode = payload.code === "TIMEOUT" ? 124 : 130;
+  } else {
+    throw error;
+  }
 }

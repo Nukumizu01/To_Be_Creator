@@ -9,6 +9,7 @@
 import { contentHash } from "../canonical";
 import { validateScene, KIT_MANIFEST_VERSION, type SceneIssue } from "../kit/registry";
 import type { Props, ShotProps } from "../types";
+import { abortErrorFromSignal, isRenderAbortError, throwIfAborted } from "./abort";
 
 export const STORYBOARD_SCHEMA_VERSION = "storyboard@1";
 export const STORYBOARD_FRACTIONS = [0.1, 0.5, 0.85] as const;
@@ -171,4 +172,83 @@ export function verifyStoryboard(
   }
 
   return { ok: errors.length === 0, errors };
+}
+
+/**
+ * 真正执行故事板渲染：调用方注入 I/O（renderStill / writeManifest / removeFile）。
+ *
+ * 中止 / 超时 / 任一 still 失败时：
+ * - 不再调用后续 renderStill；
+ * - 删除本轮已写出的 still；
+ * - 删除旧 manifest（开跑前就删），且只在全部成功后才写新 manifest。
+ */
+export interface StoryboardRenderHooks {
+  signal?: AbortSignal;
+  renderStill: (shot: ShotProps, still: StoryboardStill) => Promise<void>;
+  writeManifest: (manifest: StoryboardManifest) => void;
+  removeManifest?: () => void;
+  removeFile?: (file: string) => void;
+  log?: (message: string) => void;
+}
+
+export interface StoryboardRenderResult {
+  rendered: number;
+  files: string[];
+}
+
+export async function renderStoryboard(
+  manifest: StoryboardManifest,
+  props: Props,
+  hooks: StoryboardRenderHooks,
+): Promise<StoryboardRenderResult> {
+  if (!manifest.pass) {
+    throw new Error("storyboard manifest 未通过校验，不能渲染 still");
+  }
+
+  // 旧 manifest 先删：中止时不能留下上一轮的 pass=true。
+  hooks.removeManifest?.();
+
+  const written: string[] = [];
+  let current: string | undefined;
+  let currentShotId: string | undefined;
+
+  try {
+    for (const entry of manifest.shots) {
+      const shot = props.shots.find((item) => item.id === entry.shotId);
+      if (!shot) throw new Error(`props 缺少镜头 ${entry.shotId}`);
+
+      for (const still of entry.stills) {
+        throwIfAborted(hooks.signal, {
+          stage: "storyboard:still",
+          shotId: entry.shotId,
+          output: still.file,
+        });
+        current = still.file;
+        currentShotId = entry.shotId;
+        await hooks.renderStill(shot, still);
+        written.push(still.file);
+        current = undefined;
+        hooks.log?.(
+          `still ${still.file}  (anchor ${entry.anchorPct ?? "?"}% · ${entry.anchorPath})`,
+        );
+      }
+    }
+
+    throwIfAborted(hooks.signal, { stage: "storyboard:done" });
+    hooks.writeManifest(manifest);
+    return { rendered: written.length, files: written };
+  } catch (error) {
+    if (current) hooks.removeFile?.(current);
+    for (const file of written) hooks.removeFile?.(file);
+    hooks.removeManifest?.();
+    if (isRenderAbortError(error)) throw error;
+    if (hooks.signal?.aborted) {
+      throw abortErrorFromSignal(hooks.signal, {
+        stage: "storyboard:still",
+        ...(currentShotId ? { shotId: currentShotId } : {}),
+        ...(current ? { output: current } : {}),
+      });
+    }
+    throw error;
+  }
 }
