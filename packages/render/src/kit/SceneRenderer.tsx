@@ -5,8 +5,7 @@ import type { ShotProps, SizeProps } from "../types";
 import { regionPx, resolveLayout } from "./layout";
 import { LayerView } from "./layers";
 import { hash01, orbit } from "./motion";
-import { layerZ } from "./registry";
-import type { Scene, SceneTransition } from "./types";
+import { layerZ, type Scene, type SceneTransition } from "./types";
 
 /**
  * Scene → 画面。

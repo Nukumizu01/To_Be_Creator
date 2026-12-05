@@ -23,7 +23,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts test/m1-demo.test.ts test/kit.test.ts test/highlight.test.ts test/integration.test.ts test/wav.test.ts",
+    "test": "tsx --test test/props.test.ts test/layout.test.ts test/adapter.test.ts test/mix.test.ts test/m1-demo.test.ts test/kit.test.ts test/anchor.test.ts test/scene-schema.test.ts test/overflow.test.ts test/storyboard.test.ts test/determinism.test.ts test/golden.test.ts test/highlight.test.ts test/integration.test.ts test/wav.test.ts",
     "test:exports": "tsx -e \"import('@video/render/m1-demo').then((m) => { const want = { 'talking-card': 'talking-card', keyword: 'keyword', 'data-viz': 'keyword', 'code-demo': 'talking-card' }; for (const [k, v] of Object.entries(want)) { if (m.m1RenderRecipe(k) !== v) throw new Error('mapping mismatch: ' + k); } console.log('m1-demo exports OK:', Object.keys(want).length, 'recipes'); }).catch((e) => { console.error(e); process.exit(1); });\"",
     "kit": "tsx cli/kit.ts",
     "studio": "remotion studio src/entry.tsx",

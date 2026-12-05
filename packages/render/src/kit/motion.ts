@@ -186,7 +186,6 @@ export function motionVisual(input: MotionInput): MotionVisual {
 
   applyLoop(out, input);
   applyEmphasis(out, frame, durationInFrames, motion.emphasis);
-  applyExit(out, input, p);
 
   return out;
 }
@@ -249,23 +248,6 @@ function applyEmphasis(
     default:
       break;
   }
-}
-
-function applyExit(out: MotionVisual, input: MotionInput, enterProgress: number): void {
-  const { motion } = input;
-  if (motion.exitAtFrame === undefined) return;
-  const preset = motion.exitPreset ?? "fade";
-  const length = enterFrames(input.durationInFrames, preset, motion.speed);
-  const e = progressAt(input.frame, motion.exitAtFrame, length, preset);
-  if (e <= 0) return;
-
-  out.opacity *= 1 - e;
-  if (preset === "rise") out.y -= e * input.minSide * 0.03;
-  if (preset === "drop") out.y += e * input.minSide * 0.03;
-  if (preset === "slide-left") out.x -= e * input.minSide * 0.08;
-  if (preset === "slide-right") out.x += e * input.minSide * 0.08;
-  if (preset === "scale-in" || preset === "pop") out.scale *= 1 - e * 0.12;
-  if (enterProgress < 1) out.opacity = 0;
 }
 
 /** stagger 的逐项入场帧：第 index 项在 base + index * step 开始。 */

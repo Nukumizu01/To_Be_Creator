@@ -8,7 +8,9 @@
  */
 
 import { z } from "zod";
-import { SceneSchema } from "./kit/schema";
+import { M1_SCENE_ARCHETYPES } from "@video/spec";
+import { validatePhysicalScene } from "./kit/sceneTime";
+import type { Scene } from "./kit/types";
 import {
   CAPTION_HIGHLIGHT_MODES,
   CUE_ACTIONS,
@@ -38,7 +40,8 @@ export const ShotPropsSchema = z.strictObject({
   bullets: z.array(z.string().min(1)).max(6).optional(),
   words: z.array(WordSchema),
   cues: z.array(CueSchema).max(24),
-  scene: SceneSchema.optional(),
+  /** 物理 Scene（atFrame）；具体 schema 由 @video/spec 的 SceneSchema 校验。 */
+  scene: z.unknown().optional(),
 });
 
 export const ThemePropsSchema = z.strictObject({
@@ -137,6 +140,24 @@ export function validateProps(input: unknown): Props {
         );
       }
     });
+
+    if (shot.scene !== undefined) {
+      const scene = shot.scene as Scene;
+      if (!(M1_SCENE_ARCHETYPES as readonly string[]).includes(scene.archetype)) {
+        throw new PropsError(
+          `M1 不渲染 block ${scene.archetype}；M1 只有 ${M1_SCENE_ARCHETYPES.join(" / ")}`,
+          `${at}.scene.archetype`,
+        );
+      }
+      const parsedScene = validatePhysicalScene(scene, shot.words);
+      if (!parsedScene.ok) {
+        const issue = parsedScene.errors[0];
+        throw new PropsError(
+          `scene 不合法：${issue?.message ?? "未知错误"}`,
+          `${at}.${issue?.path ?? "scene"}`,
+        );
+      }
+    }
   });
 
   if (cursor !== props.durationInFrames) {
@@ -155,7 +176,8 @@ export function validateProps(input: unknown): Props {
  * zod strict 已经会拒绝未知键，这里额外拦一组「看着像时间/语义」的键名，
  * 错误信息能直接告诉调用方：该在 resolve 阶段派生，不要塞进 props。
  */
-const FORBIDDEN_KEY = /(Ms$|Millis|Sample|Seconds|^script$|^segments?$|^fromWord$|^toWord$|^anchor$|^chars$|^score$)/;
+const FORBIDDEN_KEY =
+  /(Ms$|Millis|Sample|Seconds|^script$|^segments?$|^fromWord$|^toWord$|^atWord$|^assetId$|^anchor$|^chars$|^score$)/;
 
 export function findForbiddenKeys(value: unknown, path = "$"): string[] {
   if (Array.isArray(value)) {
