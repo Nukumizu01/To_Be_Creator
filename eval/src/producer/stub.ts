@@ -258,7 +258,7 @@ export function produceStub(caseItem: GoldenCase): ProducedArtifact {
 
   const palette = PALETTE[caseItem.domain];
   const draft = {
-    schemaVersion: "0.3.0",
+    schemaVersion: "0.4.0",
     id: `sp_${sha256(`stub-spec:${caseItem.id}`).slice(0, 12)}`,
     revision: 1,
     status: "timed",
