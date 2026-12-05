@@ -46,3 +46,25 @@ TTS 只返回段级 PCM / wav。以下全部归 `concat`：
 - 恒等式 1 复核。
 
 TTS 不得返回整轨 wav 或自己拼停顿表。
+
+## 5. `@video/render` 构建期类型
+
+`@video/render` 当前只导出 `.ts` 源码，没有 `dist`，也没有像 `@video/verify/types/render.d.ts`
+那样的公开类型入口。apps/agent 在 `types/render.d.ts` 维护构建期 shim：
+
+- `typecheck` 仍解析真实源码，保证 API 不漂移；
+- `tsc -p tsconfig.build.json` 用 shim，避免 TS2835 / TS6059。
+
+**请求（render owner）**：后续若给 `@video/render` 增加 `dist` 或 `types` 入口，apps/agent
+删除这份 shim，改为正常 workspace 类型解析。本 ISSUE 不修改 `packages/render`。
+
+## 6. `verify.stills` 真实依赖
+
+`apps/agent` 的 `verify.stills` 已接 `@video/verify` 的 `verifyStills`，并传
+`expectedPropsHash` / `shots`。真实 storyboard 需要 `AssetResolver` 与 `publicDir`：
+
+- `DirectorPorts.storyboardRender = { assets, publicDir }`；
+- 缺失时 `render.storyboard` 明确失败，不伪造 still。
+
+**请求（render / infra）**：在应用装配层提供统一的 `assetId → { src, file? }` resolver 与
+Remotion `publicDir`。本 ISSUE 不修改 `packages/render`。
