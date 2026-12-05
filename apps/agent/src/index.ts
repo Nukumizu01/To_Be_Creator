@@ -153,6 +153,7 @@ export { buildAgentGraph, type AgentGraph } from "./graph.js";
 export {
   AgentRuntime,
   createAgent,
+  createAgentDeps,
   type AgentRunResult,
   type CreateAgentOptions,
 } from "./runtime.js";
@@ -179,6 +180,8 @@ export {
   type SpecStatus,
 } from "./state.js";
 export type { AgentDeps, AgentTools } from "./deps.js";
+
+export * from "./director/index.js";
 
 export {
   FakeAlignTool,

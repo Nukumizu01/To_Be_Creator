@@ -14,7 +14,7 @@
   },
   "scripts": {
     "pretest": "pnpm --filter @video/spec build",
-    "test": "tsx --test test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts",
+    "test": "tsx --test test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts test/director-runtime.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "server": "tsx src/server.ts",
     "build": "pnpm --filter @video/spec build && tsc -p tsconfig.build.json",
