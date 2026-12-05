@@ -51,10 +51,16 @@ const CASES: InvalidCase[] = [
   },
 ];
 
-test("坏样本清单：正好 6 个", () => {
+const SCENE_CASES = [
+  { file: "scene-atword-out-of-range.json", code: ISSUE_CODES.SCENE_ATWORD_OUT_OF_RANGE },
+  { file: "scene-text-only.json", code: ISSUE_CODES.SCENE_TEXT_ONLY },
+  { file: "scene-unknown-archetype.json", code: undefined },
+] as const;
+
+test("坏样本清单：6 个恒等式 + 3 个 Scene 结构 = 9 个", () => {
   assert.deepEqual(
     listInvalid(),
-    CASES.map((testCase) => testCase.file),
+    [...CASES.map((testCase) => testCase.file), ...SCENE_CASES.map((testCase) => testCase.file)],
   );
 });
 
@@ -87,6 +93,37 @@ for (const testCase of CASES) {
     /* 错误必须指向具体章节/镜头/字段，而不是整个 spec */
     for (const issue of issues) {
       assert.ok(issue.jsonPath.startsWith("$.chapters["), `错误没有定位到章节：${issue.jsonPath}`);
+    }
+  });
+}
+
+for (const testCase of SCENE_CASES) {
+  test(`Scene 坏样本被拒：${testCase.file}`, () => {
+    const result = safeParseSpec(loadInvalid(testCase.file));
+
+    assert.equal(result.success, false);
+    if (result.success) return;
+
+    const { issues, source } = result.error;
+    assert.ok(issues.length >= 1);
+
+    for (const issue of issues) {
+      assert.match(issue.jsonPath, /^\$(\.[A-Za-z_$][A-Za-z0-9_$]*|\[\d+\])+$/, `非法 jsonPath: ${issue.jsonPath}`);
+      assert.ok(issue.jsonPath.startsWith("$.chapters["), `错误没有定位到章节：${issue.jsonPath}`);
+    }
+
+    if (testCase.code === undefined) {
+      assert.equal(source, "schema", "未知 archetype 必须是结构失败");
+      assert.ok(
+        issues.some((issue) => issue.code.startsWith("SCHEMA_") && issue.jsonPath.endsWith("scene.archetype")),
+        issues.map((issue) => `${issue.code}@${issue.jsonPath}`).join(", "),
+      );
+    } else {
+      assert.equal(source, "invariant", "Scene 结构规则不是 schema 失败");
+      assert.ok(
+        issues.some((issue) => issue.code === testCase.code),
+        `缺少预期错误 ${testCase.code}，实际：${issues.map((issue) => issue.code).join(", ")}`,
+      );
     }
   });
 }

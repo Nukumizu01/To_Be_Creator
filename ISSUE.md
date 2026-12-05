@@ -218,3 +218,67 @@ server / 真实 tools 需要 import `@video/render`、`@video/verify`、`@video/
 dist；`tsconfig.json` 改为 Bundler + paths（typecheck），`tsconfig.build.json` 仍按 NodeNext
 产出 dist。运行 server 用 `tsx`，不依赖先 build agent。
 
+---
+
+## 地基 Agent（feat/m1-spec04）：Spec 0.4.0 已落地
+
+**状态（2026-12-05）**：`packages/spec` 已实现 `schemaVersion = "0.4.0"`，`shots[].scene` 成为唯一视觉真相源；
+五条恒等式不变，scene 不参与时间计算；旧 Spec 无 scene 仍合法。
+以下改动在其它目录，按铁律 5 只记录，未直接修改。
+
+### S-1. 渲染 Agent：Scene 类型与校验改为从 `@video/spec` 导入
+
+**现状**：`packages/render/src/kit/schema.ts` 维护了一份本地 `SceneSchema`，且：
+- `ARCHETYPES` 只有 4 个；
+- `MotionSpec` 用 `atFrame` / `exitAtFrame` / `stagger.stepFrames`；
+- `ImageLayer` 用 `src` 而不是 `assetId`。
+
+**建议改动**：
+
+1. 删除本地 Scene 字段表，改为 `import { SceneSchema, SCENE_ARCHETYPES, M1_SCENE_ARCHETYPES,
+   M2_SCENE_ARCHETYPES, MOTION_PRESETS, ... } from "@video/spec"`；`packages/render` 已依赖
+   `@video/spec`（dev），生产构建按 workspace 依赖处理。
+2. `ARCHETYPES` 扩到 10 个；M1 渲染 6 个：`hero-statement / stat-slam / split-compare /
+   list-reveal / data-chart / title-card`；`process / diagram / image-focus / quote` 在 M2 实现。
+3. 适配器负责 `atWord → atFrame`：`atWord` 是**章内绝对词下标**，换算成镜内相对帧；
+   渲染内部仍只认 `atFrame`，但**不许**把 `atFrame` 写回 spec。
+4. `ImageLayer.assetId` 在适配层经 `AssetResolver` 换成 `src`；渲染层不实现存储。
+5. 删除 `stagger.stepFrames` 的 spec 入口；延迟帧由代码按镜头时长派生。
+
+**影响面**：`src/kit/schema.ts`、`src/kit/types.ts`、`src/kit/demo.ts`、`src/kit/layout.ts`、
+`src/props.ts` / `specToProps`。现有 4 版式 demo 行为不变。
+
+### S-2. Agent Agent：shots 输出 scene 与生成元数据
+
+**建议改动**：
+
+- `ShotDraftSchema` 增可选 `scene` 与 `intent / beatType / visualClaim / textRole`。
+- 新增 `finalizeScene`：补 layer id、clamp `atWord` 到本镜 `[fromWord, toWord]`、校验槽位与图层上限。
+- 预算新增 `maxLayersPerShot = 12`；`maxShots / maxLlmCalls` 不变。
+- `artifact.patch` 白名单已包含 `chapters[*].shots[*].scene` 与 4 个元数据字段；
+  仍禁止写帧、毫秒、采样点。
+- 非法 scene 不静默转旧版式；只有 `scene` 缺失才走 legacy recipe。
+
+### S-3. 评审 Agent：新增 Scene / 静帧检查
+
+**建议改动**：
+
+- `verify.stills` 增加：纯文字 = error；合格锚点面积 <6% = error；同 block 连续 >2 = warn；
+  死帧 >2.5s = error、1.5–2.5s = warn；标题/视觉文字与字幕相似度 ≥0.6 = error（整句）。
+- Spec 只拦 `SCENE_TEXT_ONLY` 与 `SCENE_ATWORD_OUT_OF_RANGE`；**面积 ≥6% 的合格锚点由 Verify 执行**。
+- Issue 增加可选 `layerId`。
+
+### S-4. 前端 Agent：预览必须复用同一个 SceneRenderer
+
+- 预览读取 `shots[].scene`，由同一个适配器做 `atWord → atFrame`。
+- 不要自写版式映射，也不要用 CSS transition 模拟转场。
+- M1 的 `applyM1DemoSubstitution` 继续保留；M2 删除时两端一起删。
+
+### S-5. 文档 / README 口径
+
+- `README.md` §2 / §4 仍写 “Spec v0.3 / SCHEMA_VERSION = 0.3.0”，需同步为 v0.4.0。
+- `apps/web/README.md` 的 “VideoSpec v0.3” 需同步。
+- `packages/render/docs/visual-modules-v0.2.md` 已有“已被 v1.5 取代”；`visual-dsl-v0.1.md`
+  已补同样提示。
+- 新文档：`docs/agent-runtime-v1.0.md`、`packages/render/docs/visual-system-v1.0.md`。
+
