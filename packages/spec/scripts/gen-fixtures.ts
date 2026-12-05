@@ -14,9 +14,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Chapter, PauseKind, Shot, VideoSpec } from "../src/index.js";
+import type {
+  BeatType,
+  Chapter,
+  MotionPreset,
+  PauseKind,
+  Scene,
+  SceneArchetype,
+  Shot,
+  VideoSpec,
+} from "../src/index.js";
 import { ISSUE_CODES, spokenText } from "../src/invariants.js";
 import { safeParseSpec } from "../src/parse.js";
+import { M1_SCENE_ARCHETYPES, SCHEMA_VERSION } from "../src/index.js";
 import { roundDiv, sampleToFrame } from "../src/timing.js";
 
 const SAMPLE_RATE = 32_000;
@@ -374,6 +384,208 @@ function buildShots(input: {
 }
 
 /* ------------------------------------------------------------------ *
+ * Scene（M1 6 个 block）
+ * ------------------------------------------------------------------ */
+
+const BEAT_CYCLE: readonly BeatType[] = [
+  "hook",
+  "claim",
+  "evidence",
+  "mechanism",
+  "contrast",
+  "process",
+  "example",
+  "payoff",
+] as const;
+
+const TEXT_ROLES = ["标签", "结论", "出处", "对比", "数字", "步骤", "例子", "收束"] as const;
+
+/**
+ * 生成 scene：只写语义与 atWord，不写任何帧 / 毫秒 / 采样点。
+ * 6 个 M1 block 按镜头序号轮转，保证一个 fixture 覆盖全部 6 种。
+ */
+function buildScene(shot: Shot, index: number): Scene {
+  const archetype: SceneArchetype = M1_SCENE_ARCHETYPES[index % M1_SCENE_ARCHETYPES.length]!;
+  const at = (offset: number): number => Math.min(shot.toWord, shot.fromWord + offset);
+  const enter = (preset: MotionPreset, offset = 0) => ({
+    preset,
+    atWord: at(offset),
+  });
+  const label = `${String(index + 1).padStart(2, "0")} · ${TEXT_ROLES[index % TEXT_ROLES.length]}`;
+  const ghost = String(index + 1).padStart(2, "0");
+  const base = {
+    archetype,
+    camera: { preset: "push-in" as const, intensity: "subtle" as const },
+    backdrop: { variant: "rings" as const, intensity: 0.7 },
+    label,
+    ghost,
+  };
+
+  if (archetype === "hero-statement") {
+    return {
+      ...base,
+      layers: [
+        {
+          id: "l01",
+          kind: "text",
+          slot: "headline",
+          text: pick(SHOT_TITLES, index),
+          size: "hero",
+          color: "fg",
+          motion: enter("mask-reveal", 0),
+        },
+        { id: "l02", kind: "shape", slot: "rule", shape: "line", fill: "accent", motion: enter("draw-path", 1) },
+        {
+          id: "l03",
+          kind: "icon",
+          slot: "decoration",
+          name: "spark",
+          style: "line",
+          motion: { ...enter("scale-in", 2), loop: "float" },
+        },
+      ],
+    };
+  }
+
+  if (archetype === "stat-slam") {
+    return {
+      ...base,
+      layers: [
+        {
+          id: "l01",
+          kind: "text",
+          slot: "stat",
+          text: "百分之七十二",
+          size: "stat",
+          color: "accent",
+          motion: enter("count-up", 0),
+        },
+        {
+          id: "l02",
+          kind: "text",
+          slot: "label",
+          text: "的人会在第三周放弃",
+          size: "body",
+          color: "muted",
+          motion: enter("rise", 1),
+        },
+        { id: "l03", kind: "icon", slot: "corner", name: "trend-up", style: "line", motion: enter("scale-in", 2) },
+      ],
+    };
+  }
+
+  if (archetype === "split-compare") {
+    const pair = pick(BULLETS, index);
+    return {
+      ...base,
+      layers: [
+        {
+          id: "l01",
+          kind: "text",
+          slot: "leftTitle",
+          text: pair[0]!,
+          size: "title",
+          color: "muted",
+          motion: enter("slide-left", 0),
+        },
+        {
+          id: "l02",
+          kind: "text",
+          slot: "rightTitle",
+          text: pair[1]!,
+          size: "title",
+          color: "accent",
+          motion: enter("slide-right", 2),
+        },
+        { id: "l03", kind: "shape", slot: "divider", shape: "line", fill: "accent", motion: enter("draw-path", 1) },
+        { id: "l04", kind: "icon", slot: "decoration", name: "check", style: "line", motion: enter("pop", 3) },
+      ],
+    };
+  }
+
+  if (archetype === "list-reveal") {
+    return {
+      ...base,
+      layers: [
+        {
+          id: "l01",
+          kind: "text",
+          slot: "heading",
+          text: "三个可验证的线索",
+          size: "title",
+          color: "fg",
+          motion: enter("rise", 0),
+        },
+        { id: "l02", kind: "text", slot: "item1", text: "先看波长", size: "body", motion: enter("rise", 1) },
+        { id: "l03", kind: "text", slot: "item2", text: "再看颗粒大小", size: "body", motion: enter("rise", 2) },
+        { id: "l04", kind: "text", slot: "item3", text: "最后看人眼", size: "body", motion: enter("rise", 3) },
+        { id: "l05", kind: "shape", slot: "rule", shape: "line", fill: "accent", motion: enter("draw-path", 1) },
+        { id: "l06", kind: "icon", slot: "decoration", name: "check", style: "line", motion: enter("scale-in", 3) },
+      ],
+    };
+  }
+
+  if (archetype === "data-chart") {
+    return {
+      ...base,
+      layers: [
+        {
+          id: "l01",
+          kind: "chart",
+          slot: "chart",
+          chart: {
+            type: "bar",
+            unit: "相对强度",
+            series: [
+              { label: "红光", value: 22 },
+              { label: "绿光", value: 48 },
+              { label: "蓝光", value: 100 },
+            ],
+          },
+          motion: enter("count-up", 0),
+        },
+        {
+          id: "l02",
+          kind: "text",
+          slot: "takeaway",
+          text: "蓝光的散射最强",
+          size: "title",
+          color: "accent",
+          motion: enter("rise", 2),
+        },
+        { id: "l03", kind: "shape", slot: "underline", shape: "line", fill: "accent", motion: enter("draw-path", 3) },
+      ],
+    };
+  }
+
+  /* title-card */
+  return {
+    ...base,
+    layers: [
+      {
+        id: "l01",
+        kind: "text",
+        slot: "title",
+        text: pick(CHAPTER_TITLES, 0),
+        size: "hero",
+        color: "fg",
+        motion: enter("mask-reveal", 0),
+      },
+      { id: "l02", kind: "shape", slot: "decoration", shape: "rect", fill: "accent", motion: enter("scale-in", 1) },
+      { id: "l03", kind: "icon", slot: "logo", name: "spark", style: "solid", motion: enter("pop", 2) },
+    ],
+  };
+}
+
+function attachSceneMetadata(shot: Shot, index: number): void {
+  shot.scene = buildScene(shot, index);
+  shot.intent = `第 ${index + 1} 镜：${pick(SHOT_TITLES, index)}`;
+  shot.beatType = BEAT_CYCLE[index % BEAT_CYCLE.length]!;
+  shot.visualClaim = `观众知道：${pick(SHOT_TITLES, index)}`;
+  shot.textRole = TEXT_ROLES[index % TEXT_ROLES.length]!;
+}
+
+/* ------------------------------------------------------------------ *
  * Spec 组装
  * ------------------------------------------------------------------ */
 
@@ -427,7 +639,7 @@ function buildSpec(plan: FixturePlan): VideoSpec {
   const chapters = plan.chapters.map((chapterPlan) => buildChapter(chapterPlan, plan.id));
 
   return {
-    schemaVersion: "0.3.0",
+    schemaVersion: SCHEMA_VERSION,
     id: plan.id,
     revision: plan.revision,
     status: "timed",
@@ -526,6 +738,55 @@ const INVALID_CASES: InvalidCase[] = [
   },
 ];
 
+type SceneInvalidCase = {
+  file: string;
+  code?: (typeof ISSUE_CODES)[keyof typeof ISSUE_CODES];
+  description: string;
+  mutate: (spec: VideoSpec) => void;
+};
+
+/** 3 个 scene 结构坏样本：text-only / atWord 越界 / 未知 archetype。 */
+const SCENE_INVALID_CASES: SceneInvalidCase[] = [
+  {
+    file: "scene-text-only.json",
+    code: ISSUE_CODES.SCENE_TEXT_ONLY,
+    description: "scene 只有 text 图层 → 纯文字 0 容忍",
+    mutate: (spec) => {
+      const shot = spec.chapters[0]!.shots[0]!;
+      shot.scene = {
+        archetype: "hero-statement",
+        layers: [
+          {
+            id: "l01",
+            kind: "text",
+            slot: "headline",
+            text: "只有文字，没有视觉锚点",
+            size: "hero",
+            motion: { preset: "fade", atWord: shot.fromWord },
+          },
+        ],
+      };
+    },
+  },
+  {
+    file: "scene-atword-out-of-range.json",
+    code: ISSUE_CODES.SCENE_ATWORD_OUT_OF_RANGE,
+    description: "layer.motion.atWord 超出本镜词区间",
+    mutate: (spec) => {
+      const shot = spec.chapters[0]!.shots[0]!;
+      shot.scene!.layers[0]!.motion.atWord = shot.toWord + 1;
+    },
+  },
+  {
+    file: "scene-unknown-archetype.json",
+    description: "未知 block / archetype 直接失败，不静默降级",
+    mutate: (spec) => {
+      const shot = spec.chapters[0]!.shots[0]!;
+      shot.scene = { ...shot.scene!, archetype: "timeline" as SceneArchetype };
+    },
+  },
+];
+
 /* ------------------------------------------------------------------ *
  * 自检 + 落盘
  * ------------------------------------------------------------------ */
@@ -567,6 +828,38 @@ function assertInvalid(spec: VideoSpec, testCase: InvalidCase): void {
 
 function writeJson(filePath: string, value: unknown): void {
   writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+}
+
+function assertSceneInvalid(spec: VideoSpec, testCase: SceneInvalidCase): void {
+  const result = safeParseSpec(spec);
+  if (result.success) {
+    throw new Error(`生成器自检失败：${testCase.file} 竟然通过了校验`);
+  }
+  const issues = result.error.issues;
+  if (testCase.code !== undefined && !issues.some((issue) => issue.code === testCase.code)) {
+    throw new Error(
+      `生成器自检失败：${testCase.file} 没有产生预期错误 ${testCase.code}，实际 ${issues
+        .map((issue) => issue.code)
+        .join(", ")}`,
+    );
+  }
+  if (testCase.code === undefined) {
+    const located = issues.some(
+      (issue) => issue.code.startsWith("SCHEMA_") && issue.jsonPath.endsWith("scene.archetype"),
+    );
+    if (!located) {
+      throw new Error(
+        `生成器自检失败：${testCase.file} 应产生 scene.archetype 结构错误，实际 ${issues
+          .map((issue) => `${issue.code}@${issue.jsonPath}`)
+          .join(", ")}`,
+      );
+    }
+  }
+  for (const issue of issues) {
+    if (!issue.jsonPath.startsWith("$")) {
+      throw new Error(`生成器自检失败：${testCase.file} 的 ${issue.code} 缺少 jsonPath`);
+    }
+  }
 }
 
 function main(): void {
@@ -628,6 +921,40 @@ function main(): void {
     assertInvalid(mutated, testCase);
     writeJson(resolve(INVALID_DIR, testCase.file), mutated);
     console.log(`[fixtures] invalid/${testCase.file}: 违反恒等式 ${testCase.identity}（${testCase.code}）`);
+  }
+
+  // 含 scene 的 60s 样本：覆盖 M1 全部 6 个 block + 4 个生成元数据字段
+  const sceneSpec = buildSpec({
+    file: "spec-scene-60s.json",
+    id: videoId("fixture:scene-60s"),
+    revision: 2,
+    title: "视觉系统冒烟（Scene / 6 blocks / 60s）",
+    chapters: chapterPlans("1ch"),
+  });
+  sceneSpec.chapters.forEach((chapter) => {
+    chapter.shots.forEach((shot, index) => attachSceneMetadata(shot, index));
+  });
+  assertValid(sceneSpec, "spec-scene-60s.json");
+  writeJson(resolve(VALID_DIR, "spec-scene-60s.json"), sceneSpec);
+  built.push(sceneSpec);
+  {
+    const shots = sceneSpec.chapters.reduce((sum, chapter) => sum + chapter.shots.length, 0);
+    const blocks = new Set(
+      sceneSpec.chapters.flatMap((chapter) => chapter.shots.map((shot) => shot.scene!.archetype)),
+    );
+    console.log(
+      `[fixtures] spec-scene-60s.json: ${sceneSpec.chapters.length} 章 / ${shots} 镜 / ${blocks.size} 个 block`,
+    );
+  }
+
+  for (const testCase of SCENE_INVALID_CASES) {
+    const mutated = structuredClone(sceneSpec);
+    mutated.id = videoId(`invalid:${testCase.file}`);
+    mutated.title = `坏样本：${testCase.file}`;
+    testCase.mutate(mutated);
+    assertSceneInvalid(mutated, testCase);
+    writeJson(resolve(INVALID_DIR, testCase.file), mutated);
+    console.log(`[fixtures] invalid/${testCase.file}: ${testCase.description}`);
   }
 }
 

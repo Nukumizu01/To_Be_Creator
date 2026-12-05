@@ -1,5 +1,30 @@
 # @video/spec CHANGELOG
 
+## 0.4.0 — 2026-12-05
+
+对应 `docs/design-v1.0.md` v1.5 §5 / §9：镜头从「标题 + bullets」升级为 **Beat → Shot → Scene**。
+
+### 模型
+
+- `Shot` 新增可选 `scene`（`SceneSchema`）：`archetype`（10 个 block）、1–12 个图层（text / shape / icon / chart / image）、`camera` / `transitionIn` / `backdrop` / `label` / `ghost`。
+- `scene` 内唯一时间锚点是 `atWord`（章内绝对词下标）；`atFrame` / `startFrame` / `durationInFrames` / `startMs` / `endMs` / `startSample` / `endSample` 一律被 strict schema 拒绝。
+- `Shot` 新增 4 个可选生成元数据：`intent` / `beatType`（8 类 beat）/ `visualClaim` / `textRole`；渲染器忽略，verify / trace / 预览使用。
+- 旧 Spec 无 `scene` 仍然合法，走 legacy recipe。
+
+### 校验
+
+- 新增 `SCENE_TEXT_ONLY`：scene 至少 1 个非文字层（纯文字 0 容忍）。
+- 新增 `SCENE_ATWORD_OUT_OF_RANGE`：`motion.atWord` / `motion.emphasis.atWord` 必须落在本镜 `[fromWord, toWord]`。
+- 面积 ≥6% 的合格视觉锚点不在 Spec 内计算，由 Agent / Render / Verify 执行。
+- 五条恒等式完全不变；scene 不参与任何帧计算。
+
+### 迁移与导出
+
+- `SCHEMA_VERSION = 0.4.0`；`migrateSpec` 对 0.3.x 做恒等迁移（只改 `schemaVersion`）。
+- 0.2.x 的 `scene.tts` 模型仍显式拒绝（`MIGRATION_NOT_IMPLEMENTED`）。
+- JSON Schema 增加 `x-scene` 扩展（archetypes / layerKinds / forbiddenFields / timeAnchor）。
+- fixtures：新增 `valid/spec-scene-60s.json`（覆盖 M1 6 个 block）；新增 3 个 scene 坏样本（text-only / atWord 越界 / 未知 archetype）。
+
 ## 0.3.0 — 2026-11-29
 
 首个可执行版本。对应 `docs/design-v1.0.md` v1.4 §5，取代 `docs/spec-contract-v0.2.md` 的

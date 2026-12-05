@@ -54,6 +54,11 @@ export const PATCHABLE_PATHS = [
   "chapters[*].shots[*].image",
   "chapters[*].shots[*].chart",
   "chapters[*].shots[*].code",
+  "chapters[*].shots[*].scene",
+  "chapters[*].shots[*].intent",
+  "chapters[*].shots[*].beatType",
+  "chapters[*].shots[*].visualClaim",
+  "chapters[*].shots[*].textRole",
   "chapters[*].shots[*].fromWord",
   "chapters[*].shots[*].toWord",
 ] as const;
@@ -174,11 +179,15 @@ function applyAt(container: unknown, tokens: readonly PathToken[], op: PatchOp):
     if (!isRecord(container)) return 0;
 
     if (rest.length === 0) {
-      if (!(token.key in container)) return 0;
       if (op.op === "remove") {
+        if (!(token.key in container)) return 0;
         delete container[token.key];
         return 1;
       }
+      /*
+       * replace 允许新建“可选字段”：0.3 → 0.4 迁移后补 `scene` / 元数据必须走这里。
+       * 未知字段仍会被 parseSpec 的 strictObject 拒绝，不会绕开契约。
+       */
       container[token.key] = op.value;
       return 1;
     }
