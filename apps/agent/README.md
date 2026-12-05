@@ -362,9 +362,20 @@ Phase 1 注册 23 个工具（见 `PHASE1_TOOL_NAMES`），`task.run` 不注册�
 | `render.video` | `verify.stills` latest `pass=true` | `STILL_GATE_REQUIRED` / `STILL_GATE_FAILED` |
 | `finish` | 用户确认或 `verify.video` 自动通过 | `FINAL_GATE_REQUIRED` |
 
-`render.storyboard` / `render.video` 通过 `DirectorPorts` 注入真实渲染；未注入时明确失败，
-不伪造 still 或成片。`verify.stills` 默认做确定性检查（每镜 3 still、镜号完整、scene 非纯文字），
-`verify.video` 默认复用 `@video/verify` 机检 tool。
+`render.storyboard` / `render.video` 的真实依赖通过 `DirectorPorts.storyboardRender` /
+`DirectorPorts.videoRender` 注入：
+
+- `render.storyboard`：`specToProps`（必须注入 `AssetResolver`）→ `ensureBundle` →
+  `buildStoryboardManifest`（storyboard@1）→ 每镜 3 张 `renderShotStill`。
+  没有 `assets` / `publicDir` 时明确 `PRECONDITION_FAILED`，不伪造 still。
+- `verify.stills`：默认调用 `@video/verify` 的 `verifyStills({ spec, manifest, expectedPropsHash, shots })`，
+  映射成 Runtime `GateResult`；error 阻断 `render.video`。
+- `render.video`：有 `videoRender` 时走 `@video/render` 的 `runProject`；否则回退现有 render worker port。
+  两种路径都必须先过 `verify.stills`。
+- `verify.video` 默认复用 `@video/verify` 机检 tool。
+
+单测可以显式注入 `ports.renderStoryboard` / `ports.verifyStills` / `ports.renderVideo` 的 fake，
+但生产默认走真实实现；`ports.storyboardRender.bundle` / `renderStill` 只是测试钩子。
 
 ### 9.3 预算与停止
 
@@ -385,7 +396,12 @@ const runtime = createDirectorRuntime({
   deps,                       // createAgentDeps(...) 或自定义 AgentDeps
   storeRoot: "out/director",
   planner: new ScriptedPlanner(decisions), // 生产用 LlmDirectorPlanner
-  ports: { renderStoryboard, renderVideo }, // 可选
+  ports: {
+    // 真实 storyboard：assets + publicDir 必需
+    storyboardRender: { assets, publicDir: "packages/render/public" },
+    // 真实成片：runProject + assets/publicDir
+    videoRender: { assets, publicDir: "packages/render/public" },
+  },
 });
 
 const result = await runtime.run();
@@ -407,4 +423,25 @@ const { mode, result } = await runDirectorWithFallback({
 
 没有新增第三方依赖：artifact store / frontmatter / registry / checkpoint 都基于 Node 标准库与现有
 `zod`。没有引入 YAML 库，Skill frontmatter 只解析本项目需要的标量、行内数组与 `-` 列表。
+
+### 9.6 build 与类型 shim
+
+`@video/render` 目前只导出 `.ts` 源码，没有 `dist`。`typecheck` 仍然解析真实源码；
+`tsconfig.build.json` 使用 `apps/agent/types/render.d.ts` 构建期 shim，避免把 render/spec 源码
+拉进 apps/agent 的 `rootDir`（TS2835/TS6059）。
+
+`@video/verify` 有 `dist`，所以 `build` 会先构建 `@video/spec` 与 `@video/verify`，再编译 apps/agent。
+
+### 9.7 StoryboardManifest
+
+`StoryboardManifest` 直接复用 `@video/render` 的 `storyboard@1`：
+
+```
+schemaVersion / blockManifestVersion / chapterId / fps / size /
+durationInFrames / propsHash / shots[] / pass / acceptedWithWarnings
+shots[].{ shotId, block, durationInFrames, stills[{ fraction, frame, file }],
+          anchorPct, anchorPath, anchorLayers, errors, warnings, pass }
+```
+
+不再维护 Phase 1 的 `stills[{ frame, path }]` 本地形状。
 

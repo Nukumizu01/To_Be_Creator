@@ -4,9 +4,22 @@
  * 这里只放契约，不放实现；工具 / registry / loop / artifact store 都依赖本文件。
  */
 
+import type {
+  AssetResolver,
+  Props,
+  RunOptions,
+  RunResult,
+  ShotProps,
+} from "@video/render";
 import type { AgentDeps } from "../deps.js";
 import type { ArtifactStore } from "./artifact-store.js";
 import type { SkillRegistry } from "./skills.js";
+
+export type {
+  StoryboardManifest,
+  StoryboardShot,
+  StoryboardStill,
+} from "@video/render";
 
 export type ToolCategory = "read" | "write" | "compute" | "delegate" | "interact";
 
@@ -60,6 +73,10 @@ export interface ToolIssue {
   message: string;
   path?: string;
   shotId?: string;
+  layerId?: string;
+  evidenceFrame?: number | null;
+  evidencePath?: string | null;
+  confidence?: number;
   suggestion?: string;
 }
 
@@ -312,29 +329,45 @@ export interface ToolContext {
   signal?: AbortSignal;
 }
 
-export interface StoryboardStill {
-  frame: number;
-  path: string;
+/**
+ * 真实渲染配置：spec.toProps → bundle → still / video。
+ *
+ * 没有 assets / publicDir 时，工具必须明确失败，不允许伪造 still 或成片。
+ */
+export interface StoryboardRenderConfig {
+  assets: AssetResolver;
+  publicDir: string;
+  cacheDir?: string;
+  root?: string;
+  stillDir?: string;
+  log?: (message: string) => void;
+  /** 测试钩子；默认 @video/render 的 ensureBundle。 */
+  bundle?: (options: {
+    root?: string;
+    cacheDir: string;
+    publicDir: string;
+    log?: (message: string) => void;
+  }) => Promise<{ serveUrl: string; publicDir: string }>;
+  /** 测试钩子；默认 @video/render 的 renderShotStill。 */
+  renderStill?: (input: {
+    serveUrl: string;
+    publicDir: string;
+    props: Props;
+    shot: ShotProps;
+    frame: number;
+    output: string;
+  }) => Promise<string>;
 }
 
-export interface StoryboardShot {
-  shotId: string;
-  fromWord: number;
-  toWord: number;
-  startFrame: number;
-  durationInFrames: number;
-  stills: StoryboardStill[];
-}
-
-export interface StoryboardManifest {
-  specId: string;
-  specRevision: number;
-  specHash: string;
-  fps: number;
-  stillsPerShot: number;
-  shots: StoryboardShot[];
-  createdAt: string;
-  [key: string]: unknown;
+export interface VideoRenderConfig {
+  assets: AssetResolver;
+  publicDir: string;
+  cacheDir?: string;
+  outDir?: string;
+  root?: string;
+  log?: (message: string) => void;
+  /** 测试钩子；默认 @video/render 的 runProject。 */
+  runProject?: (options: RunOptions) => Promise<RunResult>;
 }
 
 export interface RenderManifest {
@@ -346,6 +379,7 @@ export interface RenderManifest {
   jobId?: string;
   mp4?: string;
   frames?: number;
+  propsHash?: string;
   createdAt: string;
   [key: string]: unknown;
 }
@@ -358,20 +392,31 @@ export interface GateResult {
   warns: ToolIssue[];
   acceptedWithWarnings: boolean;
   evidence: Record<string, unknown>;
+  metrics?: unknown;
   nextActions: NextAction[];
 }
 
 export interface DirectorPorts {
+  /** 显式覆盖 render.storyboard（测试 / 自定义实现）；不提供时走真实配置。 */
   renderStoryboard?: (input: {
     spec: import("@video/spec").VideoSpec;
-    stillsPerShot: number;
     ctx: ToolContext;
-  }) => Promise<StoryboardManifest>;
+  }) => Promise<import("@video/render").StoryboardManifest>;
+  /** 显式覆盖 verify.stills；不提供时调用 @video/verify 的真实 verifyStills。 */
   verifyStills?: (input: {
     spec: import("@video/spec").VideoSpec;
-    manifest: StoryboardManifest;
+    manifest: import("@video/render").StoryboardManifest;
+    expectedPropsHash?: string;
+    shots?: Array<{
+      shotId: string;
+      chapterId?: string;
+      block?: string;
+      visualClaim?: string;
+      textRole?: string;
+    }>;
     ctx: ToolContext;
   }) => Promise<GateResult>;
+  /** 显式覆盖 render.video；不提供时走真实配置或现有 render worker port。 */
   renderVideo?: (input: {
     spec: import("@video/spec").VideoSpec;
     scale: number;
@@ -382,6 +427,10 @@ export interface DirectorPorts {
     manifest: RenderManifest;
     ctx: ToolContext;
   }) => Promise<GateResult>;
+  /** render.storyboard 的真实依赖（AssetResolver / publicDir / bundle）。 */
+  storyboardRender?: StoryboardRenderConfig;
+  /** render.video 的真实依赖（runProject / publicDir）。 */
+  videoRender?: VideoRenderConfig;
 }
 
 /* ------------------------------------------------------------------ *

@@ -4,8 +4,10 @@
     "rootDir": "src",
     "outDir": "dist",
     "paths": {
-      "@video/spec": ["../../packages/spec/dist/index.d.ts"]
+      "@video/spec": ["../../packages/spec/dist/index.d.ts"],
+      "@video/render": ["apps/agent/types/render.d.ts"],
+      "@video/render/m1-demo": ["apps/agent/types/render.d.ts"]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "types/**/*.d.ts"]
 }

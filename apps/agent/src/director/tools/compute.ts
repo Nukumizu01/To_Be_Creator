@@ -3,12 +3,32 @@
  * tts.synthesize / align.run / shots.plan / spec.resolve / spec.validate /
  * render.storyboard / verify.stills / render.video / verify.video。
  *
- * 中段全部复用旧 LangGraph 节点；render/verify 通过 DirectorPorts 可注入，
- * 默认实现只做真实可做的部分（align/verify 用现有 tool，render 入队）。
+ * 中段全部复用旧 LangGraph 节点；render.storyboard / render.video / verify.stills
+ * 默认走 @video/render、@video/verify 的真实实现，DirectorPorts 只做显式覆盖与测试注入。
  */
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
-import { summarizeSpec, type Shot, type VideoSpec } from "@video/spec";
+import { summarizeSpec, type VideoSpec } from "@video/spec";
+import {
+  buildStoryboardManifest,
+  contentHash,
+  ensureBundle,
+  renderShotStill,
+  runProject,
+  specToProps,
+  stillFileName,
+  type AssetResolver,
+  type Props,
+  type ShotProps,
+  type StoryboardManifest,
+} from "@video/render";
+import {
+  verifyStills as runVerifyStills,
+  type StillGateResult,
+  type StillShotMeta,
+} from "@video/verify";
 import { createAlignNode } from "../../nodes/align.js";
 import { createConcatNode } from "../../nodes/concat.js";
 import { createResolveNode } from "../../nodes/resolve.js";
@@ -21,10 +41,8 @@ import type { SpecDraft } from "../../spec/draft.js";
 import { buildVideoSpec } from "../../spec/draft.js";
 import { toolError } from "../errors.js";
 import type {
-  ArtifactRef,
   GateResult,
   RenderManifest,
-  StoryboardManifest,
   ToolContext,
   ToolDefinition,
   ToolIssue,
@@ -37,7 +55,6 @@ import {
   latestOrFail,
   ok,
   runLegacyNode,
-  shotsOfSpec,
   videoProductionSkillPrecondition,
 } from "./helpers.js";
 
@@ -76,7 +93,23 @@ function specOf(content: unknown): VideoSpec {
   return record as unknown as VideoSpec;
 }
 
-function toToolIssue(issue: {
+function toToolIssue(issue: StillGateResult["errors"][number]): ToolIssue {
+  return {
+    id: issue.id,
+    code: issue.rule,
+    severity: issue.severity,
+    message: issue.detail,
+    path: issue.layerId ? `shots.${issue.shotId}.${issue.layerId}` : `shots.${issue.shotId}`,
+    shotId: issue.shotId,
+    ...(issue.layerId ? { layerId: issue.layerId } : {}),
+    evidenceFrame: issue.evidenceFrame,
+    evidencePath: issue.evidencePath,
+    confidence: issue.confidence,
+    suggestion: issue.suggestion,
+  };
+}
+
+function toVideoToolIssue(issue: {
   id: string;
   code: string;
   severity: "info" | "warn" | "error";
@@ -94,105 +127,101 @@ function toToolIssue(issue: {
   };
 }
 
-function defaultStoryboardGate(
-  spec: VideoSpec,
-  manifest: StoryboardManifest,
-): GateResult {
-  const errors: ToolIssue[] = [];
-  const warns: ToolIssue[] = [];
-  const shots = new Map<string, Shot>();
-  for (const chapter of spec.chapters) {
-    for (const shot of chapter.shots) shots.set(shot.id, shot);
-  }
-
-  const manifestShots = new Map(manifest.shots.map((shot) => [shot.shotId, shot]));
-  for (const [shotId, shot] of shots) {
-    const entry = manifestShots.get(shotId);
-    if (!entry) {
-      errors.push({
-        code: "STILL_MISSING",
-        severity: "error",
-        message: `${shotId} 没有 storyboard 记录`,
-        shotId,
-      });
-      continue;
-    }
-    if (entry.stills.length < 3) {
-      errors.push({
-        code: "STILL_COUNT",
-        severity: "error",
-        message: `${shotId} 只有 ${entry.stills.length} 张 still，要求每镜 3 张`,
-        shotId,
-      });
-    }
-    for (const still of entry.stills) {
-      if (
-        !Number.isInteger(still.frame) ||
-        still.frame < shot.startFrame ||
-        still.frame >= shot.startFrame + shot.durationInFrames
-      ) {
-        errors.push({
-          code: "STILL_FRAME_RANGE",
-          severity: "error",
-          message: `${shotId} still frame=${still.frame} 越界 [${shot.startFrame}, ${shot.startFrame + shot.durationInFrames})`,
-          shotId,
-        });
-      }
-    }
-  }
-  for (const shotId of manifestShots.keys()) {
-    if (!shots.has(shotId)) {
-      errors.push({
-        code: "STILL_UNKNOWN_SHOT",
-        severity: "error",
-        message: `storyboard 含未知镜头 ${shotId}`,
-        shotId,
-      });
-    }
-  }
-
-  for (const shot of shots.values()) {
-    const scene = shot.scene;
-    if (!scene) {
-      warns.push({
-        code: "STILL_LEGACY_RECIPE",
-        severity: "warn",
-        message: `${shot.id} 使用 legacy recipe；Phase 1 跳过 scene 锚点检查`,
-        shotId: shot.id,
-      });
-      continue;
-    }
-    const nonText = scene.layers.filter((layer) => layer.kind !== "text");
-    if (nonText.length === 0) {
-      errors.push({
-        code: "SCENE_PURE_TEXT",
-        severity: "error",
-        message: `${shot.id} 只有文字层，没有视觉锚点`,
-        shotId: shot.id,
-        suggestion: "加 shape / icon / chart / image 层",
-      });
-    }
-  }
-
+function fromStillGate(gate: StillGateResult): GateResult {
   return {
-    gateId: "verify.stills",
-    stage: "still",
-    pass: errors.length === 0,
-    errors,
-    warns,
-    acceptedWithWarnings: errors.length === 0 && warns.length > 0,
-    evidence: {
-      specId: spec.id,
-      specRevision: spec.revision,
-      shots: manifest.shots.length,
-      stills: manifest.shots.reduce((sum, shot) => sum + shot.stills.length, 0),
-      totalFrames: summarizeSpec(spec).totalFrames,
-    },
-    nextActions:
-      errors.length === 0
-        ? [{ tool: "render.video", reason: "静帧门已通过" }]
-        : [{ tool: "repair", reason: "按 Issue 修复 storyboard" }],
+    gateId: gate.gateId,
+    stage: gate.stage,
+    pass: gate.pass,
+    errors: gate.errors.map(toToolIssue),
+    warns: gate.warns.map(toToolIssue),
+    acceptedWithWarnings: gate.acceptedWithWarnings,
+    evidence: { ...gate.evidence },
+    metrics: gate.metrics,
+    nextActions: gate.nextActions,
   };
+}
+
+function shotsMetaOf(spec: VideoSpec): StillShotMeta[] {
+  const meta: StillShotMeta[] = [];
+  for (const chapter of spec.chapters) {
+    for (const shot of chapter.shots) {
+      meta.push({
+        shotId: shot.id,
+        chapterId: chapter.id,
+        ...(shot.scene ? { block: shot.scene.archetype } : {}),
+        ...(shot.visualClaim ? { visualClaim: shot.visualClaim } : {}),
+        ...(shot.textRole ? { textRole: shot.textRole } : {}),
+      });
+    }
+  }
+  return meta;
+}
+
+function requireStoryboardConfig(ctx: ToolContext) {
+  const config = ctx.ports.storyboardRender;
+  if (!config || typeof config.assets !== "function" || !config.publicDir) {
+    throw toolError({
+      code: "PRECONDITION_FAILED",
+      message: "render.storyboard 需要 AssetResolver 与 publicDir",
+      path: "ports.storyboardRender",
+      expected: "DirectorPorts.storyboardRender = { assets, publicDir }",
+      actual: config ? "assets 或 publicDir 缺失" : "undefined",
+      suggestion: "注入 assetId → { src, file? } 的 AssetResolver 与 Remotion publicDir；否则不要伪造 still",
+      nextActions: ["配置 storyboardRender", "切换旧图 fallback"],
+    });
+  }
+  return config;
+}
+
+function chapterOf(spec: VideoSpec) {
+  const chapter = spec.chapters[0];
+  if (!chapter) {
+    throw toolError({
+      code: "PRECONDITION_FAILED",
+      message: "Spec 没有章节，无法生成 storyboard",
+      path: "spec.chapters",
+      expected: "至少 1 章",
+      actual: "0",
+      suggestion: "先完成 spec.validate",
+      nextActions: ["spec.validate"],
+    });
+  }
+  return chapter;
+}
+
+function propsOfSpec(spec: VideoSpec, assets: AssetResolver): Props {
+  try {
+    return specToProps(spec, chapterOf(spec), { assets });
+  } catch (error) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code: unknown }).code)
+        : "TOOL_INTERNAL_ERROR";
+    throw toolError({
+      code,
+      message: `specToProps 失败：${error instanceof Error ? error.message : String(error)}`,
+      path: "spec.chapters[0]",
+      expected: "Spec 可转成物理 props",
+      actual: error instanceof Error ? error.message : String(error),
+      suggestion: "检查 scene / assetId / 锚点范围",
+      nextActions: ["spec.validate", "artifact.get spec"],
+    });
+  }
+}
+
+function expectedPropsHashOf(ctx: ToolContext, spec: VideoSpec): string | undefined {
+  const assets = ctx.ports.storyboardRender?.assets;
+  if (!assets) return undefined;
+  try {
+    return contentHash(propsOfSpec(spec, assets));
+  } catch {
+    return undefined;
+  }
+}
+
+function buildStillPath(stillDir: string) {
+  return (shot: ShotProps, still: { fraction: number; frame: number }) =>
+    join(stillDir, stillFileName(shot.id, still.frame));
 }
 
 export function createComputeTools(): ToolDefinition[] {
@@ -564,11 +593,10 @@ export function createComputeTools(): ToolDefinition[] {
     defineTool({
       name: "render.storyboard",
       category: "compute",
-      description: "已验证 Spec → 每镜 N 张 still + manifest；Phase 1 通过 DirectorPorts 注入渲染实现。",
+      description: "已验证 Spec → specToProps → bundle → storyboard@1 manifest → 每镜 3 张 still；无 AssetResolver/publicDir 明确失败。",
       inputSchema: z.strictObject({
         expectedRevision: ExpectedRevision,
         specRevision: z.number().int().min(1).optional(),
-        stillsPerShot: z.number().int().min(1).max(5).default(3),
       }),
       outputSchema: z.unknown(),
       preconditions: [
@@ -588,45 +616,81 @@ export function createComputeTools(): ToolDefinition[] {
       idempotency: {
         strategy: "content-hash",
         key: (input) =>
-          `storyboard|${input.specRevision ?? "latest"}|${input.stillsPerShot}|${String(input.expectedRevision)}`,
+          `storyboard|${input.specRevision ?? "latest"}|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
       timeout: { softMs: 120_000, hardMs: 300_000 },
       execute: async (input, ctx) => {
         const specFound = await latestOrFail(ctx, "spec");
         const spec = specOf(specFound.content);
-        if (!ctx.ports.renderStoryboard) {
-          throw toolError({
-            code: "PRECONDITION_FAILED",
-            message: "render.storyboard 未注入渲染端口",
-            path: "ports.renderStoryboard",
-            expected: "已配置 DirectorPorts.renderStoryboard",
-            actual: "undefined",
-            suggestion: "注入 Remotion storyboard 渲染器或在测试中使用 fake port",
-            nextActions: ["project.get_state", "切换旧图 fallback"],
-          });
-        }
         const started = ctx.now();
-        const manifest = await ctx.ports.renderStoryboard({
-          spec,
-          stillsPerShot: input.stillsPerShot,
-          ctx,
-        });
+        let manifest: StoryboardManifest;
+
+        if (ctx.ports.renderStoryboard) {
+          manifest = await ctx.ports.renderStoryboard({ spec, ctx });
+        } else {
+          const config = requireStoryboardConfig(ctx);
+          const props = propsOfSpec(spec, config.assets);
+          const cacheDir = config.cacheDir ?? join(ctx.store.root, "render-cache");
+          const bundle = config.bundle ?? ensureBundle;
+          const bundleResult = await bundle({
+            ...(config.root ? { root: config.root } : {}),
+            cacheDir,
+            publicDir: config.publicDir,
+            ...(config.log ? { log: config.log } : {}),
+          });
+          const stillDir =
+            config.stillDir ??
+            join(ctx.store.root, "storyboard", `${spec.id}-r${specFound.ref.revision}`);
+          manifest = buildStoryboardManifest(props, {
+            chapterId: chapterOf(spec).id,
+            stillPath: buildStillPath(stillDir),
+          });
+          const renderStill = config.renderStill ?? renderShotStill;
+          for (const shot of props.shots) {
+            const entry = manifest.shots.find((item) => item.shotId === shot.id);
+            if (!entry) continue;
+            for (const still of entry.stills) {
+              await renderStill({
+                serveUrl: bundleResult.serveUrl,
+                publicDir: config.publicDir,
+                props,
+                shot,
+                frame: still.frame,
+                output: still.file,
+              });
+            }
+          }
+        }
+
         const ref = await ctx.store.write("storyboard", manifest, {
           toolCallId: ctx.toolCallId,
           expectedRevision: input.expectedRevision,
         });
         const stills = manifest.shots.reduce((sum, shot) => sum + shot.stills.length, 0);
-        return ok(`Storyboard r${ref.revision}：${manifest.shots.length} 镜 / ${stills} still`, {
-          artifacts: [ref],
-          data: { shots: manifest.shots.length, stills },
-          metrics: {
-            frames: stills,
-            gpuSeconds: 10,
-            wallMs: ctx.now() - started,
+        return ok(
+          `Storyboard r${ref.revision}：${manifest.shots.length} 镜 / ${stills} still / pass=${String(manifest.pass)}`,
+          {
+            artifacts: [ref],
+            data: {
+              shots: manifest.shots.length,
+              stills,
+              propsHash: manifest.propsHash,
+              pass: manifest.pass,
+              acceptedWithWarnings: manifest.acceptedWithWarnings,
+            },
+            metrics: {
+              frames: stills,
+              gpuSeconds: 10,
+              wallMs: ctx.now() - started,
+            },
+            acceptedWithWarnings: manifest.pass && manifest.acceptedWithWarnings.length > 0,
+            warnings: manifest.acceptedWithWarnings,
+            nextActions: manifest.pass
+              ? [{ tool: "verify.stills", reason: "静帧门：先机检再看成片" }]
+              : [{ tool: "repair", reason: "storyboard 含 scene error，先修再跑静帧门" }],
           },
-          nextActions: [{ tool: "verify.stills", reason: "静帧门：先机检再看成片" }],
-        });
+        );
       },
     }),
 
@@ -636,7 +700,7 @@ export function createComputeTools(): ToolDefinition[] {
     defineTool({
       name: "verify.stills",
       category: "compute",
-      description: "检查 storyboard 完整性、每镜 3 still、scene 非纯文字；产出 verifyStills Gate。",
+      description: "调用 @video/verify 的 verifyStills（manifest 硬门 + 5 条 still 规则）；error 阻断 render.video。",
       inputSchema: z.strictObject({
         expectedRevision: ExpectedRevision,
         storyboardRevision: z.number().int().min(1).optional(),
@@ -663,10 +727,30 @@ export function createComputeTools(): ToolDefinition[] {
         ]);
         const manifest = manifestFound.content as StoryboardManifest;
         const spec = specOf(specFound.content);
+        const expectedPropsHash = expectedPropsHashOf(ctx, spec);
+        const shots = shotsMetaOf(spec);
         const started = ctx.now();
+
         const gate = ctx.ports.verifyStills
-          ? await ctx.ports.verifyStills({ spec, manifest, ctx })
-          : defaultStoryboardGate(spec, manifest);
+          ? await ctx.ports.verifyStills({
+              spec,
+              manifest,
+              ...(expectedPropsHash ? { expectedPropsHash } : {}),
+              shots,
+              ctx,
+            })
+          : fromStillGate(
+              runVerifyStills({
+                spec,
+                manifest,
+                ...(expectedPropsHash ? { expectedPropsHash } : {}),
+                shots,
+                ...(ctx.ports.storyboardRender
+                  ? { options: { fileExists: (file: string) => existsSync(file) } }
+                  : {}),
+              }),
+            );
+
         const content = { ...gate, storyboardRevision: manifestFound.ref.revision };
         const ref = await ctx.store.write("verifyStills", content, {
           toolCallId: ctx.toolCallId,
@@ -760,6 +844,42 @@ export function createComputeTools(): ToolDefinition[] {
         let manifest: RenderManifest;
         if (ctx.ports.renderVideo) {
           manifest = await ctx.ports.renderVideo({ spec, scale: input.scale, ctx });
+        } else if (ctx.ports.videoRender) {
+          const config = ctx.ports.videoRender;
+          if (typeof config.assets !== "function" || !config.publicDir) {
+            throw toolError({
+              code: "PRECONDITION_FAILED",
+              message: "render.video 需要 AssetResolver 与 publicDir",
+              path: "ports.videoRender",
+              expected: "DirectorPorts.videoRender = { assets, publicDir }",
+              actual: "assets 或 publicDir 缺失",
+              suggestion: "注入 runProject 依赖，或使用现有 render worker port",
+              nextActions: ["配置 videoRender", "切换旧图 fallback"],
+            });
+          }
+          const props = propsOfSpec(spec, config.assets);
+          const run = config.runProject ?? runProject;
+          const result = await run({
+            name: spec.id,
+            chapters: [props],
+            outDir:
+              config.outDir ?? join(ctx.store.root, "render", `${spec.id}-r${specFound.ref.revision}`),
+            cacheDir: config.cacheDir ?? join(ctx.store.root, "render-cache"),
+            publicDir: config.publicDir,
+            ...(config.root ? { root: config.root } : {}),
+            ...(config.log ? { log: config.log } : {}),
+          });
+          manifest = {
+            specId: spec.id,
+            specRevision: spec.revision,
+            specHash: specFound.ref.hash,
+            scale: input.scale,
+            status: "done",
+            mp4: result.finalFile,
+            frames: props.durationInFrames,
+            propsHash: contentHash(props),
+            createdAt: new Date(ctx.now()).toISOString(),
+          };
         } else {
           const enqueued = await ctx.deps.tools.render.enqueue({
             spec,
@@ -846,7 +966,7 @@ export function createComputeTools(): ToolDefinition[] {
         } else {
           const result = await ctx.deps.tools.verify.run({ spec, mp4: manifest.mp4 });
           const issues = result.issues.map((issue) =>
-            toToolIssue({
+            toVideoToolIssue({
               id: issue.id,
               code: issue.code,
               severity: issue.severity,
@@ -902,5 +1022,3 @@ export function storyboardStats(manifest: StoryboardManifest): {
     stills: manifest.shots.reduce((sum, shot) => sum + shot.stills.length, 0),
   };
 }
-
-export { shotsOfSpec };

@@ -4,6 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  buildStoryboardManifest,
+  specToProps,
+  type RunResult,
+} from "@video/render";
+import type { VideoSpec } from "@video/spec";
+import {
   ArtifactStore,
   DIRECTOR_SYSTEM_PROMPT,
   PHASE1_TOOL_NAMES,
@@ -27,30 +33,59 @@ const SCENARIO = SCENARIOS[0]!;
 
 function makeFakePorts(): DirectorPorts {
   return {
-    renderStoryboard: async ({ spec, stillsPerShot }) => {
+    renderStoryboard: async ({ spec }) => {
+      const chapter = spec.chapters[0]!;
       const manifest: StoryboardManifest = {
-        specId: spec.id,
-        specRevision: spec.revision,
-        specHash: "sha256:fake-storyboard",
+        schemaVersion: "storyboard@1",
+        blockManifestVersion: "1.0.0",
+        chapterId: chapter.id,
         fps: spec.size.fps,
-        stillsPerShot,
-        shots: spec.chapters.flatMap((chapter) =>
-          chapter.shots.map((shot) => ({
-            shotId: shot.id,
-            fromWord: shot.fromWord,
-            toWord: shot.toWord,
-            startFrame: shot.startFrame,
-            durationInFrames: shot.durationInFrames,
-            stills: [0.2, 0.55, 0.85].slice(0, stillsPerShot).map((ratio) => ({
-              frame: shot.startFrame + Math.min(shot.durationInFrames - 1, Math.floor(shot.durationInFrames * ratio)),
-              path: `out/stills/${shot.id}-${ratio}.png`,
-            })),
-          })),
-        ),
-        createdAt: new Date(0).toISOString(),
+        size: { width: spec.size.width, height: spec.size.height },
+        durationInFrames: chapter.shots.reduce((sum, shot) => sum + shot.durationInFrames, 0),
+        propsHash: "sha256:fake-props",
+        shots: chapter.shots.map((shot) => ({
+          shotId: shot.id,
+          block: shot.scene?.archetype ?? "hero-statement",
+          durationInFrames: shot.durationInFrames,
+          stills: [0.1, 0.5, 0.85].map((fraction) => {
+            const frame = Math.max(
+              0,
+              Math.min(shot.durationInFrames - 1, Math.round(shot.durationInFrames * fraction)),
+            );
+            return {
+              fraction,
+              frame,
+              file: `out/stills/${shot.id}-f${String(frame).padStart(4, "0")}.png`,
+            };
+          }),
+          anchorPct: 8.5,
+          anchorPath: "scene.layers[0]",
+          anchorLayers: ["anchor"],
+          errors: [],
+          warnings: [],
+          pass: true,
+        })),
+        pass: true,
+        acceptedWithWarnings: [],
       };
       return manifest;
     },
+    verifyStills: async ({ manifest }) => ({
+      gateId: "verify.stills",
+      stage: "still",
+      pass: manifest.pass,
+      errors: [],
+      warns: [],
+      acceptedWithWarnings: false,
+      evidence: {
+        source: "fake-port",
+        shots: manifest.shots.length,
+        stills: manifest.shots.reduce((sum, shot) => sum + shot.stills.length, 0),
+      },
+      nextActions: manifest.pass
+        ? [{ tool: "render.video", reason: "静帧门已通过" }]
+        : [{ tool: "repair", reason: "修复 storyboard" }],
+    }),
     renderVideo: async ({ spec, scale }) => ({
       specId: spec.id,
       specRevision: spec.revision,
@@ -191,6 +226,21 @@ test("端到端 Director loop：skill → brief → script → tts → align →
   assert.equal((stills?.content as { pass?: boolean }).pass, true);
   const video = await runtime.store.latest("verifyVideo");
   assert.equal((video?.content as { pass?: boolean }).pass, true);
+
+  const storyboard = await runtime.store.latest("storyboard");
+  const manifest = storyboard?.content as StoryboardManifest;
+  assert.equal(manifest.schemaVersion, "storyboard@1");
+  assert.ok(manifest.propsHash);
+  assert.equal(manifest.pass, true);
+  assert.ok(manifest.shots.length > 0);
+  for (const shot of manifest.shots) {
+    assert.equal(shot.stills.length, 3);
+    for (const still of shot.stills) {
+      assert.equal(typeof still.file, "string");
+      assert.equal(typeof still.fraction, "number");
+      assert.equal(typeof still.frame, "number");
+    }
+  }
   assert.ok(planner.observations.length >= 15);
 });
 
@@ -233,6 +283,147 @@ test("硬门：tts 需要 script；render.video 需要 verify.stills；finish �
   ]);
   const finishResult = await finishRun.runtime.run();
   assert.equal(finishResult.lastResult?.code, "FINAL_GATE_REQUIRED");
+});
+
+test("render.storyboard 没有 AssetResolver / publicDir 时明确失败", async () => {
+  const { runtime } = makeRuntime([
+    { tool: "skill.load", input: { name: "video-production" } },
+    { tool: "render.storyboard", input: { expectedRevision: null } },
+  ]);
+  await runtime.store.write("spec", readSceneSpecFixture(), {
+    toolCallId: "seed",
+    expectedRevision: null,
+  });
+  const result = await runtime.run();
+  assert.equal(result.lastResult?.code, "PRECONDITION_FAILED");
+  assert.match(result.lastResult?.summary ?? "", /AssetResolver|publicDir/);
+  assert.equal(await runtime.store.exists("storyboard"), false);
+});
+
+test("verify.stills 调用真实 @video/verify verifyStills", async () => {
+  const spec = readSceneSpecFixture();
+  const chapter = spec.chapters[0]!;
+  const assets = (assetId: string) => ({ src: `verify://placeholder/${encodeURIComponent(assetId)}` });
+  const props = specToProps(spec, chapter, { assets });
+  const manifest = buildStoryboardManifest(props, { chapterId: chapter.id });
+
+  const { runtime } = makeRuntime([
+    { tool: "skill.load", input: { name: "video-production" } },
+    { tool: "verify.stills", input: { expectedRevision: null } },
+  ]);
+  await runtime.store.write("spec", spec, { toolCallId: "seed-spec", expectedRevision: null });
+  await runtime.store.write("storyboard", manifest, {
+    toolCallId: "seed-storyboard",
+    expectedRevision: null,
+  });
+
+  const result = await runtime.run();
+  assert.equal(result.lastResult?.tool, "verify.stills");
+  const found = await runtime.store.latest("verifyStills");
+  assert.ok(found, "verifyStills artifact 已写入");
+  const content = found.content as {
+    gateId?: string;
+    evidence?: { blockManifestVersion?: string | null; shots?: number };
+    metrics?: { shotCount?: number; stillCount?: number };
+  };
+  assert.equal(content.gateId, "verify.stills");
+  assert.equal(content.evidence?.blockManifestVersion, "1.0.0");
+  assert.ok((content.metrics?.shotCount ?? 0) > 0);
+  assert.ok((content.metrics?.stillCount ?? 0) > 0);
+});
+
+test("render.storyboard 走 specToProps → buildStoryboardManifest 真实路径", async () => {
+  const spec = readSceneSpecFixture();
+  const assets = (assetId: string) => ({ src: `verify://placeholder/${encodeURIComponent(assetId)}` });
+  let rendered = 0;
+  const publicDir = mkdtempSync(join(tmpdir(), "storyboard-public-"));
+  const { runtime } = makeRuntime(
+    [
+      { tool: "skill.load", input: { name: "video-production" } },
+      { tool: "render.storyboard", input: { expectedRevision: null } },
+    ],
+    {
+      ports: {
+        storyboardRender: {
+          assets,
+          publicDir,
+          bundle: async ({ publicDir: dir }) => ({ serveUrl: "memory://bundle", publicDir: dir }),
+          renderStill: async ({ output }) => {
+            rendered += 1;
+            return output;
+          },
+        },
+      },
+    },
+  );
+  await runtime.store.write("spec", spec, { toolCallId: "seed-spec", expectedRevision: null });
+
+  const result = await runtime.run();
+  assert.equal(result.lastResult?.tool, "render.storyboard");
+  assert.equal(result.lastResult?.ok, true);
+
+  const found = await runtime.store.latest("storyboard");
+  assert.ok(found, "storyboard artifact 已写入");
+  const manifest = found.content as StoryboardManifest;
+  assert.equal(manifest.schemaVersion, "storyboard@1");
+  assert.match(manifest.propsHash, /^[0-9a-f]{16,}$/);
+  assert.equal(typeof manifest.pass, "boolean");
+  assert.ok(manifest.shots.length > 0);
+  for (const shot of manifest.shots) {
+    assert.equal(shot.stills.length, 3);
+    for (const still of shot.stills) {
+      assert.equal(typeof still.file, "string");
+      assert.ok(still.file.length > 0);
+    }
+  }
+  assert.equal(rendered, manifest.shots.length * 3);
+});
+
+test("render.video 通过 videoRender 调 runProject（静帧门已过）", async () => {
+  const spec = readSceneSpecFixture();
+  const assets = (assetId: string) => ({ src: `verify://placeholder/${encodeURIComponent(assetId)}` });
+  const publicDir = mkdtempSync(join(tmpdir(), "video-public-"));
+  let called = 0;
+  const { runtime } = makeRuntime(
+    [
+      { tool: "skill.load", input: { name: "video-production" } },
+      { tool: "render.video", input: { expectedRevision: null } },
+    ],
+    {
+      ports: {
+        videoRender: {
+          assets,
+          publicDir,
+          runProject: async (options) => {
+            called += 1;
+            return {
+              finalFile: join(options.outDir, "final.mp4"),
+              chapterFiles: [],
+              totalMs: 1,
+            } as unknown as RunResult;
+          },
+        },
+      },
+    },
+  );
+  await runtime.store.write("spec", spec, { toolCallId: "seed-spec", expectedRevision: null });
+  await runtime.store.write(
+    "verifyStills",
+    { gateId: "verify.stills", stage: "still", pass: true, errors: [], warns: [] },
+    { toolCallId: "seed-stills", expectedRevision: null },
+  );
+
+  const result = await runtime.run();
+  assert.equal(result.lastResult?.tool, "render.video");
+  assert.equal(result.lastResult?.ok, true);
+  assert.equal(called, 1);
+
+  const found = await runtime.store.latest("render");
+  assert.ok(found, "render artifact 已写入");
+  const manifest = found.content as { status?: string; mp4?: string; frames?: number };
+  assert.equal(manifest.status, "done");
+  assert.ok(manifest.mp4?.endsWith("final.mp4"));
+  assert.ok((manifest.frames ?? 0) > 0);
 });
 
 test("未加载 video-production 时写工具被拒绝", async () => {
@@ -451,4 +642,13 @@ function readSpecFixture() {
       "utf8",
     ),
   ) as Record<string, unknown>;
+}
+
+function readSceneSpecFixture(): VideoSpec {
+  return JSON.parse(
+    readFileSync(
+      new URL("../../../packages/spec/fixtures/valid/spec-scene-60s.json", import.meta.url),
+      "utf8",
+    ),
+  ) as VideoSpec;
 }
