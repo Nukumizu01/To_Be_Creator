@@ -62,8 +62,8 @@ export function validateToolContract(def: ToolDefinition): void {
     });
   };
 
-  if (!def.name || !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/u.test(def.name)) {
-    contractInvalid("name", "namespace.tool 或单个小写工具名", def.name ?? "");
+  if (!def.name || !/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)*$/u.test(def.name)) {
+    contractInvalid("name", "namespace.tool 或单个小写工具名（段内允许 camelCase）", def.name ?? "");
   }
   if (!isZodSchema(def.inputSchema)) contractInvalid("inputSchema", "zod schema", typeof def.inputSchema);
   if (!isZodSchema(def.outputSchema)) contractInvalid("outputSchema", "zod schema", typeof def.outputSchema);
@@ -99,6 +99,14 @@ export function validateToolContract(def: ToolDefinition): void {
   if (def.category === "write" && def.sideEffects.writes.length !== 1) {
     contractInvalid("sideEffects.writes", "write 工具必须且只能声明 1 个 writes", def.sideEffects.writes.join(","));
   }
+  if (def.patchOf !== undefined) {
+    if (def.category !== "write") {
+      contractInvalid("patchOf", "只有 write 工具可以声明 patchOf", def.category);
+    }
+    if (!/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)*$/u.test(def.patchOf)) {
+      contractInvalid("patchOf", "被 patch 的 create 工具名", def.patchOf);
+    }
+  }
   if (typeof def.execute !== "function") contractInvalid("execute", "function", typeof def.execute);
 }
 
@@ -132,6 +140,8 @@ export function emptyCost(): ToolCost {
 export class ToolRegistry {
   private readonly tools = new Map<string, ToolDefinition>();
   private readonly writes = new Map<string, string>();
+  /** kind → patch 工具名；每个 create 工具最多一个 patch 通道。 */
+  private readonly patches = new Map<string, string>();
 
   register(def: ToolDefinition): void {
     validateToolContract(def);
@@ -148,14 +158,52 @@ export class ToolRegistry {
     }
     for (const write of def.sideEffects.writes) {
       const owner = this.writes.get(write);
+      if (def.patchOf !== undefined) {
+        if (owner !== def.patchOf) {
+          throw toolError({
+            code: "TOOL_CONTRACT_INVALID",
+            message: `patch 工具 ${def.name} 声明的 patchOf=${def.patchOf} 不是 ${write} 的 create 写入者`,
+            path: `tools.${def.name}.patchOf`,
+            expected: `patchOf=${owner ?? "<未注册的 create 工具>"}`,
+            actual: def.patchOf,
+            suggestion: "先注册 create 工具，并让 patchOf 指向它",
+            nextActions: ["检查 registry"],
+          });
+        }
+        const existingPatch = this.patches.get(write);
+        if (existingPatch) {
+          throw toolError({
+            code: "TOOL_CONTRACT_INVALID",
+            message: `artifact ${write} 已有 patch 工具：${existingPatch}`,
+            path: `tools.${def.name}.patchOf`,
+            expected: "每个 artifact 最多 1 个 patch 工具",
+            actual: `${existingPatch} 与 ${def.name}`,
+            suggestion: "合并 patch 工具",
+            nextActions: ["检查 registry"],
+          });
+        }
+        this.patches.set(write, def.name);
+        continue;
+      }
       if (owner) {
         throw toolError({
           code: "TOOL_CONTRACT_INVALID",
           message: `artifact ${write} 有两个写入者：${owner} / ${def.name}`,
           path: `tools.${def.name}.sideEffects.writes`,
-          expected: "一个 artifact 只有一个写入者",
+          expected: "一个 artifact 只有一个 create 写入者",
           actual: `${owner} 与 ${def.name}`,
           suggestion: "合并工具或改用不同 artifact kind",
+          nextActions: ["检查 registry"],
+        });
+      }
+      if (this.patches.has(write)) {
+        throw toolError({
+          code: "TOOL_CONTRACT_INVALID",
+          message: `artifact ${write} 的 patch 工具先于 create 工具注册`,
+          path: `tools.${def.name}.sideEffects.writes`,
+          expected: "先注册 create 工具",
+          actual: this.patches.get(write) ?? "",
+          suggestion: "调整注册顺序",
           nextActions: ["检查 registry"],
         });
       }

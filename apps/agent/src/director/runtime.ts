@@ -14,6 +14,7 @@ import { DEFAULT_DIRECTOR_LIMITS } from "./types.js";
 import { SkillRegistry } from "./skills.js";
 import { buildProjectSnapshot } from "./state.js";
 import { createPhase1Registry } from "./tools/index.js";
+import type { GenerationMode } from "../generation/mode.js";
 
 export interface CreateDirectorRuntimeOptions {
   deps: AgentDeps;
@@ -26,6 +27,8 @@ export interface CreateDirectorRuntimeOptions {
   runId?: string;
   now?: () => number;
   throwOnError?: boolean;
+  /** legacy（默认）或 beats；省略时读 AGENT_GENERATION。 */
+  generation?: GenerationMode;
 }
 
 export class DirectorRuntime {
@@ -47,6 +50,7 @@ export class DirectorRuntime {
     // registry 的 project.get_state 需要 loop 当前状态；用闭包延迟绑定。
     let loop: DirectorLoop | null = null;
     this.registry = createPhase1Registry({
+      ...(options.generation ? { generation: options.generation } : {}),
       snapshot: async () => {
         if (!loop || !loop.state) {
           throw new Error("DirectorLoop 尚未启动，无法读取 project state");
@@ -97,6 +101,7 @@ export interface CreateDirectorAgentOptions extends CreateAgentOptions {
   projectId?: string;
   runId?: string;
   throwOnError?: boolean;
+  generation?: GenerationMode;
 }
 
 export function createDirectorAgent(options: CreateDirectorAgentOptions): DirectorRuntime {
@@ -111,5 +116,6 @@ export function createDirectorAgent(options: CreateDirectorAgentOptions): Direct
     ...(options.runId ? { runId: options.runId } : {}),
     ...(options.now ? { now: options.now } : {}),
     ...(options.throwOnError !== undefined ? { throwOnError: options.throwOnError } : {}),
+    ...(options.generation ? { generation: options.generation } : {}),
   });
 }

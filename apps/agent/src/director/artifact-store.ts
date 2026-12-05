@@ -134,10 +134,26 @@ export function summarizeArtifact(kind: string, content: unknown): string {
       const last = asRecord(words.at(-1));
       return clip(`词流 ${words.length} 词；首=${str(first?.["t"])} 末=${str(last?.["t"])}`);
     }
+    case "beats": {
+      const beats = Array.isArray(record["beats"]) ? record["beats"] : [];
+      const first = asRecord(beats[0]);
+      return clip(
+        `Beats ${beats.length} 拍；首拍 ${str(first?.["id"])} ${str(first?.["beatType"])} [${num(first?.["fromWord"])},${num(first?.["toWord"])}]`,
+      );
+    }
     case "shotPlan": {
       const shots = Array.isArray(record["shots"]) ? record["shots"] : [];
       const first = asRecord(shots[0]);
-      return clip(`分镜 ${shots.length} 镜；首镜 ${str(first?.["id"])} ${str(first?.["recipe"])}`);
+      const block = first?.["block"] ?? first?.["recipe"];
+      return clip(`分镜 ${shots.length} 镜；首镜 ${str(first?.["id"])} ${str(block)}`);
+    }
+    case "scenePlan": {
+      const shots = Array.isArray(record["shots"]) ? record["shots"] : [];
+      const layers = shots.reduce((sum, shot) => {
+        const scene = asRecord(asRecord(shot)?.["scene"]);
+        return sum + (Array.isArray(scene?.["layers"]) ? (scene?.["layers"] as unknown[]).length : 0);
+      }, 0);
+      return clip(`ScenePlan ${shots.length} 镜 / ${layers} 层`);
     }
     case "specProposal": {
       const draft = asRecord(record["specDraft"]);
@@ -279,7 +295,7 @@ function head(value: unknown, count: number): unknown {
   if (typeof value === "string") return value.slice(0, count);
   const record = asRecord(value);
   if (record) {
-    for (const key of ["sections", "shots", "segments", "words", "chapters"]) {
+    for (const key of ["sections", "beats", "shots", "segments", "words", "chapters"]) {
       if (Array.isArray(record[key])) return { ...record, [key]: record[key].slice(0, count) };
     }
   }

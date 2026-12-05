@@ -348,12 +348,18 @@ src/director/
 - 每次 revision 带 `parentRevision / contentHash / toolCallId / createdAt / summary`。
 - 读写都走 `<storeRoot>/manifest.json`；`trace` 与 `checkpoint` 也走同一审计链。
 - 一个 artifact kind 只有一个写入者，registry 注册时检查。
-- M1 kind：`brief / outline / script / audio / words / shotPlan / specProposal / spec /
-  storyboard / render / verifyStills / verifyVideo / plan / trace / checkpoint`。
+- M1 kind：`brief / outline / script / audio / words / beats / shotPlan / scenePlan / specProposal /
+  spec / storyboard / render / verifyStills / verifyVideo / plan / trace / checkpoint`。
 
 ### 9.2 工具与硬门
 
-Phase 1 注册 23 个工具（见 `PHASE1_TOOL_NAMES`），`task.run` 不注册。硬门：
+Phase 1 注册 23 个工具（见 `PHASE1_TOOL_NAMES`），`task.run` 不注册。
+
+`AGENT_GENERATION=beats`（或 `createDirectorRuntime({ generation: "beats" })`）切换
+Beat → ShotPlan → ScenePlan 链路；此时 `shots.plan` 不注册，改注册
+`beats.write / beats.patch / shotPlan.write / shotPlan.patch / scenePlan.write / scenePlan.patch`
+（见 `BEATS_TOOL_NAMES`）。`spec.resolve` 在 beats 链路读取 `scenePlan`，默认仍读 `shotPlan`。
+两条链路共享 `spec.resolve → spec.validate → render.storyboard → verify.stills`。硬门：
 
 | 动作 | 强制前置 | 失败码 |
 |---|---|---|

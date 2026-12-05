@@ -54,12 +54,16 @@ export {
   type TaskRunRole,
 } from "./task-run.js";
 export {
+  BEATS_TOOL_NAMES,
   PHASE1_TOOL_NAMES,
   createComputeTools,
+  createGenerationTools,
   createInteractTools,
   createPhase1Registry,
   createReadTools,
   createWriteTools,
+  phase1ToolNames,
+  type BeatsToolName,
   type CreatePhase1ToolsOptions,
   type Phase1ToolName,
 } from "./tools/index.js";

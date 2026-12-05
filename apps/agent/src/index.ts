@@ -182,6 +182,7 @@ export {
 export type { AgentDeps, AgentTools } from "./deps.js";
 
 export * from "./director/index.js";
+export * from "./generation/index.js";
 
 export {
   FakeAlignTool,
