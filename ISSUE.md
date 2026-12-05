@@ -282,3 +282,22 @@ dist；`tsconfig.json` 改为 Bundler + paths（typecheck），`tsconfig.build.j
   已补同样提示。
 - 新文档：`docs/agent-runtime-v1.0.md`、`packages/render/docs/visual-system-v1.0.md`。
 
+
+---
+
+## 评审 Agent（feat/m1-verify-stills）：verify.stills 已落地
+
+- `packages/verify` 新增 `verifyStills()` / `verifyStillsAsync()`：输入 timed Spec + `storyboard@1` manifest，输出 `GateResult(stage=still)`；manifest 缺失 / 未 pass / propsHash 变化 / still 缺失直接拒绝。
+- 5 条 still 规则：visual-anchor / caption-duplication / archetype-repeat / reveal-late / data-integrity / overflow；锚点与溢出复用 `@video/render` 的 `specToProps` + `validateScene`（不复制第三份规则）。
+- `Issue` 增加 `stage: "still" | "video"` 与可选 `layerId`；原 8 条 video 机检与旧测试保留。
+
+### V-1. apps/agent 的 StoryboardManifest 仍是 Phase 1 形状（需 Agent Agent 适配）
+
+`apps/agent/src/director/types.ts` 的 manifest 是 `{ specId, specRevision, specHash, stillsPerShot, shots[{ shotId, fromWord, toWord, startFrame, stills[{frame,path}] }] }`；
+而 render 的 `storyboard@1` 是 `{ schemaVersion, propsHash, block, stills[{fraction,frame,file}], anchorPct, anchorPath, anchorLayers, errors, pass }`。
+Runtime 的 `verify.stills` 端口应改用 render manifest（并把 `path` → `file`），否则无法做 propsHash / anchorPct / 每镜 3 still 的硬门。本 Agent 未改 apps/agent。
+
+### V-2. apps/agent build 已被 `@video/render` 源码导出影响（历史问题）
+
+`@video/render` 的 `main/types` 指向 `.ts` 源码且没有 dist；`pnpm --filter @video/agent build` 会报 TS2835/TS6059。
+verify 用 `types/render.d.ts` 构建期 shim + `pretest/prebuild` 先 build `@video/spec` 规避；agent 侧需 render 出 dist，或在 tsconfig.build 加同样的 paths shim。

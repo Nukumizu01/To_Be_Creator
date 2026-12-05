@@ -217,6 +217,13 @@ importers:
         version: 5.9.3
 
   packages/verify:
+    dependencies:
+      '@video/render':
+        specifier: workspace:*
+        version: link:../render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:../spec
     devDependencies:
       '@types/node':
         specifier: ^22.10.0

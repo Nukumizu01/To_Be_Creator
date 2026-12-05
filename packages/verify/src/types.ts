@@ -7,7 +7,8 @@
 
 export type Severity = "error" | "warn" | "info";
 
-export const RULE_IDS = [
+/** 成片机检（verify.video）的 8 条通用规则。 */
+export const VIDEO_RULE_IDS = [
   "shot-duration",
   "info-increment",
   "caption-overflow",
@@ -18,7 +19,23 @@ export const RULE_IDS = [
   "palette",
 ] as const;
 
-export type RuleId = (typeof RULE_IDS)[number];
+/** 分镜静帧门（verify.stills）规则。 */
+export const STILL_RULE_IDS = [
+  "visual-anchor",
+  "caption-duplication",
+  "archetype-repeat",
+  "reveal-late",
+  "data-integrity",
+  "overflow",
+  "still-gate",
+] as const;
+
+/** 全部规则（旧 video 规则 + 新 still 规则）。 */
+export const RULE_IDS = [...VIDEO_RULE_IDS, ...STILL_RULE_IDS] as const;
+
+export type VideoRuleId = (typeof VIDEO_RULE_IDS)[number];
+export type StillRuleId = (typeof STILL_RULE_IDS)[number];
+export type RuleId = VideoRuleId | StillRuleId;
 
 export const RULE_LABELS: Record<RuleId, string> = {
   "shot-duration": "镜头时长 0.8–8s（口播可 12s）",
@@ -29,6 +46,13 @@ export const RULE_LABELS: Record<RuleId, string> = {
   "hook-first-frame": "首 1.5s 出主题",
   "ending-freeze": "结尾 3s 有可截图帧",
   palette: "主色 ≤3",
+  "visual-anchor": "每镜至少 1 个合格非文字锚点（纯文字 = error）",
+  "caption-duplication": "画面标题/大字不复读字幕（整句复读 = error）",
+  "archetype-repeat": "同 block 连续 ≤2；10 镜至少 3 种 block",
+  "reveal-late": "主视觉在镜头前 20% 入场",
+  "data-integrity": "data-chart 数值来自稿子/用户数据且有来源",
+  overflow: "文本不溢出槽位",
+  "still-gate": "静帧门前置条件（manifest / still / propsHash）",
 };
 
 /** 六维：选题 / 动效 / 质感 / 风格 / 创意 / 排版（good-vido rubric） */
@@ -49,6 +73,10 @@ export interface Issue {
   videoId: string;
   chapterId: string;
   shotId: string;
+  /** 出错图层（still 阶段可定位到 layer）；旧视频规则没有图层时为 undefined */
+  layerId?: string;
+  /** 评审阶段：静帧门 / 成片机检（design §10.3） */
+  stage: "still" | "video";
   /** 问题发生点（ms），从 0 开始 */
   timeMs: number;
   severity: Severity;
@@ -187,7 +215,8 @@ export interface VerifyReport {
     videos: number;
     issues: number;
     bySeverity: Record<Severity, number>;
-    byRule: Record<RuleId, number>;
+    /** verify.video 报告的 byRule 只统计 8 条视频规则。 */
+    byRule: Record<VideoRuleId, number>;
     durationMs: number;
     ms: number;
   };
