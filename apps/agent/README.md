@@ -481,7 +481,6 @@ pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\voice-60s.wav
 | 路径 | 内容 |
 |---|---|
 | `storyboard/manifest.json` | `storyboard@1` manifest（21 镜 / 63 still / `pass=true`） |
-| `storyboard/raw-preflight.json` | 原始 fixture 的 still 预检与兼容修复记录 |
 | `stills/*.png` | 每镜 3 张静帧（真实 Remotion 渲染） |
 | `verify-stills.json` | `verify.stills` 的 GateResult |
 | `final.mp4` | 真实渲染成片（1080×1920 / 30fps / 1800 帧 / 60.000s / h264 + aac） |
@@ -502,15 +501,15 @@ pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\voice-60s.wav
 要跑真实音频，用 `--audio`；真实 TTS / align 服务（`AGENT_TTS_BASE_URL` /
 `AGENT_ALIGN_BASE_URL`）本轮未接入。
 
-### 10.4 fixture 兼容修复
+### 10.4 fixture 契约（raw 直接通过）
 
-当前 `packages/spec/fixtures/valid/spec-scene-60s.json` 与 render 的 block manifest
-存在契约漂移：部分 scene 缺 `num1..num3` 槽位、stat/split/list 没有 ≥6% 锚点、
-data-chart 缺来源、个别 hero 锚点入场晚于 20%。脚本在渲染前做一次**确定性**
-scene 兼容修复（只改 `shots[].scene.layers`），然后仍由真实
-`buildStoryboardManifest` / `verify.stills` 判定；修复明细写入
-`storyboard/raw-preflight.json` 与 `metrics.json.fixtureCompat`。跨目录修复请求见
-`ISSUE.md` §7。
+`packages/spec/fixtures/valid/spec-scene-60s.json` 已按当前 render block manifest
+重新生成：6 个 M1 block 都补了合格视觉锚点、list-reveal 有 `num1..num3` 必填槽位、
+data-chart 有「来源：」文本，锚点层都在镜头前 20% 入场。
+
+E2E **不再做任何 scene 兼容修复**：raw storyboard 不通过就直接失败。成功运行应满足
+`manifest.pass=true`、`verify-stills.json.pass=true`。fixture 生成逻辑见
+`packages/spec/scripts/gen-fixtures.ts`。
 
 ### 10.5 失败语义
 
@@ -523,19 +522,18 @@ scene 兼容修复（只改 `shots[].scene.layers`），然后仍由真实
 render.video`），计划用完后 Director 的 `stopReason` 是 `planner_exhausted`；这是正常结束，
 不是失败。成功判定看 `metrics.ok`、`verify-stills.json.pass` 和 `final.mp4`。
 
-### 10.6 实测记录（2026-12-05，RTX 4060 Laptop / 1080×1920）
+### 10.6 实测记录（2026-12-06，RTX 4060 Laptop / 1080×1920）
 
 | 项 | 结果 |
 |---|---|
 | spec | `sp_35dc7a76da30` / 21 镜 / 1800 帧 / 60.000s |
 | block 分布 | hero 4 / stat 4 / split 4 / list 3 / data-chart 3 / title-card 3 |
-| storyboard | `pass=true` / 21 镜 / 63 still |
-| anchor | 21/21（100%），最小 6.37% |
-| verify.stills | `pass=true` / 0 error / 6 warn（锚点面积接近下限、个别 hero 锚点略晚） |
-| 静帧渲染 | 91.4s（21×3 still，bundle 命中缓存） |
-| 成片渲染 | 212.6s（21 镜逐镜，0 缓存） |
-| 总 wall | 304.2s |
-| 成片 | h264 1080×1920 / 30fps / 1800 帧 / 60.000s / AAC 48k / 13.3MB |
-| fixture 修复 | 原始 fixture `rawPass=false`，15 镜兼容修复后通过 |
+| storyboard | `pass=true` / 21 镜 / 63 still（raw fixture 直接通过，无兼容修复） |
+| anchor | 21/21（100%），最小 8.4% |
+| verify.stills | `pass=true` / 0 error / 0 warn |
+| 静帧渲染 | 88.9s（21×3 still，bundle 命中缓存） |
+| 成片渲染 | 227.4s（20 镜实渲 + 1 镜命中缓存） |
+| 总 wall | 316.5s |
+| 成片 | h264 1080×1920 / 30fps / 1800 帧 / 60.000s / AAC 48k / 13.2MB |
 | pipeline-only | 是（占位人声 + BGM + logo；TTS 9880 / align 8787 均未启动） |
 

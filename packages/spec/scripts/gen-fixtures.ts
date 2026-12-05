@@ -441,7 +441,8 @@ function buildScene(shot: Shot, index: number): Scene {
           slot: "decoration",
           name: "spark",
           style: "line",
-          motion: { ...enter("scale-in", 2), loop: "float" },
+          // 锚点必须在镜头前 20% 入场；hero 的 decoration 是唯一 ≥6% 视觉层。
+          motion: { ...enter("scale-in", 0), loop: "float" },
         },
       ],
     };
@@ -470,6 +471,17 @@ function buildScene(shot: Shot, index: number): Scene {
           motion: enter("rise", 1),
         },
         { id: "l03", kind: "icon", slot: "corner", name: "trend-up", style: "line", motion: enter("scale-in", 2) },
+        // 角标 icon 只有 3% 安全区，不够锚点；加一个 ≥6% 的 ring 作为主视觉。
+        {
+          id: "l04",
+          kind: "shape",
+          slot: "corner",
+          shape: "ring",
+          fill: "accent",
+          alpha: 0.28,
+          region: [0.52, 0.09, 0.42, 0.14],
+          motion: enter("scale-in", 0),
+        },
       ],
     };
   }
@@ -498,7 +510,26 @@ function buildScene(shot: Shot, index: number): Scene {
           motion: enter("slide-right", 2),
         },
         { id: "l03", kind: "shape", slot: "divider", shape: "line", fill: "accent", motion: enter("draw-path", 1) },
-        { id: "l04", kind: "icon", slot: "decoration", name: "check", style: "line", motion: enter("pop", 3) },
+        // 左右面板是 split-compare 的视觉锚点；中缝细线不算。
+        {
+          id: "l04",
+          kind: "shape",
+          slot: "leftPanel",
+          shape: "rect",
+          fill: "surface",
+          alpha: 0.22,
+          motion: enter("fade", 0),
+        },
+        {
+          id: "l05",
+          kind: "shape",
+          slot: "rightPanel",
+          shape: "rect",
+          fill: "surface",
+          alpha: 0.22,
+          motion: enter("fade", 0),
+        },
+        { id: "l06", kind: "icon", slot: "decoration", name: "check", style: "line", motion: enter("pop", 3) },
       ],
     };
   }
@@ -520,7 +551,45 @@ function buildScene(shot: Shot, index: number): Scene {
         { id: "l03", kind: "text", slot: "item2", text: "再看颗粒大小", size: "body", motion: enter("rise", 2) },
         { id: "l04", kind: "text", slot: "item3", text: "最后看人眼", size: "body", motion: enter("rise", 3) },
         { id: "l05", kind: "shape", slot: "rule", shape: "line", fill: "accent", motion: enter("draw-path", 1) },
-        { id: "l06", kind: "icon", slot: "decoration", name: "check", style: "line", motion: enter("scale-in", 3) },
+        // list-reveal 必填编号圆点；rail 用 ≥6% 的背板保证视觉锚点。
+        {
+          id: "l06",
+          kind: "shape",
+          slot: "num1",
+          shape: "circle",
+          fill: "surface",
+          alpha: 0.5,
+          motion: enter("fade", 0),
+        },
+        {
+          id: "l07",
+          kind: "shape",
+          slot: "num2",
+          shape: "circle",
+          fill: "surface",
+          alpha: 0.5,
+          motion: enter("fade", 0),
+        },
+        {
+          id: "l08",
+          kind: "shape",
+          slot: "num3",
+          shape: "circle",
+          fill: "surface",
+          alpha: 0.5,
+          motion: enter("fade", 0),
+        },
+        {
+          id: "l09",
+          kind: "shape",
+          slot: "rail",
+          shape: "rect",
+          fill: "surface",
+          alpha: 0.16,
+          region: [0.07, 0.32, 0.16, 0.405],
+          motion: enter("fade", 0),
+        },
+        { id: "l10", kind: "icon", slot: "decoration", name: "check", style: "line", motion: enter("scale-in", 3) },
       ],
     };
   }
@@ -554,6 +623,16 @@ function buildScene(shot: Shot, index: number): Scene {
           motion: enter("rise", 2),
         },
         { id: "l03", kind: "shape", slot: "underline", shape: "line", fill: "accent", motion: enter("draw-path", 3) },
+        // verify.stills data-integrity：图表必须有「来源：」文本。
+        {
+          id: "l04",
+          kind: "text",
+          slot: "source",
+          text: "来源：瑞利散射（示例）",
+          size: "label",
+          color: "muted",
+          motion: enter("fade", 0),
+        },
       ],
     };
   }
@@ -571,7 +650,7 @@ function buildScene(shot: Shot, index: number): Scene {
         color: "fg",
         motion: enter("mask-reveal", 0),
       },
-      { id: "l02", kind: "shape", slot: "decoration", shape: "rect", fill: "accent", motion: enter("scale-in", 1) },
+      { id: "l02", kind: "shape", slot: "decoration", shape: "rect", fill: "accent", motion: enter("scale-in", 0) },
       { id: "l03", kind: "icon", slot: "logo", name: "spark", style: "solid", motion: enter("pop", 2) },
     ],
   };
