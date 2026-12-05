@@ -20,6 +20,7 @@
     "tsx": "tsx",
     "e2e:m1": "tsx scripts/m1-e2e.ts",
     "e2e:m1:check": "tsx scripts/m1-e2e.ts --check",
+    "e2e:m1:real": "tsx scripts/m1-e2e.ts --real-media",
     "build": "pnpm --filter @video/spec build && pnpm --filter @video/verify build && tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },

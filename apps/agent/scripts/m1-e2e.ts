@@ -21,6 +21,11 @@
  *   pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check
  *   pnpm --filter @video/agent tsx scripts/m1-e2e.ts
  *   pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\real-60s.wav
+ *   pnpm --filter @video/agent tsx scripts/m1-e2e.ts --real-media
+ *
+ * `--real-media`：使用 fixture 稿件走真实 GSV TTS（firefly）+ align 8787，得到真实
+ * 60s 级整轨 wav / segments / words，再构建 timed Spec 并跑同一套渲染链路。
+ * 输出目录默认 `apps/agent/out/m1-e2e-real/`，metrics 标记 `pipelineOnly: false`。
  */
 
 import { existsSync, mkdirSync, readFileSync, copyFileSync, writeFileSync } from "node:fs";
@@ -30,10 +35,14 @@ import { deflateSync } from "node:zlib";
 import {
   contentHash,
   parseSpec,
+  resolveChapterShots,
   summarizeSpec,
+  type Scene,
+  type Shot,
   type VideoSpec,
 } from "@video/spec";
 import {
+  buildStoryboardManifest,
   ffmpegPath,
   ffprobePath,
   probe,
@@ -46,10 +55,21 @@ import {
   type StoryboardManifest,
 } from "@video/render";
 import {
+  GsvClient,
+  getVoiceProfile,
+  resolveBaseParams,
+  resolveVoiceProfile,
+  synthesizeChapter,
+  type ChapterSynthesisResult,
+  type ResolvedVoiceProfile,
+} from "@video/tts";
+import {
+  HttpAlignTool,
   createAgentDeps,
   createDirectorRuntime,
   ScriptedPlanner,
   writeWav,
+  type AlignResult,
   type ChatModel,
   type DirectorPorts,
   type DirectorRunResult,
@@ -62,6 +82,9 @@ const REPO_ROOT = resolve(AGENT_DIR, "..", "..");
 const DEFAULT_SPEC = join(REPO_ROOT, "packages", "spec", "fixtures", "valid", "spec-scene-60s.json");
 const DEFAULT_ASSETS_MANIFEST = join(REPO_ROOT, "packages", "spec", "fixtures", "assets.json");
 const DEFAULT_OUT = join(AGENT_DIR, "out", "m1-e2e");
+const DEFAULT_REAL_OUT = join(AGENT_DIR, "out", "m1-e2e-real");
+const DEFAULT_TTS_BASE_URL = "http://127.0.0.1:9880";
+const DEFAULT_ALIGN_BASE_URL = "http://127.0.0.1:8787";
 
 const PLACEHOLDER_SAMPLE_RATE = 32_000;
 const PLACEHOLDER_VOICE = "placeholder-voice-60s.wav";
@@ -71,6 +94,7 @@ const PLACEHOLDER_LOGO = "placeholder-logo.png";
 interface CliOptions {
   check: boolean;
   help: boolean;
+  realMedia: boolean;
   specPath: string;
   outDir: string;
   audioPath?: string;
@@ -174,6 +198,34 @@ interface E2EMetrics {
     finalMp4: string | null;
     metrics: string;
   };
+  realMedia?: {
+    tts: {
+      wallMs: number;
+      elapsedMs: number;
+      synthElapsedMs: number;
+      synthCalls: number;
+      segmentCacheHits: number;
+      httpCalls: number;
+      wavPath: string;
+      sampleRate: number;
+      durationSamples: number;
+      durationSec: number;
+      segments: number;
+      chapterKey: string;
+      voiceProfileId: string;
+      voiceVersion: string;
+    };
+    align: {
+      wallMs: number;
+      words: number;
+      segments: number;
+      checks: unknown;
+      partial: boolean;
+      warnings: string[];
+      errors: string[];
+    };
+    specPath: string;
+  };
   error?: { message: string; stack?: string };
 }
 
@@ -185,16 +237,21 @@ function parseArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
     check: false,
     help: false,
+    realMedia: false,
     specPath: DEFAULT_SPEC,
     outDir: DEFAULT_OUT,
     scale: 1,
   };
+  let outProvided = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     switch (arg) {
       case "--check":
       case "--dry-run":
         options.check = true;
+        break;
+      case "--real-media":
+        options.realMedia = true;
         break;
       case "--help":
       case "-h":
@@ -210,6 +267,7 @@ function parseArgs(argv: string[]): CliOptions {
         const value = argv[++index];
         if (!value) throw new Error("--out 需要路径");
         options.outDir = resolve(value);
+        outProvided = true;
         break;
       }
       case "--audio": {
@@ -231,6 +289,12 @@ function parseArgs(argv: string[]): CliOptions {
         throw new Error(`未知参数：${arg}（--help 查看用法）`);
     }
   }
+  if (options.realMedia && !outProvided) {
+    options.outDir = DEFAULT_REAL_OUT;
+  }
+  if (options.realMedia && options.audioPath) {
+    throw new Error("--real-media 与 --audio 不能同时使用（真实模式会自己跑 TTS）");
+  }
   return options;
 }
 
@@ -238,14 +302,16 @@ function usage(): string {
   return [
     "m1-e2e.ts — M1 60s 端到端（pipeline-only 音频默认）",
     "",
-    "  pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check   只校验配置，不写产物",
-    "  pnpm --filter @video/agent tsx scripts/m1-e2e.ts           跑完整链路",
+    "  pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check         只校验配置",
+    "  pnpm --filter @video/agent tsx scripts/m1-e2e.ts                 占位音频链路",
+    "  pnpm --filter @video/agent tsx scripts/m1-e2e.ts --real-media    真实 TTS + align",
     "",
     "可选：",
     "  --spec <path>    默认 packages/spec/fixtures/valid/spec-scene-60s.json",
-    "  --out <dir>      默认 apps/agent/out/m1-e2e",
+    "  --out <dir>      默认 apps/agent/out/m1-e2e（--real-media 时 m1-e2e-real）",
     "  --audio <wav>    真实 32k / mono / 60s 人声；不给则生成占位 wav",
     "  --scale <n>      render.video 入参 scale（当前实现只记录，不改画幅）",
+    "  --real-media     调 GSV TTS firefly + align 8787，产出真实 wav/words",
   ].join("\n");
 }
 
@@ -528,6 +594,230 @@ function offlineModel(): ChatModel {
   } as unknown as ChatModel;
 }
 
+interface RenderDirs {
+  outDir: string;
+  storeDir: string;
+  publicDir: string;
+  storyboardDir: string;
+  stillsDir: string;
+  cacheDir: string;
+  renderDir: string;
+}
+
+interface StillGateContent {
+  pass?: boolean;
+  errors?: unknown[];
+  warns?: unknown[];
+  acceptedWithWarnings?: boolean;
+  metrics?: unknown;
+  evidence?: unknown;
+}
+
+interface RenderExecution {
+  result: DirectorRunResult;
+  manifest: StoryboardManifest;
+  stillGate: StillGateContent;
+  renderManifest: { mp4?: string; frames?: number; status?: string };
+  totalWallMs: number;
+  storyboardStillWallMs: number;
+  renderVideoWallMs: number;
+  renderedShots: number | null;
+  cachedShots: number | null;
+  manifestPath: string;
+  verifyStillsPath: string;
+  tracePath: string;
+  finalPath: string;
+  blockDistribution: Record<string, number>;
+  anchorPassCount: number;
+  anchorPassRate: number;
+  anchorMinPct: number | null;
+  stillCount: number;
+}
+
+function ensureRenderDirs(dirs: RenderDirs): void {
+  for (const dir of Object.values(dirs)) {
+    mkdirSync(dir, { recursive: true });
+  }
+}
+
+/**
+ * 用真实 Director ports 跑 spec 之后的链路：storyboard → still gate → video。
+ * 不查库、不调模型；raw storyboard 不 pass 或 still gate 不通过都不会渲染。
+ */
+async function executeDirectorRender(input: {
+  spec: VideoSpec;
+  assets: AssetResolver;
+  dirs: RenderDirs;
+  scale: number;
+  projectId: string;
+}): Promise<RenderExecution> {
+  const { spec, assets, dirs, scale, projectId } = input;
+  ensureRenderDirs(dirs);
+
+  let storyboardStillWallMs = 0;
+  let renderVideoWallMs = 0;
+  const runResults: RunResult[] = [];
+
+  const ports: DirectorPorts = {
+    storyboardRender: {
+      assets,
+      publicDir: dirs.publicDir,
+      stillDir: dirs.stillsDir,
+      cacheDir: dirs.cacheDir,
+      log: (message) => console.log(`[storyboard] ${message}`),
+      renderStill: async (stillInput) => {
+        const started = Date.now();
+        const output = await renderShotStill(stillInput);
+        storyboardStillWallMs += Date.now() - started;
+        return output;
+      },
+    },
+    videoRender: {
+      assets,
+      publicDir: dirs.publicDir,
+      outDir: dirs.renderDir,
+      cacheDir: dirs.cacheDir,
+      log: (message) => console.log(`[video] ${message}`),
+      runProject: async (runOptions): Promise<RunResult> => {
+        const started = Date.now();
+        const result = await runProject(runOptions);
+        renderVideoWallMs += Date.now() - started;
+        runResults.push(result);
+        return result;
+      },
+    },
+  };
+
+  const deps = createAgentDeps({
+    model: offlineModel(),
+    assetDir: join(dirs.outDir, "agent-assets"),
+  });
+  const planner = new ScriptedPlanner([
+    { tool: "skill.load", input: { name: "video-production" }, rationale: "M1 E2E：加载制作 Skill" },
+    { tool: "render.storyboard", input: { expectedRevision: null }, rationale: "先出便宜静帧" },
+    { tool: "verify.stills", input: { expectedRevision: null }, rationale: "静帧门" },
+    (plannerInput) => {
+      const last = plannerInput.observation.lastResult;
+      if (!last || last.tool !== "verify.stills" || !last.ok) {
+        return null;
+      }
+      return {
+        tool: "render.video",
+        input: { expectedRevision: null, scale },
+        rationale: "verify.stills 已 pass，才允许渲染成片",
+      };
+    },
+  ]);
+
+  const runtime = createDirectorRuntime({
+    deps,
+    storeRoot: dirs.storeDir,
+    planner,
+    ports,
+    projectId,
+    runId: `m1e2e_${Date.now()}`,
+  });
+
+  await runtime.store.write("spec", spec, {
+    toolCallId: "seed-m1-e2e-spec",
+    expectedRevision: "any",
+    summary: `spec ${spec.id} / ${spec.chapters[0]?.shots.length ?? 0} 镜`,
+  });
+
+  const startedAt = Date.now();
+  const result = await runtime.run({ userInput: "M1 E2E：60s 视频" });
+  const totalWallMs = Date.now() - startedAt;
+
+  const storyboardFound = await runtime.store.latest("storyboard");
+  const stillsFound = await runtime.store.latest("verifyStills");
+  const renderFound = await runtime.store.latest("render");
+
+  const manifest = storyboardFound?.content as StoryboardManifest | undefined;
+  const stillGate = stillsFound?.content as StillGateContent | undefined;
+  const renderManifest = renderFound?.content as
+    | { mp4?: string; frames?: number; status?: string }
+    | undefined;
+
+  if (!manifest) {
+    throw new Error("render.storyboard 没有产出 storyboard artifact（不伪造 still）");
+  }
+  if (manifest.pass !== true) {
+    throw new Error(
+      `storyboard manifest pass=false：${manifest.shots
+        .filter((shot) => !shot.pass)
+        .map((shot) => `${shot.shotId}: ${shot.errors.map((error) => error.code).join(",")}`)
+        .join(" | ")}`,
+    );
+  }
+  if (!stillGate) {
+    throw new Error("verify.stills 没有产出 GateResult");
+  }
+  if (stillGate.pass !== true) {
+    throw new Error(
+      `verify.stills FAIL：${(stillGate.errors ?? [])
+        .map((issue) =>
+          typeof issue === "object" && issue && "message" in issue
+            ? String(issue.message)
+            : String(issue),
+        )
+        .join(" | ")}`,
+    );
+  }
+  if (!renderManifest?.mp4 || !existsSync(renderManifest.mp4)) {
+    throw new Error("render.video 没有产出可读 mp4");
+  }
+
+  const manifestPath = join(dirs.storyboardDir, "manifest.json");
+  const verifyStillsPath = join(dirs.outDir, "verify-stills.json");
+  const tracePath = join(dirs.outDir, "trace.json");
+  const finalPath = join(dirs.outDir, "final.mp4");
+
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  writeFileSync(verifyStillsPath, `${JSON.stringify(stillGate, null, 2)}\n`, "utf8");
+  writeFileSync(
+    tracePath,
+    `${JSON.stringify({ runId: result.runId, status: result.status, trace: result.trace }, null, 2)}\n`,
+    "utf8",
+  );
+  copyFileSync(renderManifest.mp4, finalPath);
+
+  const blockDistribution: Record<string, number> = {};
+  let anchorPassCount = 0;
+  for (const shot of manifest.shots) {
+    blockDistribution[shot.block] = (blockDistribution[shot.block] ?? 0) + 1;
+    if (shot.anchorPct !== null) anchorPassCount += 1;
+  }
+  const anchorPcts = manifest.shots
+    .map((shot) => shot.anchorPct)
+    .filter((value): value is number => typeof value === "number");
+  const finishedRun = runResults.at(-1);
+
+  return {
+    result,
+    manifest,
+    stillGate,
+    renderManifest,
+    totalWallMs,
+    storyboardStillWallMs,
+    renderVideoWallMs,
+    renderedShots: finishedRun
+      ? finishedRun.chapters.reduce((sum, chapter) => sum + chapter.rendered, 0)
+      : null,
+    cachedShots: finishedRun
+      ? finishedRun.chapters.reduce((sum, chapter) => sum + chapter.fromCache, 0)
+      : null,
+    manifestPath,
+    verifyStillsPath,
+    tracePath,
+    finalPath,
+    blockDistribution,
+    anchorPassCount,
+    anchorPassRate: manifest.shots.length === 0 ? 0 : anchorPassCount / manifest.shots.length,
+    anchorMinPct: anchorPcts.length > 0 ? Math.min(...anchorPcts) : null,
+    stillCount: manifest.shots.reduce((sum, shot) => sum + shot.stills.length, 0),
+  };
+}
+
 function checkConfig(options: CliOptions): void {
   const spec = readSpec(options.specPath);
   const summary = summarizeSpec(spec);
@@ -546,6 +836,16 @@ function checkConfig(options: CliOptions): void {
   const report = {
     ok: true,
     mode: "check",
+    realMedia: options.realMedia,
+    ...(options.realMedia
+      ? {
+          services: {
+            tts: process.env["AGENT_TTS_BASE_URL"] ?? DEFAULT_TTS_BASE_URL,
+            align: process.env["AGENT_ALIGN_BASE_URL"] ?? DEFAULT_ALIGN_BASE_URL,
+            expected: "TTS firefly 32k；align segmentsComplete=true / partial=false",
+          },
+        }
+      : {}),
     spec: {
       path: options.specPath,
       id: spec.id,
@@ -557,15 +857,549 @@ function checkConfig(options: CliOptions): void {
       summary,
     },
     outDir: options.outDir,
-    audio: options.audioPath
-      ? { mode: "real", path: options.audioPath }
-      : { mode: "placeholder-or-fixture", note: "运行时会优先查 assets.json，再生成 60s 占位 wav" },
-    pipelineOnly: !options.audioPath,
-    pipelineOnlyReason: options.audioPath ? undefined : PLACEHOLDER_WARNING,
+    audio: options.realMedia
+      ? { mode: "real-tts+align", note: "运行时调 GSV TTS firefly + align 8787，不使用占位音频" }
+      : options.audioPath
+        ? { mode: "real", path: options.audioPath }
+        : { mode: "placeholder-or-fixture", note: "运行时会优先查 assets.json，再生成 60s 占位 wav" },
+    pipelineOnly: !options.realMedia && !options.audioPath,
+    pipelineOnlyReason:
+      options.realMedia || options.audioPath ? undefined : PLACEHOLDER_WARNING,
     ffmpeg: ffmpegPath(),
     ffprobe: ffprobePath(),
   };
   console.log(JSON.stringify(report, null, 2));
+}
+
+function errorCodeOf(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return String((error as { code: unknown }).code);
+  }
+  return "MEDIA_ERROR";
+}
+
+function errorMessageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function runRealTts(
+  fixture: VideoSpec,
+  outDir: string,
+): Promise<{
+  tts: ChapterSynthesisResult;
+  voice: ResolvedVoiceProfile;
+  wallMs: number;
+  baseUrl: string;
+}> {
+  const chapter = fixture.chapters[0]!;
+  const seed = chapter.voice.seed;
+  const baseUrl = process.env["AGENT_TTS_BASE_URL"] ?? DEFAULT_TTS_BASE_URL;
+  console.log(`[tts] firefly @ ${baseUrl}（不能重启服务）`);
+
+  try {
+    const params = resolveBaseParams({ seed });
+    const voice = resolveVoiceProfile(getVoiceProfile("firefly"), params);
+    console.log(`[tts] voice ${voice.profileId}@${voice.voiceVersion}`);
+
+    const client = new GsvClient({ baseUrl, expectedSampleRate: 32_000 });
+    const started = Date.now();
+    const tts = await synthesizeChapter(
+      {
+        chapterId: chapter.id,
+        text: chapter.script.text,
+        voice,
+        seed,
+        sampleRate: 32_000,
+        params: { seed },
+      },
+      {
+        client,
+        cacheDir: join(outDir, "tts-cache"),
+        onProgress: (event) => {
+          if (event.type === "chapter-cache-hit") {
+            console.log(`[tts] chapter cache hit ${event.chapterKey}`);
+          } else if (event.type === "segment-cache-hit") {
+            console.log(`[tts] seg ${event.index + 1} cache hit`);
+          } else if (event.type === "segment-done") {
+            console.log(`[tts] seg ${event.index + 1} done（level ${event.level}）`);
+          }
+        },
+      },
+    );
+    return { tts, voice, wallMs: Date.now() - started, baseUrl };
+  } catch (error) {
+    throw new Error(`TTS 失败 [${errorCodeOf(error)}]: ${errorMessageOf(error)}`);
+  }
+}
+
+async function runRealAlign(
+  tts: ChapterSynthesisResult,
+): Promise<{ align: AlignResult; wallMs: number; baseUrl: string }> {
+  const baseUrl = process.env["AGENT_ALIGN_BASE_URL"] ?? DEFAULT_ALIGN_BASE_URL;
+  const tool = new HttpAlignTool({ baseUrl });
+  console.log(`[align] ${baseUrl}：${tts.segments.length} 段 / ${tts.durationSamples} 样本`);
+
+  const started = Date.now();
+  let align: AlignResult;
+  try {
+    align = await tool.align({
+      wavPath: tts.wavPath,
+      sampleRate: tts.sampleRate,
+      language: "zh",
+      minScore: 0.5,
+      segments: tts.segments.map((segment) => ({
+        id: segment.id,
+        text: segment.text,
+        startSample: segment.startSample,
+        endSample: segment.endSample,
+      })),
+    });
+  } catch (error) {
+    const code = errorCodeOf(error);
+    throw new Error(
+      `align 请求失败 [${code === "MEDIA_ERROR" ? "ALIGN_REQUEST_FAILED" : code}]: ${errorMessageOf(error)}`,
+    );
+  }
+  const wallMs = Date.now() - started;
+
+  if (!align.ok) {
+    throw new Error(`align 失败 [ALIGN_FAILED]: ${align.errors.join(" | ") || "ok=false"}`);
+  }
+  if (align.partial) {
+    throw new Error(
+      `align partial [ALIGN_PARTIAL]，failedSegments=${align.checks.failedSegments.join(",") || "?"}`,
+    );
+  }
+  if (!align.checks.segmentsComplete) {
+    throw new Error(
+      `align [ALIGN_SEGMENTS_INCOMPLETE] segmentsComplete=false，requested=${align.checks.requestedSegments} failed=${align.checks.failedSegments.join(",") || "?"}`,
+    );
+  }
+  if (align.words.length === 0) {
+    throw new Error("align [ALIGN_EMPTY_WORDS] 返回 0 words（不伪造 words）");
+  }
+  if (align.durationSamples !== tts.durationSamples) {
+    throw new Error(
+      `align [ALIGN_DURATION_MISMATCH] ${align.durationSamples} ≠ TTS ${tts.durationSamples}（音频账本不一致）`,
+    );
+  }
+
+  const wordSegments = new Set(align.words.map((word) => word.segId));
+  const missing = tts.segments.filter((segment) => !wordSegments.has(segment.id));
+  if (missing.length > 0) {
+    throw new Error(
+      `align [ALIGN_SEGMENT_WORDS_MISSING] 缺少段 [${missing.map((segment) => segment.id).join(",")}] 的 words`,
+    );
+  }
+
+  console.log(
+    `[align] ok=${align.ok} partial=${align.partial} segmentsComplete=${align.checks.segmentsComplete} words=${align.words.length} · ${wallMs}ms`,
+  );
+  return { align, wallMs, baseUrl };
+}
+
+function lowerBoundWordStart(words: readonly { startSample: number }[], targetSample: number): number {
+  let low = 0;
+  let high = words.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (words[mid]!.startSample < targetSample) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/**
+ * 用真实词流重新分配 21 镜的词区间：
+ * - 以旧 spec 每镜首字的时间占比找新词流边界，保留节奏；
+ * - 边界只保证非空，不 clamp scene atWord。
+ */
+function allocateShotWordRanges(
+  oldShots: readonly Shot[],
+  oldWords: readonly { startSample: number }[],
+  oldDurationSamples: number,
+  newWords: readonly { startSample: number }[],
+  newDurationSamples: number,
+): number[] {
+  if (newWords.length < oldShots.length) {
+    throw new Error(
+      `真实词数 ${newWords.length} 少于镜头数 ${oldShots.length}，无法每镜至少 1 词`,
+    );
+  }
+  const bounds = new Array<number>(oldShots.length + 1).fill(0);
+  bounds[0] = 0;
+  bounds[oldShots.length] = newWords.length;
+
+  for (let index = 1; index < oldShots.length; index += 1) {
+    const shot = oldShots[index]!;
+    const oldWord = oldWords[shot.fromWord];
+    if (!oldWord) throw new Error(`旧 spec 缺少镜头 ${shot.id} 的 fromWord 词`);
+    const fraction = oldWord.startSample / oldDurationSamples;
+    const target = Math.round(fraction * newDurationSamples);
+    const candidate = lowerBoundWordStart(newWords, target);
+    const min = bounds[index - 1]! + 1;
+    const max = newWords.length - (oldShots.length - index);
+    if (min > max) throw new Error(`词流不足以分配给 ${oldShots.length} 个镜头`);
+    bounds[index] = Math.min(max, Math.max(min, candidate));
+  }
+  return bounds;
+}
+
+function remapScene(scene: Scene, mapWord: (atWord: number) => number): Scene {
+  const next = structuredClone(scene);
+  for (const layer of next.layers) {
+    if (layer.motion.atWord !== undefined) {
+      layer.motion.atWord = mapWord(layer.motion.atWord);
+    }
+    if (layer.motion.emphasis) {
+      layer.motion.emphasis.atWord = mapWord(layer.motion.emphasis.atWord);
+    }
+  }
+  return next;
+}
+
+/**
+ * 真媒体 → timed Spec：保留 fixture 的 21 镜 / 6 block 视觉计划，
+ * 用真实 words 重新分配 shot 词区间，并把 scene/cue 的 atWord 线性重投影。
+ * 最后 parseSpec + render preflight 双重校验；越界直接失败，不硬 clamp。
+ */
+function buildRealTimedSpec(
+  fixture: VideoSpec,
+  tts: ChapterSynthesisResult,
+  align: AlignResult,
+  voice: ResolvedVoiceProfile,
+  seed: number,
+): VideoSpec {
+  const next = structuredClone(fixture) as VideoSpec;
+  const oldChapter = fixture.chapters[0]!;
+  const chapter = next.chapters[0]!;
+
+  if (next.chapters.length !== 1) {
+    throw new Error(`--real-media 只支持单章，实际 ${next.chapters.length} 章`);
+  }
+
+  const oldShots = oldChapter.shots;
+  const oldWords = oldChapter.measurement.words;
+  const bounds = allocateShotWordRanges(
+    oldShots,
+    oldWords,
+    oldChapter.measurement.asset.durationSamples,
+    align.words,
+    tts.durationSamples,
+  );
+
+  const shots: Shot[] = oldShots.map((oldShot, index) => {
+    const newFrom = bounds[index]!;
+    const newTo = bounds[index + 1]! - 1;
+    const oldLen = oldShot.toWord - oldShot.fromWord + 1;
+    const newLen = newTo - newFrom + 1;
+    if (newLen < 1) throw new Error(`镜头 ${oldShot.id} 分配到的词区间为空`);
+
+    const mapWord = (atWord: number): number => {
+      if (atWord < oldShot.fromWord || atWord > oldShot.toWord) {
+        throw new Error(
+          `镜头 ${oldShot.id} 的 atWord ${atWord} 不在旧词区间 [${oldShot.fromWord}, ${oldShot.toWord}]`,
+        );
+      }
+      if (newLen === 1 || oldLen === 1) return newFrom;
+      const mapped =
+        newFrom + Math.round(((atWord - oldShot.fromWord) / (oldLen - 1)) * (newLen - 1));
+      if (mapped < newFrom || mapped > newTo) {
+        throw new Error(`镜头 ${oldShot.id} 的 atWord ${atWord} 重投影越界：${mapped}`);
+      }
+      return mapped;
+    };
+
+    const { scene: oldScene, cues: oldCues, ...rest } = oldShot;
+    const mappedCues = oldCues?.map((cue) => ({ ...cue, atWord: mapWord(cue.atWord) }));
+
+    return {
+      ...rest,
+      fromWord: newFrom,
+      toWord: newTo,
+      startFrame: 0,
+      durationInFrames: 0,
+      ...(oldScene ? { scene: remapScene(oldScene, mapWord) } : {}),
+      ...(mappedCues ? { cues: mappedCues } : {}),
+    };
+  });
+
+  chapter.script = { text: oldChapter.script.text, segments: tts.segments };
+  chapter.voice = {
+    profileId: voice.profileId,
+    version: voice.voiceVersion,
+    seed,
+  };
+  chapter.measurement = {
+    asset: {
+      id: tts.chapterKey,
+      sampleRate: tts.sampleRate,
+      channels: 1,
+      durationSamples: tts.durationSamples,
+    },
+    words: align.words,
+  };
+  chapter.shots = shots;
+
+  const resolved = resolveChapterShots(chapter, fixture.size.fps);
+  if (!resolved.ok) {
+    throw new Error(
+      `真实 spec resolve 失败：${resolved.issues
+        .map((issue) => `${issue.code}@${issue.jsonPath}: ${issue.message}`)
+        .join(" | ")}`,
+    );
+  }
+  chapter.shots = resolved.shots;
+
+  // 移除占位 BGM / logo：real-media 不混占位音频与素材（bgm 字段必须显式为 null）。
+  const audio: VideoSpec["audio"] = { bgm: null, targetLufs: next.audio.targetLufs };
+  next.audio = audio;
+  const { logo: _placeholderLogo, ...themeWithoutLogo } = next.theme;
+  next.theme = themeWithoutLogo;
+
+  try {
+    return parseSpec(next);
+  } catch (error) {
+    const issues =
+      typeof error === "object" && error !== null && "issues" in error
+        ? (error as { issues: Array<{ code: string; jsonPath: string; message: string }> }).issues
+        : [];
+    throw new Error(
+      `真实 timed Spec 校验失败：${issues.length > 0 ? issues.map((issue) => `${issue.code}@${issue.jsonPath}: ${issue.message}`).join(" | ") : errorMessageOf(error)}`,
+    );
+  }
+}
+
+async function runRealMedia(options: CliOptions): Promise<void> {
+  const runStartedAt = Date.now();
+  const fixture = readSpec(options.specPath);
+  const fixtureChapter = fixture.chapters[0];
+  if (!fixtureChapter) throw new Error("Spec 没有章节");
+  if (fixture.chapters.length !== 1) {
+    throw new Error(`--real-media 只支持单章，实际 ${fixture.chapters.length} 章`);
+  }
+
+  const outDir = options.outDir;
+  const dirs: RenderDirs = {
+    outDir,
+    storeDir: join(outDir, "store"),
+    publicDir: join(outDir, "public"),
+    storyboardDir: join(outDir, "storyboard"),
+    stillsDir: join(outDir, "stills"),
+    cacheDir: join(outDir, "cache"),
+    renderDir: join(outDir, "render"),
+  };
+  for (const dir of [outDir, ...Object.values(dirs)]) {
+    mkdirSync(dir, { recursive: true });
+  }
+
+  /* 1. 真实 TTS：fixture 稿子 → 整轨 wav + 真实 segments。 */
+  const ttsRun = await runRealTts(fixture, outDir);
+
+  /* 2. 真实 align：整轨 wav + segments → words。 */
+  const alignRun = await runRealAlign(ttsRun.tts);
+
+  /* 3. 真实 words/audio → timed Spec（保留 6 block 视觉计划）。 */
+  const spec = buildRealTimedSpec(
+    fixture,
+    ttsRun.tts,
+    alignRun.align,
+    ttsRun.voice,
+    fixtureChapter.voice.seed,
+  );
+  const chapter = spec.chapters[0]!;
+  const sampleRate = chapter.measurement.asset.sampleRate;
+  const durationSamples = chapter.measurement.asset.durationSamples;
+  const durationSec = durationSamples / sampleRate;
+  const fps = spec.size.fps;
+  const expectedFrames = Math.round((durationSamples / sampleRate) * fps);
+
+  /* 4. 输出真实媒体：voice.wav / words.json / spec.json。 */
+  const voicePath = join(outDir, "voice.wav");
+  copyFileSync(ttsRun.tts.wavPath, voicePath);
+  const publicVoiceDir = join(dirs.publicDir, "assets");
+  mkdirSync(publicVoiceDir, { recursive: true });
+  copyFileSync(voicePath, join(publicVoiceDir, "voice.wav"));
+
+  const wordsPath = join(outDir, "words.json");
+  writeFileSync(
+    wordsPath,
+    `${JSON.stringify(
+      {
+        source: "align",
+        sampleRate: alignRun.align.sampleRate,
+        durationSamples: alignRun.align.durationSamples,
+        checks: alignRun.align.checks,
+        warnings: alignRun.align.warnings,
+        errors: alignRun.align.errors,
+        segments: ttsRun.tts.segments,
+        words: alignRun.align.words,
+      },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+  const specPath = join(outDir, "spec.json");
+  writeFileSync(specPath, `${JSON.stringify(spec, null, 2)}\n`, "utf8");
+
+  /* 5. AssetResolver 只用真实 voice；BGM / logo 已从 spec 移除。 */
+  const audioAssetId = chapter.measurement.asset.id;
+  const assets = makeAssetResolver(
+    new Map<string, ResolvedAsset>([[audioAssetId, { src: "assets/voice.wav", file: voicePath }]]),
+  );
+
+  /* 6. 预检：specToProps + raw storyboard manifest 必须直接 pass。 */
+  const props = specToProps(spec, chapter, { assets });
+  if (props.shots.length !== chapter.shots.length) {
+    throw new Error(`specToProps 镜头数不一致：${props.shots.length} ≠ ${chapter.shots.length}`);
+  }
+  if (props.durationInFrames !== expectedFrames) {
+    throw new Error(`specToProps 帧数不一致：${props.durationInFrames} ≠ ${expectedFrames}`);
+  }
+  const preflight = buildStoryboardManifest(props, { chapterId: chapter.id });
+  if (!preflight.pass) {
+    throw new Error(
+      `真实 spec storyboard 预检失败：${preflight.shots
+        .filter((shot) => !shot.pass)
+        .map((shot) => `${shot.shotId}: ${shot.errors.map((error) => error.code).join(",")}`)
+        .join(" | ")}`,
+    );
+  }
+
+  /* 7. 真实渲染：storyboard → still gate → video。 */
+  const execution = await executeDirectorRender({
+    spec,
+    assets,
+    dirs,
+    scale: options.scale,
+    projectId: "p_m1_e2e_real",
+  });
+
+  const metricsPath = join(outDir, "metrics.json");
+  const metrics: E2EMetrics = {
+    ok: true,
+    generatedAt: new Date().toISOString(),
+    pipelineOnly: false,
+    pipelineOnlyReason: "",
+    spec: {
+      path: specPath,
+      id: spec.id,
+      schemaVersion: spec.schemaVersion,
+      revision: spec.revision,
+      hash: contentHash(spec),
+      fps,
+      durationInFrames: expectedFrames,
+      durationSec,
+      chapters: spec.chapters.length,
+      shots: chapter.shots.length,
+      summary: summarizeSpec(spec),
+    },
+    audio: {
+      assetId: audioAssetId,
+      path: voicePath,
+      relative: "assets/voice.wav",
+      placeholder: false,
+      source: "tts",
+      reason: "real TTS firefly + align",
+      sampleRate,
+      samples: durationSamples,
+      durationSec,
+    },
+    assets: {
+      publicDir: dirs.publicDir,
+      audioAssetId,
+      bgmAssetId: null,
+      logoAssetId: null,
+      bgmPlaceholder: false,
+      logoPlaceholder: false,
+    },
+    storyboard: {
+      pass: execution.manifest.pass,
+      shots: execution.manifest.shots.length,
+      stills: execution.stillCount,
+      blockDistribution: execution.blockDistribution,
+      anchorPassCount: execution.anchorPassCount,
+      anchorPassRate: execution.anchorPassRate,
+      anchorMinPct: execution.anchorMinPct,
+      manifestPath: execution.manifestPath,
+      stillsDir: dirs.stillsDir,
+    },
+    verifyStills: {
+      pass: execution.stillGate.pass === true,
+      errors: (execution.stillGate.errors ?? []).length,
+      warns: (execution.stillGate.warns ?? []).length,
+      acceptedWithWarnings: execution.stillGate.acceptedWithWarnings === true,
+      gatePath: execution.verifyStillsPath,
+      metrics: execution.stillGate.metrics ?? null,
+    },
+    render: {
+      ok: execution.renderManifest.status === "done",
+      requested: execution.result.trace.some((event) => event.tool === "render.video"),
+      frames: execution.renderManifest.frames ?? expectedFrames,
+      wallMs: execution.renderVideoWallMs,
+      renderedShots: execution.renderedShots,
+      cachedShots: execution.cachedShots,
+      mp4Source: execution.renderManifest.mp4 ?? null,
+      finalPath: execution.finalPath,
+    },
+    timing: {
+      totalWallMs: Date.now() - runStartedAt,
+      storyboardStillWallMs: execution.storyboardStillWallMs,
+      renderVideoWallMs: execution.renderVideoWallMs,
+    },
+    director: {
+      runId: execution.result.runId,
+      status: execution.result.status,
+      stopReason: execution.result.stopReason,
+      toolCalls: execution.result.budget.toolCalls,
+      steps: execution.result.budget.steps,
+      tracePath: execution.tracePath,
+      tools: execution.result.trace
+        .filter((event) => event.tool !== null)
+        .map((event) => event.tool as string),
+    },
+    paths: {
+      outDir,
+      storeDir: dirs.storeDir,
+      storyboardDir: dirs.storyboardDir,
+      stillsDir: dirs.stillsDir,
+      verifyStills: execution.verifyStillsPath,
+      finalMp4: execution.finalPath,
+      metrics: metricsPath,
+    },
+    realMedia: {
+      tts: {
+        wallMs: ttsRun.wallMs,
+        elapsedMs: ttsRun.tts.elapsedMs,
+        synthElapsedMs: ttsRun.tts.synthElapsedMs,
+        synthCalls: ttsRun.tts.synthCalls,
+        segmentCacheHits: ttsRun.tts.segmentCacheHits,
+        httpCalls: ttsRun.tts.httpCalls,
+        wavPath: voicePath,
+        sampleRate,
+        durationSamples,
+        durationSec,
+        segments: ttsRun.tts.segments.length,
+        chapterKey: ttsRun.tts.chapterKey,
+        voiceProfileId: ttsRun.voice.profileId,
+        voiceVersion: ttsRun.voice.voiceVersion,
+      },
+      align: {
+        wallMs: alignRun.wallMs,
+        words: alignRun.align.words.length,
+        segments: ttsRun.tts.segments.length,
+        checks: alignRun.align.checks,
+        partial: alignRun.align.partial,
+        warnings: alignRun.align.warnings,
+        errors: alignRun.align.errors,
+      },
+      specPath,
+    },
+  };
+
+  writeFileSync(metricsPath, `${JSON.stringify(metrics, null, 2)}\n`, "utf8");
+  printSummary(metrics);
 }
 
 async function run(options: CliOptions): Promise<void> {
@@ -883,7 +1717,8 @@ function printSummary(metrics: E2EMetrics): void {
   const lines = [
     "",
     "=== M1 E2E ===",
-    `spec        ${metrics.spec.id} (${metrics.spec.shots} 镜 / ${metrics.spec.durationSec}s)`,
+    `mode        ${metrics.realMedia ? "real-media（真实 TTS + align）" : "pipeline-only"}`,
+    `spec        ${metrics.spec.id} (${metrics.spec.shots} 镜 / ${metrics.spec.durationSec.toFixed(3)}s)`,
     `blocks      ${Object.entries(metrics.storyboard.blockDistribution)
       .map(([block, count]) => `${block}:${count}`)
       .join("  ")}`,
@@ -892,6 +1727,12 @@ function printSummary(metrics: E2EMetrics): void {
       metrics.storyboard.anchorPassRate * 100
     ).toFixed(1)}%)`,
     `verify     pass=${metrics.verifyStills.pass} errors=${metrics.verifyStills.errors} warns=${metrics.verifyStills.warns}`,
+    ...(metrics.realMedia
+      ? [
+          `tts         ${(metrics.realMedia.tts.wallMs / 1000).toFixed(1)}s / ${metrics.realMedia.tts.segments} 段 / ${metrics.realMedia.tts.durationSec.toFixed(3)}s / synth=${metrics.realMedia.tts.synthCalls} / http=${metrics.realMedia.tts.httpCalls}`,
+          `align       ${(metrics.realMedia.align.wallMs / 1000).toFixed(1)}s / ${metrics.realMedia.align.words} words / segmentsComplete=${String((metrics.realMedia.align.checks as { segmentsComplete?: boolean }).segmentsComplete)} / partial=${metrics.realMedia.align.partial}`,
+        ]
+      : []),
     `render      ${metrics.render.frames} frames / ${(metrics.timing.renderVideoWallMs / 1000).toFixed(1)}s`,
     `total wall  ${(metrics.timing.totalWallMs / 1000).toFixed(1)}s`,
     `final       ${metrics.paths.finalMp4}`,
@@ -910,8 +1751,11 @@ function writeFailure(error: unknown, options: CliOptions): void {
   const metrics = {
     ok: false,
     generatedAt: new Date().toISOString(),
-    pipelineOnly: true,
-    pipelineOnlyReason: PLACEHOLDER_WARNING,
+    mode: options.realMedia ? "real-media" : "pipeline-only",
+    pipelineOnly: !options.realMedia,
+    pipelineOnlyReason: options.realMedia
+      ? "真实 TTS/align 失败：只记录错误，不伪造音频、words 或 verify pass。"
+      : PLACEHOLDER_WARNING,
     error: { message, ...(stack ? { stack } : {}) },
   };
   writeFileSync(metricsPath, `${JSON.stringify(metrics, null, 2)}\n`, "utf8");
@@ -947,7 +1791,11 @@ async function main(): Promise<void> {
   }
 
   try {
-    await run(options);
+    if (options.realMedia) {
+      await runRealMedia(options);
+    } else {
+      await run(options);
+    }
   } catch (error) {
     writeFailure(error, options);
     process.exitCode = 1;

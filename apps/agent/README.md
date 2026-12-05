@@ -472,9 +472,13 @@ pnpm --filter @video/agent tsx scripts/m1-e2e.ts
 
 # 如果有真实 32k / mono / 60s 人声
 pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\voice-60s.wav
+
+# 真实 TTS（GSV firefly 9880）+ align 8787
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --real-media
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check --real-media
 ```
 
-也可以用 `pnpm --filter @video/agent e2e:m1` / `e2e:m1:check`。
+也可以用 `pnpm --filter @video/agent e2e:m1` / `e2e:m1:check` / `e2e:m1:real`。
 
 ### 10.2 产物（`apps/agent/out/m1-e2e/`）
 
@@ -498,8 +502,9 @@ pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\voice-60s.wav
   **Director ports → storyboard → still gate → render** 链路可跑通，
   **不能**用于声称口播、对齐或产品质量。
 
-要跑真实音频，用 `--audio`；真实 TTS / align 服务（`AGENT_TTS_BASE_URL` /
-`AGENT_ALIGN_BASE_URL`）本轮未接入。
+要跑真实音频，用 `--audio` 或 `--real-media`。真实 TTS / align 服务地址可用
+`AGENT_TTS_BASE_URL` / `AGENT_ALIGN_BASE_URL` 覆盖，默认
+`http://127.0.0.1:9880` / `http://127.0.0.1:8787`。
 
 ### 10.4 fixture 契约（raw 直接通过）
 
@@ -536,4 +541,54 @@ render.video`），计划用完后 Director 的 `stopReason` 是 `planner_exhaus
 | 总 wall | 316.5s |
 | 成片 | h264 1080×1920 / 30fps / 1800 帧 / 60.000s / AAC 48k / 13.2MB |
 | pipeline-only | 是（占位人声 + BGM + logo；TTS 9880 / align 8787 均未启动） |
+
+### 10.7 `--real-media`（真实 TTS + align）
+
+`--real-media` 使用 fixture 的 `script.text` 走真实链路：
+
+```
+fixture 稿子
+  → @video/tts synthesizeChapter（GSV firefly / 32k / 单声道）
+  → align 8787（segmentsComplete=true / partial=false）
+  → 真实 words/segments 构建 timed Spec
+  → render.storyboard → verify.stills → render.video
+```
+
+产物目录默认 `apps/agent/out/m1-e2e-real/`：
+
+| 路径 | 内容 |
+|---|---|
+| `voice.wav` | 真实 TTS 整轨 wav（32k / mono / PCM16） |
+| `words.json` | align words + segments + checks |
+| `spec.json` | 用真实 words/audio 构建、`parseSpec` 通过的 timed Spec |
+| `storyboard/manifest.json` | 真实 storyboard manifest |
+| `stills/*.png` | 63 张静帧 |
+| `verify-stills.json` | verify.stills GateResult |
+| `final.mp4` | 真实成片 |
+| `metrics.json` | `pipelineOnly:false` + TTS/align 耗时、wordCount、segments、checks、verify pass、视频信息 |
+| `trace.json` | Director trace |
+
+真实 Spec 的构建规则：
+
+- 保留 fixture 的 21 镜 / 6 个 block 视觉计划；
+- 用真实词流按旧镜头时间比例重新分配 `fromWord/toWord`；
+- scene / cue 的 `atWord` 线性重投影到新词区间，越界直接失败（不硬 clamp）；
+- `resolveChapterShots` 重算帧号，`parseSpec` + render preflight 双重校验。
+
+TTS/align 失败时脚本非 0 退出，`metrics.json` 记录 `error.message`（含 `code`），
+不写伪造音频、words 或 verify pass。
+
+实测（2026-12-06，GSV firefly 9880 + align 8787）：
+
+| 项 | 结果 |
+|---|---|
+| TTS | 26.2s / 26 段 / 26 次 HTTP / 0 缓存；60.491s @ 32k mono |
+| align | 39.9s / 241 words / `segmentsComplete=true` / `partial=false` |
+| timed Spec | 21 镜 / 1815 帧 / 60.491s；`bgm=null`、无占位 logo |
+| storyboard | `pass=true` / 21 镜 / 63 still |
+| anchor | 21/21（100%），最小 8.4% |
+| verify.stills | `pass=true` / 0 error / 0 warn |
+| 成片渲染 | 198.9s / 1815 帧；总 wall 367.6s |
+| final.mp4 | 60.500s / 1080×1920 / 30fps / 1815 帧 / AAC 48k / 13.1MB |
+| pipelineOnly | **false** |
 
