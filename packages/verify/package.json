@@ -18,10 +18,16 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prebuild": "pnpm --filter @video/spec build",
     "build": "tsc -p tsconfig.build.json",
+    "pretest": "pnpm --filter @video/spec build",
     "test": "tsx --test test/*.test.ts",
     "verify": "tsx src/cli.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@video/render": "workspace:*",
+    "@video/spec": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

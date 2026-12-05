@@ -22,6 +22,7 @@ function issue(overrides: Partial<Issue> = {}): Issue {
     videoId: "t1",
     chapterId: "ch01",
     shotId: "sh003",
+    stage: "video",
     timeMs: 2170,
     severity: "warn",
     rule: "shot-duration",

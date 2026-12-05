@@ -11,9 +11,15 @@ mp4 → 逐帧测量（亮度/锐度/直方图/字幕带/音量）
     → report.json + SUMMARY.md
 ```
 
-`Issue = { id, chapterId, shotId, timeMs, severity, rule, evidenceFrame, evidencePath, suggestion, confidence }`，
-其中 `evidenceFrame` 是帧号（number|null），`evidencePath` 是证据图路径（string|null）。
-每条都能回到「章 / 镜头 / 毫秒 / 一张图」，修复只改它指向的最小单元（design-v1.0 §10.3）。
+`Issue = { id, chapterId, shotId, layerId?, stage, timeMs, severity, rule, evidenceFrame, evidencePath, suggestion, confidence }`，
+其中 `stage` 是 `"still" | "video"`，`evidenceFrame` 是帧号（number|null），
+`evidencePath` 是证据图/静帧路径（string|null）。
+每条都能回到「章 / 镜头 / 图层 / 毫秒 / 一张图」，修复只改它指向的最小单元（design-v1.0 §10.3）。
+
+**两条评审阶段**：
+
+- `verify.stills`（本文件后半）：Spec + storyboard manifest（每镜 3 still）→ 静帧门；有 error 阻断 `render.video`。
+- `verifyVideo`（上文 8 条机检 + VLM）：成片 mp4 → 视频评审；旧规则与旧测试全部保留。
 
 ## 跑
 
@@ -67,6 +73,57 @@ pnpm --filter @video/verify verify -- --only "002,069" --limit 2 --no-vlm
 
 复核只撤回、不新增；撤回数量写进 `checks[].measured.recheckSuppressed`，日志里也能看到
 「复核 N 个窗口 · 撤回 M 条」。这也是把误报率压到 15% 以下的主要手段。
+
+## verify.stills：分镜静帧门（M1）
+
+```ts
+import { verifyStills, verifyStillsAsync } from "@video/verify";
+
+const gate = verifyStills({
+  spec,                       // timed VideoSpec
+  manifest,                   // render.storyboard 的 storyboard@1 manifest
+  expectedPropsHash,          // 可选：当前 props hash；与 manifest 不一致直接拒绝
+  shots,                      // 可选：block / visualClaim / textRole / transcript 补全
+  dataClaims,                 // 可选：{ [shotId]: { values, source } }
+  options: { fileExists },    // 可选：still 文件存在性注入（测试用）
+});
+if (!gate.pass) throw new Error(gate.errors.map((e) => e.detail).join("\n"));
+```
+
+输出 `StillGateResult = { gateId: "verify.stills", stage: "still", pass, issues, errors, warns, metrics, evidence, nextActions }`。
+Runtime 的 `verify.stills` 端口可以直接用 `verifyStillsAsync()`（Promise 包装，逻辑相同）。
+
+### 硬门（直接拒绝，不再跑规则）
+
+| 条件 | 结果 |
+|---|---|
+| manifest 缺失 / `schemaVersion ≠ storyboard@1` | error `still-gate` |
+| `manifest.pass = false` | error `still-gate`（附最多 3 条 scene error） |
+| `expectedPropsHash` 与 `manifest.propsHash` 不同 | error `still-gate`（Spec 变了，旧 still 不可复用） |
+| 某镜没有 manifest 记录 / still 数 ≠ 3 / 帧号越界 / 文件不存在 | error `still-gate` |
+
+### 5 条规则
+
+| rule | 判据 | 级别 | 复用 |
+|---|---|---|---|
+| `visual-anchor` | 每镜至少 1 个合格非文字锚点；纯文字 = error | error | `@video/render` 的 `specToProps` + `validateScene`（内部 `checkAnchor`） |
+| `caption-duplication` | 画面标题/大字 vs 该镜口播字幕的字符 bigram 相似度；整句相同或 ≥0.8 = error，≥0.6 = warn；4–7 字短标签同阈值 | error / warn | 纯函数 `textSimilarity` |
+| `archetype-repeat` | 同 block 连续 >2 = error；≥10 镜且 <3 种 block = warn | error / warn | manifest / scene.archetype |
+| `reveal-late` | 主视觉最早入场 atFrame > 镜头 20% = error；晚于 S1（10%）= warn | error / warn | render 物理 scene 的 `motion.atFrame` + 3 张 still |
+| `data-integrity` | `data-chart` 必须有 `来源：…`（或 slot=source）；给了 `dataClaims` 时数值必须逐项一致 | error / warn | 纯函数 |
+| `overflow` | 文本超出槽位（`SCENE_TEXT_OVERFLOW` / `SCENE_TEXT_LIMIT`） | error | `validateScene` 的 `fitText` 结果 |
+
+> 缺失 `block / visualClaim / textRole / scene` 时**降级为 warn**，不抛错、不崩。
+
+### metrics
+
+`shotCount / stillCount / passShots / failShots / errorCount / warnCount / textOnlyShots /
+noAnchorShots / duplicateShots / lateRevealShots / dataUnverifiedShots / overflowShots /
+maxBlockRun / blockKinds / anchorMinPct / anchorP50Pct / byRule`。
+
+M1 集成测试：`test/stills.test.ts` 用 `buildM1Props()` + 真实 `buildStoryboardManifest()`
+验证 6 个 block × 3 still 全通过；纯文字 / 复读 / 连续同 block / 溢出 / 无来源 chart 各有反例；
+manifest 缺失 / still 缺失 / propsHash 变化各有拒绝用例。
 
 ## 证据图托管与 web 拼接（A 方案）
 
@@ -182,13 +239,29 @@ const { ok, issues, score } = await verify.run({ mp4, spec });
 | `hook-first-frame` | `WEAK_HOOK` |
 | `ending-freeze` | `ENDING_FREEZE` |
 | `palette` | `PALETTE_SPRAWL` |
+| `visual-anchor` | `VISUAL_ANCHOR` |
+| `caption-duplication` | `CAPTION_DUPLICATION` |
+| `archetype-repeat` | `ARCHETYPE_REPEAT` |
+| `reveal-late` | `REVEAL_LATE` |
+| `data-integrity` | `DATA_UNVERIFIED` |
+| `overflow` | `TEXT_OVERFLOW` |
+| `still-gate` | `STILL_GATE` |
 
 契约测试 `test/agent-adapter.test.ts` 直接读 agent 的 `VerifyIssue` 定义，
 校验必填字段与 severity 取值，不需要 ffmpeg。
 
 ## 依赖
 
-**没有新增运行时依赖**（`package.json` 里只有 devDependencies：tsx / typescript / @types/node，与其它包一致）。
+M1 新增两个 **workspace 运行时依赖**（`dependencies`）：
+
+| 依赖 | 用途 | 为什么标准库 / 复制不够 |
+|---|---|---|
+| `@video/spec` | `sampleToFrame()`、VideoSpec / Chapter / Scene 类型 | 时间只允许整数采样点；帧换算是 `/timing.ts` 的唯一实现，复制会违反「时间只有整数采样点」并漂移 |
+| `@video/render` | `specToProps()`、`validateScene()`（含 `checkAnchor` / `fitText`） | 视觉锚点、槽位、文本溢出规则必须以渲染侧为唯一真相源；verify 再写一份就是第三份规则 |
+
+> `@video/render` 目前只导出 `.ts` 源码、没有 `dist`。所以 typecheck 解析真实源码，
+> build 时用 `types/render.d.ts` 这个**只含 API 声明**的 shim 隔离 rootDir；运行时仍然 import 真包。
+> `pretest` / `prebuild` 会先 `pnpm --filter @video/spec build`，保证 `@video/render` 能解析到 `@video/spec/dist`。
 
 标准库不够的两件事，都用仓库里已有的东西解决：
 

@@ -28,6 +28,13 @@ export const RULE_CODES: Record<RuleId, string> = {
   "hook-first-frame": "WEAK_HOOK",
   "ending-freeze": "ENDING_FREEZE",
   palette: "PALETTE_SPRAWL",
+  "visual-anchor": "VISUAL_ANCHOR",
+  "caption-duplication": "CAPTION_DUPLICATION",
+  "archetype-repeat": "ARCHETYPE_REPEAT",
+  "reveal-late": "REVEAL_LATE",
+  "data-integrity": "DATA_UNVERIFIED",
+  overflow: "TEXT_OVERFLOW",
+  "still-gate": "STILL_GATE",
 };
 
 export interface AgentVerifyIssue {

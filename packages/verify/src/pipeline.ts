@@ -169,6 +169,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
       ...rest,
       id: `${videoId}/${raw.rule}/${String(count).padStart(2, "0")}`,
       videoId,
+      stage: "video",
       evidenceFrame: null,
       evidencePath: null,
     };
