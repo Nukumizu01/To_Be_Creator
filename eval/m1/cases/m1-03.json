@@ -1,0 +1,31 @@
+{
+  "id": "m1-03",
+  "title": "为什么越努力越焦虑",
+  "kind": "abstract",
+  "input": "为什么我越努力反而越焦虑？",
+  "brief": {
+    "targetSeconds": 60,
+    "audience": "正在经历高压学习或工作的年轻人",
+    "tone": "温和但有观点的心理科普",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "durationSec": { "min": 60, "max": 90 },
+  "beats": [
+    { "type": "hook", "intent": "努力和焦虑常常同时出现", "block": "hero-statement" },
+    { "type": "claim", "intent": "焦虑来自把结果当成自我证明", "block": "hero-statement" },
+    { "type": "mechanism", "intent": "目标越高，反馈越像审判", "block": "split-compare" },
+    { "type": "contrast", "intent": "成长型目标与证明型目标的差别", "block": "list-reveal" },
+    { "type": "example", "intent": "把一次失败解读成整个人不行", "block": "list-reveal" },
+    { "type": "payoff", "intent": "把注意力放回可控制的下一步", "block": "hero-statement" }
+  ],
+  "requiredBlocks": ["hero-statement", "split-compare", "list-reveal"],
+  "evidence": [],
+  "assets": {
+    "images": [],
+    "bgm": null,
+    "license": "M1 不使用外部图片与 BGM；纯抽象解释，不含外部数据或素材"
+  },
+  "acceptance": { "requireAllBeats": true, "minShots": 6, "maxShots": 40 },
+  "notes": "纯抽象任务：不塞任何未核验数字；用对比与例子承载信息增量。"
+}
