@@ -184,9 +184,24 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(data),
-    "access-control-allow-origin": "*",
   });
   res.end(data);
+}
+
+/**
+ * CORS：前端 fetch 用 `credentials: "include"`，规范禁止同时出现
+ * `Access-Control-Allow-Origin: *`，否则浏览器直接抛 `TypeError: Failed to fetch`。
+ * 有 Origin 时回显该 Origin 并允许 credentials；无 Origin（curl / worker 回调）保持 `*`。
+ */
+function applyCors(req: IncomingMessage, res: ServerResponse): void {
+  const origin = req.headers.origin;
+  if (typeof origin === "string" && origin.length > 0) {
+    res.setHeader("access-control-allow-origin", origin);
+    res.setHeader("access-control-allow-credentials", "true");
+    res.setHeader("vary", "Origin");
+    return;
+  }
+  res.setHeader("access-control-allow-origin", "*");
 }
 
 function fail(res: ServerResponse, status: number, code: string, message: string): void {
@@ -294,7 +309,6 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
 
   if (method === "OPTIONS") {
     res.writeHead(204, {
-      "access-control-allow-origin": "*",
       "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
       "access-control-allow-headers": "content-type,x-worker-token",
     });
@@ -388,7 +402,6 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
           "content-type": "text/event-stream; charset=utf-8",
           "cache-control": "no-cache",
           connection: "keep-alive",
-          "access-control-allow-origin": "*",
         });
         res.write(`event: snapshot\ndata: ${JSON.stringify(toSnapshot(thread))}\n\n`);
         const set = ctx.subscribers.get(id) ?? new Set<ServerResponse>();
@@ -514,7 +527,6 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     res.writeHead(200, {
       "content-type": "video/mp4",
       "content-length": stat.size,
-      "access-control-allow-origin": "*",
     });
     createReadStream(file).pipe(res);
     return;
@@ -553,6 +565,7 @@ async function main(): Promise<void> {
   };
 
   const server = createServer((req, res) => {
+    applyCors(req, res);
     void handle(ctx, req, res).catch((error) => {
       console.error(`[api] ${req.method} ${req.url} 失败：`, error);
       if (!res.headersSent) {
