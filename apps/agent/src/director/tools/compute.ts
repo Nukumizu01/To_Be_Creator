@@ -39,6 +39,7 @@ import { createValidateNode } from "../../nodes/validate.js";
 import { ScriptSchema } from "../../schemas.js";
 import type { SpecDraft } from "../../spec/draft.js";
 import { buildVideoSpec } from "../../spec/draft.js";
+import type { GenerationMode } from "../../generation/mode.js";
 import { toolError } from "../errors.js";
 import type {
   GateResult,
@@ -224,8 +225,11 @@ function buildStillPath(stillDir: string) {
     join(stillDir, stillFileName(shot.id, still.frame));
 }
 
-export function createComputeTools(): ToolDefinition[] {
-  return [
+export function createComputeTools(options: { generation?: GenerationMode } = {}): ToolDefinition[] {
+  const generation = options.generation ?? "legacy";
+  /** beats 链路下 spec.resolve 读 scenePlan；legacy 仍读 shotPlan。 */
+  const proposalKind = generation === "beats" ? "scenePlan" : "shotPlan";
+  const tools: ToolDefinition[] = [
     /* ------------------------------------------------------------------ *
      * tts.synthesize
      * ------------------------------------------------------------------ */
@@ -393,7 +397,11 @@ export function createComputeTools(): ToolDefinition[] {
           artifacts: [ref],
           data: { words: words.length, audioRevision: audioFound.ref.revision },
           metrics: { gpuSeconds: 30, wallMs: ctx.now() - started },
-          nextActions: [{ tool: "shots.plan", reason: "词流已就绪，开始分镜" }],
+          nextActions: [
+            generation === "beats"
+              ? { tool: "beats.write", reason: "词流已就绪，先拆 beat" }
+              : { tool: "shots.plan", reason: "词流已就绪，开始分镜" },
+          ],
         });
       },
     }),
@@ -485,7 +493,7 @@ export function createComputeTools(): ToolDefinition[] {
     defineTool({
       name: "spec.resolve",
       category: "compute",
-      description: "shotPlan 锚点 → 帧号投影，产出 specProposal（旧 resolve 节点）。",
+      description: "shotPlan/scenePlan 锚点 → 帧号投影，产出 specProposal（旧 resolve 节点）。",
       inputSchema: z.strictObject({
         expectedRevision: ExpectedRevision,
         shotPlanRevision: z.number().int().min(1).optional(),
@@ -493,20 +501,21 @@ export function createComputeTools(): ToolDefinition[] {
       outputSchema: z.unknown(),
       preconditions: [
         videoProductionSkillPrecondition(),
-        artifactPrecondition("shotPlan", "spec.resolve 需要 shotPlan"),
+        artifactPrecondition(proposalKind, `spec.resolve 需要 ${proposalKind}`),
         artifactPrecondition("words", "spec.resolve 需要 words"),
       ],
       sideEffects: { writes: ["specProposal"] },
       cost: { llmCalls: 0, llmTokens: 0, gpuSeconds: 0, ttsSeconds: 0, frames: 0, wallMs: 10_000 },
       idempotency: {
         strategy: "content-hash",
-        key: (input) => `resolve|${input.shotPlanRevision ?? "latest"}|${String(input.expectedRevision)}`,
+        key: (input) =>
+          `resolve|${input.shotPlanRevision ?? "latest"}|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
       timeout: { softMs: 10_000, hardMs: 20_000 },
       execute: async (input, ctx) => {
-        const shotPlanFound = await latestOrFail(ctx, "shotPlan");
-        const draft = draftOf(shotPlanFound.content);
+        const proposalFound = await latestOrFail(ctx, proposalKind);
+        const draft = draftOf(proposalFound.content);
         const started = ctx.now();
         const resolved = await runLegacyNode(ctx, createResolveNode(ctx.deps) as never, {
           specDraft: draft,
@@ -1011,6 +1020,8 @@ export function createComputeTools(): ToolDefinition[] {
       },
     }),
   ];
+
+  return generation === "beats" ? tools.filter((tool) => tool.name !== "shots.plan") : tools;
 }
 
 export function storyboardStats(manifest: StoryboardManifest): {

@@ -137,7 +137,9 @@ function deriveStage(byKind: Map<string, ArtifactRef>): string {
   if (!byKind.has("script")) return "script";
   if (!byKind.has("audio")) return "tts";
   if (!byKind.has("words")) return "align";
+  if (byKind.has("beats") && !byKind.has("shotPlan")) return "beats";
   if (!byKind.has("shotPlan")) return "shots";
+  if (byKind.has("shotPlan") && !byKind.has("scenePlan") && byKind.has("beats")) return "scenePlan";
   if (!byKind.has("specProposal")) return "resolve";
   if (!byKind.has("spec")) return "validate";
   if (!byKind.has("storyboard")) return "storyboard";

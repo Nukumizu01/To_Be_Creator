@@ -29,7 +29,9 @@ export type ArtifactKind =
   | "script"
   | "audio"
   | "words"
+  | "beats"
   | "shotPlan"
+  | "scenePlan"
   | "specProposal"
   | "spec"
   | "storyboard"
@@ -188,6 +190,14 @@ export interface ToolDefinition<I = unknown> {
   idempotency: IdempotencySpec<I>;
   permissions: ToolPermissions;
   timeout: ToolTimeout;
+  /**
+   * 可选：本工具是哪个 write 工具的 patch 通道。
+   *
+   * 一个 artifact 只允许一个 create 写入者；patch 工具共用同一个 kind，
+   * 但只能改白名单字段，因此注册表用 `patchOf` 显式配对，而不是放开
+   * arbitrary 多写入者。
+   */
+  patchOf?: string;
   enabled?: boolean;
   /** 可选：按入参估算本次真实成本（覆盖 cost 中的静态值）。 */
   estimate?: (input: I, ctx: ToolContext) => Partial<ToolCost>;

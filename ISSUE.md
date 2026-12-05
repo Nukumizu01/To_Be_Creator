@@ -301,3 +301,23 @@ Runtime 的 `verify.stills` 端口应改用 render manifest（并把 `path` → 
 
 `@video/render` 的 `main/types` 指向 `.ts` 源码且没有 dist；`pnpm --filter @video/agent build` 会报 TS2835/TS6059。
 verify 用 `types/render.d.ts` 构建期 shim + `pretest/prebuild` 先 build `@video/spec` 规避；agent 侧需 render 出 dist，或在 tsconfig.build 加同样的 paths shim。
+
+---
+
+## Agent Generation Agent（feat/m1-agent-generation）：Beat → Shot → Scene 已落地
+
+- apps/agent 新增 `beats.write / beats.patch / shotPlan.write / shotPlan.patch / scenePlan.write / scenePlan.patch`，由 `AGENT_GENERATION=beats` 切换；默认仍是旧 `shots.plan` fallback。
+- 8 类 beat、M1 6 block 回退表、无锚点失败、数据/图片纪律、atWord 越界、场景不含帧/毫秒、重放幂等均已有测试。
+- 校验直接 import `@video/render` 的 `BLOCKS / blockManifest / validateScene`，没有复制第二份 slot 清单。
+
+### AG-1. 需要 `@video/render` 暴露 `resolveLayout` / slot region（非阻塞）
+
+**现状**：`blockManifest.slots` 只给 `name / required / accepts`，没有 `region`。Agent 生成 scene 时能写 `id / z / 字号 / 槽位 / 运动 / atWord`，但 `layer.region` 只能留空，由渲染器按 slot 默认布局补齐。
+
+**建议**：`@video/render` 导出 `resolveLayout(archetype, size)`（或给 `SlotManifest` 加 `region`）。这样 `scenePlan` 可以显式写 region，同时仍只以 registry 为唯一真相源。
+
+**影响**：不阻塞 M1；当前行为等价于“代码不写 region、渲染器用 slot 默认区域”。
+
+### AG-2. 建议 verify.stills 消费 shotPlan 元数据（可选）
+
+`verify.stills` 已接收 `shots[{ shotId, block, visualClaim, textRole }]`；Agent 的 scenePlan 已把 `intent / beatType / visualClaim / textRole` 写进 Spec 镜头。建议评审侧后续把 `beatType` 也放进 still 报告，便于按 beat 统计锚点/复读问题。

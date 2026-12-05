@@ -108,6 +108,58 @@ declare module "@video/render" {
     acceptedWithWarnings: string[];
   }
 
+  export const KIT_MANIFEST_VERSION: string;
+
+  export interface SlotManifest {
+    name: string;
+    required: boolean;
+    accepts: string[];
+  }
+
+  export interface BlockManifest {
+    id: string;
+    tier: "block";
+    archetype: string;
+    name: string;
+    when: string;
+    tags: string[];
+    slots: SlotManifest[];
+    minNonTextLayers: number;
+    anchorSlots: string[];
+    recommends: string[];
+    avoids: string[];
+    example: string;
+    exampleScene: unknown;
+    supportedSizes: Array<{ width: number; height: number }>;
+    since: string;
+  }
+
+  export const BLOCKS: readonly BlockManifest[];
+  export const KIT_BLOCK_IDS: string[];
+  export function blockManifest(id: string): BlockManifest | undefined;
+
+  export interface SceneIssue {
+    code: string;
+    path: string;
+    message: string;
+  }
+
+  export interface SceneCheckResult {
+    ok: boolean;
+    errors: SceneIssue[];
+    warnings: string[];
+    anchor: { ok: boolean; anchors: string[]; area: number; areaPct: number } | null;
+  }
+
+  export function validateScene(
+    scene: unknown,
+    options: {
+      durationInFrames: number;
+      words?: ReadonlyArray<{ t: string; f: number; n: number }>;
+      size?: { width: number; height: number };
+    },
+  ): SceneCheckResult;
+
   export function stillFrame(durationInFrames: number, fraction: number): number;
   export function stillFileName(shotId: string, frame: number): string;
 
