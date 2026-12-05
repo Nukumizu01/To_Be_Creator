@@ -1,205 +1,110 @@
 /**
- * Motion Kit 的数据模型（渲染侧物理形态）。
+ * 渲染层物理模型（Motion Kit）。
  *
- * 与 `docs/visual-modules-v0.2.md` 对应：
- * - kit 只描述「版式 / 图层 / 运动 / 转场」；
- * - 时间在渲染侧只有帧，`atFrame` 是**镜内相对帧**；
- * - spec 层的 `atWord → atFrame` 换算由适配器完成，模型永远不写帧。
+ * 与 Spec 的关系（design §9.1）：
+ * - **Scene 契约唯一真相源是 `@video/spec`**（`packages/spec/src/scene.ts`）；
+ * - 本文件不复制第二份 schema / 枚举，只用 `import type` 派生；
+ * - 本地唯一的差异是时间字段：Spec 写 `motion.atWord`，渲染层只认 `motion.atFrame`；
+ *   这个换算只发生在 `src/adapters/fromSpec.ts`。
  *
- * 原型阶段只实现 4 个版式与 12 个运动预设，但类型与注册表按可扩展方式设计：
- * 新增模块 = 新增 manifest + 组件 + golden，不改 DSL。
+ * 因此这里出现 `atFrame` 是**物理形态**，不是第二份 Spec。
  */
 
-export const ARCHETYPES = [
-  "hero-statement",
-  "stat-slam",
-  "split-compare",
-  "list-reveal",
-] as const;
-export type ArchetypeId = (typeof ARCHETYPES)[number];
+import type {
+  CameraPreset,
+  ChartLayer as SpecChartLayer,
+  EmphasisPreset,
+  IconLayer as SpecIconLayer,
+  IconName,
+  ImageLayer as SpecImageLayer,
+  SceneLayerKind as SpecLayerKind,
+  LoopPreset,  Motion as SpecMotion,
+  MotionPreset,
+  Region,
+  Scene as SpecScene,
+  SceneArchetype,
+  ShapeLayer as SpecShapeLayer,
+  TextLayer as SpecTextLayer,
+  TransitionPreset,
+} from "@video/spec";
 
-export const LAYER_KINDS = ["text", "shape", "icon", "chart", "image"] as const;
-export type LayerKind = (typeof LAYER_KINDS)[number];
+/** 版式 id（10 个 block 的联合；M1 只注册 6 个）。 */
+export type ArchetypeId = SceneArchetype;
 
-export const MOTION_PRESETS = [
-  "fade",
-  "rise",
-  "drop",
-  "slide-left",
-  "slide-right",
-  "scale-in",
-  "mask-reveal",
-  "blur-in",
-  "type-on",
-  "count-up",
-  "draw-path",
-  "pop",
-] as const;
-export type MotionPreset = (typeof MOTION_PRESETS)[number];
+/** 图层类型（text / shape / icon / chart / image）。 */
+export type LayerKind = SpecLayerKind;
 
-export const LOOP_PRESETS = ["float", "pulse", "drift"] as const;
-export type LoopPreset = (typeof LOOP_PRESETS)[number];
+export type { CameraPreset, EmphasisPreset, IconName, LoopPreset, MotionPreset, Region, TransitionPreset };
 
-export const EMPHASIS_PRESETS = ["pop", "shake", "glow", "underline"] as const;
-export type EmphasisPreset = (typeof EMPHASIS_PRESETS)[number];
+export type TextSize = SpecTextLayer["size"];
+export type TextColor = NonNullable<SpecTextLayer["color"]>;
+export type TextAlign = NonNullable<SpecTextLayer["align"]>;
+export type TextWeight = NonNullable<SpecTextLayer["weight"]>;
 
-export const TRANSITION_PRESETS = [
-  "cut",
-  "fade",
-  "mask-wipe",
-  "whip-pan",
-  "zoom-through",
-  "flash",
-] as const;
-export type TransitionPreset = (typeof TRANSITION_PRESETS)[number];
-
-export const CAMERA_PRESETS = ["none", "push-in", "pull-out", "pan-left", "pan-right"] as const;
-export type CameraPreset = (typeof CAMERA_PRESETS)[number];
-
-/** 归一化区域：[x, y, w, h]，以整帧为基准，0–1。 */
-export type Region = readonly [number, number, number, number];
-
-export type TextSize = "hero" | "stat" | "title" | "body" | "label";
-export type TextColor = "fg" | "muted" | "accent";
-export type TextAlign = "left" | "center" | "right";
-export type TextWeight = "regular" | "bold" | "black";
-
-export interface StaggerSpec {
-  unit: "char" | "line";
-  /** 相邻元素的延迟帧；不写则按镜头帧数派生。 */
-  stepFrames?: number;
-}
-
-export interface EmphasisSpec {
-  preset: EmphasisPreset;
-  atFrame: number;
-}
-
-export interface MotionSpec {
+/**
+ * 物理运动：Spec 的 Motion 去掉 atWord，换成镜内相对帧 atFrame。
+ * stagger 的 stepFrames 不来自 Spec，由代码按镜头时长派生，所以这里也不接收。
+ */
+export interface PhysicalMotion {
   preset: MotionPreset;
   /** 镜内相对帧；默认 0。 */
   atFrame?: number;
-  speed?: "fast" | "normal" | "slow";
-  stagger?: StaggerSpec;
-  /** 出场（镜头尾部）：preset 复用入场表。 */
-  exitAtFrame?: number;
-  exitPreset?: MotionPreset;
-  /** 持续循环；相位由 layer id 哈希派生，保证确定性。 */
+  speed?: SpecMotion["speed"];
+  stagger?: {
+    unit: "char" | "line";
+  };
+  /** 只允许背景 / 装饰循环；相位由 layer.id 哈希派生。 */
   loop?: LoopPreset | null;
-  emphasis?: EmphasisSpec;
-}
-
-export interface BaseLayer {
-  id: string;
-  slot: string;
-  /** 0–9；默认 content=3 / decoration=1 / background=0。 */
-  z?: number;
-  opacity?: number;
-  region?: Region;
-  motion: MotionSpec;
-}
-
-export interface TextLayer extends BaseLayer {
-  kind: "text";
-  text: string;
-  size: TextSize;
-  color?: TextColor;
-  align?: TextAlign;
-  weight?: TextWeight;
-  maxLines?: number;
-}
-
-export interface ShapeLayer extends BaseLayer {
-  kind: "shape";
-  shape: "rect" | "circle" | "ring" | "line" | "triangle" | "blob";
-  fill?: "accent" | "surface" | "fg" | "none";
-  alpha?: number;
-  stroke?: "none" | "line" | "accent";
-  radius?: "none" | "sm" | "md" | "full";
-}
-
-export type IconName =
-  | "arrow-up"
-  | "arrow-right"
-  | "arrow-down"
-  | "check"
-  | "close"
-  | "clock"
-  | "brain"
-  | "target"
-  | "spark"
-  | "book"
-  | "chart"
-  | "users"
-  | "warning"
-  | "lightbulb"
-  | "heart"
-  | "globe"
-  | "play"
-  | "trend-up"
-  | "trend-down"
-  | "link"
-  | "lock"
-  | "search";
-
-export interface IconLayer extends BaseLayer {
-  kind: "icon";
-  name: IconName;
-  style?: "line" | "solid";
-  strokeWidth?: number;
-}
-
-export interface ChartSeriesItem {
-  label: string;
-  value: number;
-}
-
-export interface ChartLayer extends BaseLayer {
-  kind: "chart";
-  chart: {
-    type: "bar" | "line" | "pie" | "counter";
-    unit?: string;
-    series: ChartSeriesItem[];
+  /** 每镜最多 1 次强调（由 Verify 检查；schema 只约束结构）。 */
+  emphasis?: {
+    preset: EmphasisPreset;
+    atFrame: number;
   };
 }
 
-export interface ImageLayer extends BaseLayer {
-  kind: "image";
-  /** public/ 下的绝对 src，由 AssetResolver 在适配层给出。 */
+/** 兼容旧内部命名：运动 spec 就是物理运动。 */
+export type MotionSpec = PhysicalMotion;
+export type EmphasisSpec = NonNullable<PhysicalMotion["emphasis"]>;
+export type StaggerSpec = NonNullable<PhysicalMotion["stagger"]>;
+
+type WithPhysicalMotion<T extends { motion: unknown }> = Omit<T, "motion"> & {
+  motion: PhysicalMotion;
+};
+
+export type TextLayer = WithPhysicalMotion<SpecTextLayer>;
+export type ShapeLayer = WithPhysicalMotion<SpecShapeLayer>;
+export type IconLayer = WithPhysicalMotion<SpecIconLayer>;
+export type ChartLayer = WithPhysicalMotion<SpecChartLayer>;
+
+/**
+ * 图片层在渲染侧只认 `src`：
+ * Spec 的 `assetId` 由 `AssetResolver` 在适配层解析成 `src`，渲染器不接触存储。
+ */
+export type ImageLayer = Omit<SpecImageLayer, "motion" | "assetId"> & {
+  motion: PhysicalMotion;
   src: string;
-  fit?: "cover" | "contain";
-  focalPoint?: { x: number; y: number };
-}
+};
 
 export type Layer = TextLayer | ShapeLayer | IconLayer | ChartLayer | ImageLayer;
 
-export interface SceneCamera {
-  preset: CameraPreset;
-  intensity?: "subtle" | "normal" | "strong";
-}
-
-export interface SceneTransition {
-  preset: TransitionPreset;
-  direction?: "left" | "right" | "up" | "down";
-}
-
-export const BACKDROP_VARIANTS = ["rings", "grid", "bands", "halo"] as const;
-export type BackdropVariant = (typeof BACKDROP_VARIANTS)[number];
-
-export interface SceneBackdrop {
-  variant?: BackdropVariant;
-  /** 0–1，默认 0.7。 */
-  intensity?: number;
-}
-
-export interface Scene {
-  archetype: ArchetypeId;
+/** 物理 Scene：Spec Scene 的 layers 换成物理 layers。 */
+export type Scene = Omit<SpecScene, "layers"> & {
   layers: Layer[];
-  camera?: SceneCamera;
-  transitionIn?: SceneTransition;
-  backdrop?: SceneBackdrop;
-  /** 角标：章节 / 序号 / 栏目名，纯装饰。 */
-  label?: string;
-  /** 大字幽灵（如 “01”“3%”），放在背景层。 */
-  ghost?: string;
+};
+
+export type SceneCamera = NonNullable<SpecScene["camera"]>;
+export type SceneTransition = NonNullable<SpecScene["transitionIn"]>;
+export type SceneBackdrop = NonNullable<SpecScene["backdrop"]>;
+
+/** 图层默认层级：content=3 / decoration=1 / background=0。 */
+const LAYER_ROLE_Z: Record<Layer["kind"], number> = {
+  shape: 1,
+  text: 3,
+  icon: 2,
+  chart: 3,
+  image: 2,
+};
+
+export function layerZ(layer: Layer): number {
+  return layer.z ?? LAYER_ROLE_Z[layer.kind];
 }

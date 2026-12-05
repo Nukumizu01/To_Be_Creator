@@ -197,3 +197,55 @@ highlight?: "char" | "phrase" | "line" | "none"; // 缺省 char，旧行为不�
 - `specToProps` 已做 0.4 前向兼容读取，但 `@video/spec` 的 strict schema 还需要正式加字段：
   `theme.caption.highlight`（建议随 scene 一起进 0.4.0）；
 - `docs/design-v1.0.md` §13 的品牌套件表可加一行「字幕高亮粒度」。
+
+---
+
+## 8. M1 渲染交付与跨目录请求（2026-12-05）
+
+渲染侧已完成：6 个 M1 block、`shots[].scene → 物理 props` 适配、视觉锚点几何校验、
+`kit -- storyboard`（每镜 3 still + manifest）、`kit -- video` 出片门。
+以下改动不在 `packages/render`，按铁律 5 只记录。
+
+### 8.1 地基 Agent（packages/spec）
+
+- 已合入 0.4.0 SceneSchema；渲染侧已改为**唯一 schema 来源**，本地不再复制字段表。
+- 请求：`SceneSchema` 的 `MotionSchema` 保持“只有 atWord、没有 atFrame/ms”的约束；
+  若未来加 `exitAtWord`，需同步通知渲染/评审。
+- 请求：fixtures 里的 scene 例子最好都满足视觉锚点（当前 `spec-scene-60s.json` 的
+  split/list 样例只有细线/文字，`kit -- validate` 会判空镜；不影响 spec schema）。
+
+### 8.2 Agent Agent（apps/agent）
+
+- 请求：M1 只允许注册 6 个 block：`hero-statement / stat-slam / split-compare /
+  list-reveal / data-chart / title-card`；`process / diagram / image-focus / quote`
+  在 M2 前不要生成（渲染侧会 `SCENE_BLOCK_NOT_IMPLEMENTED`）。
+- 请求：`scenePlan` 输出 `shot.scene` 时直接使用 `@video/spec` 的 Scene 字段；
+  不要写 `atFrame / startFrame / durationInFrames / ms / samples / assetId`。
+- 请求：block 目录 / 槽位 / anchorSlots / 推荐运动以 `kit -- skill` 的产物为准，
+  不要手写第二份清单。
+- 请求：`render.storyboard` / `render.video` 的 Gate 以 `storyboard.json` 为准：
+  `pass === true` + `propsHash` 一致 + 每镜 3 still 都存在。
+
+### 8.3 评审 Agent（packages/verify）
+
+- 可直接复用 `@video/render` 的导出，避免第三份规则：
+  - `validateScene(scene, { durationInFrames, words })`：schema/slots/overflow/anchor；
+  - `checkAnchor(scene)`：single / chart / image / group / 纯文字；
+  - `verifyStoryboard(manifest, props, { fileExists })`：出片门检查。
+- 请求：Issue 的 `rule` 与渲染侧 code 对齐：`SCENE_TEXT_ONLY` / `SCENE_NO_ANCHOR` /
+  `SCENE_TEXT_OVERFLOW` / `SCENE_BLOCK_NOT_IMPLEMENTED`；路径定位到 `scene.layers[i]`。
+- 请求：M1 只校 9:16 × 1080p；16:9 的 golden 放 M2。
+
+### 8.4 前端 Agent（apps/web）
+
+- 请求：预览必须复用 `SceneRenderer` + 同一份物理 props（`ShotProps.scene`，
+  `motion.atFrame`，`image.src`），不要自己写 block 映射或 CSS 动画。
+- 请求：不要自己把 Spec Scene 的 `atWord` 换成帧；只调用 `@video/render` 的
+  `specToProps()` / `sceneToProps()`。
+- 请求：显示 storyboard 时读取 `out/kit/storyboard/storyboard.json` 的
+  `anchorPct / anchorPath / errors / pass`，不要另算一套。
+
+### 8.5 文档 owner（docs/）
+
+- 已在 `packages/render/README.md` 记录 M1 6 block、锚点阈值、storyboard manifest schema；
+  建议 `docs/design-v1.0.md` §9.5 补一句：出片门以 `storyboard.json` 为准。

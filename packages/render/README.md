@@ -23,6 +23,9 @@ pnpm --filter @video/render render:shot -- --shot sh01         # 单镜头 video
 pnpm --filter @video/render verify:frames                      # 重渲一遍逐帧比对
 pnpm --filter @video/render verify:overflow                    # 文案越界体检
 pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒数/毫秒
+pnpm --filter @video/render kit -- validate                    # M1 六镜 scene + 锚点
+pnpm --filter @video/render kit -- storyboard                  # 每镜 3 still + manifest
+pnpm --filter @video/render kit -- video                       # 只渲染 stills 通过的章
 ```
 
 `demo` 的产物落在 `out/demo/<ratio>/`：`props.json`、`ch01-video.mp4`、`ch01.mp4`、`<name>-final.mp4`、`manifest.json`。
@@ -74,10 +77,15 @@ CI / 快速冒烟仍用 2s 切片：`pnpm --filter @video/render demo -- --secon
     id, from, durationInFrames, recipe: "talking-card" | "keyword",
     title, kicker?, bullets?,
     words: [{ t, f, n }],                // f = 镜内相对帧，n = 持续帧
-    cues: [{ atFrame, action }]          // highlight / reveal / zoom / emphasize
+    cues: [{ atFrame, action }],         // highlight / reveal / zoom / emphasize
+    scene?: Scene                          // 物理 Scene：motion.atFrame，image.src
   }]
 }
 ```
+
+`scene` 是 Spec 0.4 `shots[].scene` 的物理形态：Spec 只写 `motion.atWord`，适配器换算成
+`motion.atFrame`；`ImageLayer` 的 `assetId` 由 `AssetResolver` 换成 `src`。物理 props 里
+出现 `atWord` / `assetId` 会被直接拒绝。
 
 `assertPhysicalProps` 会拒掉任何非物理字段（`*Ms`、`*Millis`、`*Sample`、`*Seconds`、`script`、`segments`、`fromWord`/`toWord`、`anchor`、`chars`、`score`），并对镜空档、Σ 帧不闭合、字越过镜头结尾报错。换稿只改 props，不改 TSX。
 
@@ -200,33 +208,74 @@ const { spec, substitutions } = applyM1DemoSubstitution(rawSpec);
 | `src/recipes/` | `talking-card` 与 `keyword` 两套版式 |
 | `src/text/` | 断行/字号自适应、字幕分页 |
 | `src/pipeline/` | bundle 缓存、单镜渲染、章拼接、终混、ffmpeg 封装 |
-| `src/kit/` | 视觉模块：Scene、12 运动、4 版式、注册表/校验、图层、背景 |
+| `src/kit/` | 视觉模块：Scene 物理模型、12 运动、6 个 M1 block、锚点几何、注册表/校验、图层、背景 |
 | `cli/` | demo / still / render-shot / 两个验收脚本 / `kit` |
 | `scripts/` | 硬编码时间检查、demo 素材合成、M1 夹具显式替换 |
 
-## Motion Kit（v0.2 原型）
+## Motion Kit（M1：6 blocks + 故事板门）
 
-设计：`docs/visual-modules-v0.2.md`。一句话：Agent 不写 TSX，而是选「版式 + 图层 + 运动 + 转场」；
+设计：`docs/visual-system-v1.0.md`。一句话：Agent 不写 TSX，而是选「block + 槽位 + 图层 + 运动」；
 帧由代码派生，模块由注册表统一暴露给工具和 Skill。
+
+M1 只做 **9:16 × 1080p / 6 个 block**：
+
+| block | 锚点路径（样例） |
+|---|---|
+| `hero-statement` | 大圆环 / 大色块（single 19.4%） |
+| `stat-slam` | chart counter（chart 28.8%） |
+| `split-compare` | 两侧色块（single 21.7%） |
+| `list-reveal` | ≥3 编号圆点组（group 20.2%） |
+| `data-chart` | 图表本身（chart 48.0%） |
+| `title-card` | 大色块 / 章节数字（single 20.1%） |
+
+`process / diagram / image-focus / quote` 是 M2；M1 不注册、不渲染，遇到直接
+`BLOCK_NOT_IMPLEMENTED` / `SCENE_BLOCK_NOT_IMPLEMENTED`，不静默降级。
 
 ```bash
 pnpm --filter @video/render kit -- list          # 模块目录（block / motion / transition / backdrop）
 pnpm --filter @video/render kit -- describe stat-slam
-pnpm --filter @video/render kit -- validate      # 4 个演示镜头走同一份 scene 校验
-pnpm --filter @video/render kit -- stills        # 每镜 3 帧 → out/kit/stills
-pnpm --filter @video/render kit -- video         # 20s 演示片 → out/kit/video/kit-demo.mp4
-pnpm --filter @video/render kit -- stills --film # 32s 样片 24 张 still
-pnpm --filter @video/render kit -- video --film  # 32.7s / 8 镜 → out/kit/film/video/kit-film.mp4
-pnpm --filter @video/render kit -- caption       # 字幕高亮 char/phrase/line/none 对比
-pnpm --filter @video/render kit -- video --film --highlight phrase
+pnpm --filter @video/render kit -- validate      # 6 个 M1 镜头：scene + slots + 锚点
+pnpm --filter @video/render kit -- storyboard    # 每镜 3 still（10% / 50% / 85%）+ manifest
+pnpm --filter @video/render kit -- video         # 只读 storyboard manifest 通过的章
 pnpm --filter @video/render kit -- skill         # 由注册表生成 SKILL.md → out/kit/SKILL.md
+pnpm --filter @video/render kit -- stills        # 旧接触表入口
+pnpm --filter @video/render kit -- video --film  # 旧 32s 样片
+pnpm --filter @video/render kit -- caption       # 字幕高亮 char/phrase/line/none 对比
 ```
 
+产物：
+
+- `out/kit/storyboard/stills/shNN-fNNNN.png`：每镜恰好 3 张；
+- `out/kit/storyboard/storyboard.json`：`schemaVersion=storyboard@1`、`propsHash`、
+  `blockManifestVersion`、逐镜 `anchorPct / anchorPath / errors / warnings / pass`；
+- `out/kit/video/kit-m1.mp4`：只有在 manifest 全部 pass、`propsHash` 与当前 props 一致、
+  18 张 still 都存在时才允许渲染。
+
+### Scene 契约与适配边界
+
+- **Scene 唯一 schema 在 `@video/spec`**（`packages/spec/src/scene.ts`）；
+  `packages/render/src/kit/schema.ts` 只做兼容再导出，不再有第二份字段表。
+- Spec 只写 `motion.atWord`；`src/adapters/fromSpec.ts` 是唯一把 `atWord → atFrame`
+  的地方，帧由 `sampleToFrame()` 派生。
+- `shots[].scene` 存在时以 scene 为唯一视觉契约，recipe/title/bullets 只作 legacy 标签；
+  无 scene 才走 legacy recipe。
+- 未知 block / slot / preset / 越界 atWord 直接失败，不 clamp、不降级。
+- `ImageLayer` 在 Spec 里只有 `assetId`；适配器必须经 `AssetResolver` 得到 `src`，
+  物理 props 里出现 `assetId` / `atWord` 会被 `assertPhysicalProps` 拒绝。
+
+### 视觉锚点（硬规则）
+
+满足任意一条：
+
+1. 单个非文字层与安全区交集 ≥ 6%（安全区 x∈[6%,94%]，y∈[8%,87.5%]）；
+2. 可见 `chart` / `image`；
+3. ≥3 个独立形状/箭头，各自 ≥0.3% 安全区，联合 bbox ≥6%。
+
+不计：text、字幕、背景/backdrop、单独 logo、ghost/label、1px 细线。
+纯文字 **0 容忍**。
+
 - `ShotProps.scene?` 存在时走 `SceneRenderer`；缺失时走原 `talking-card` / `keyword`，旧行为不变。
-- `scene` 目前是**渲染层物理形态**（`atFrame`）；Spec 层的 `atWord → atFrame` 适配待地基 Agent 落地
-  （见 `ISSUE.md` #7）。
-- 已实现 4 个版式（`hero-statement` / `stat-slam` / `split-compare` / `list-reveal`）、12 个运动、
-  4 个背景母题、5 种入镜转场；bridge 转场与 `data-chart` / `code-walk` 等版式在 P1。
+- 已实现 6 个 M1 block、12 个运动、4 个背景母题、镜头内入场转场；bridge 与 16:9 在 M2。
 - `skills/motion-director.md` 是 `kit -- skill` 的提交版产物，**不要手改**；改注册表后重新生成。
 - 字幕高亮：`theme.caption.highlight = "char" | "phrase" | "line" | "none"`，默认 `char`；
   kit 样片用 `phrase`（标点 / 最多 4 字一组）。分组只发生在显示层，不改词流。
@@ -240,7 +289,8 @@ pnpm --filter @video/render kit -- skill         # 由注册表生成 SKILL.md �
 - `zod`：props 结构校验与严格对象（未知字段直接拒），与 `@video/spec` 同版本；
 - `@fontsource/noto-sans-sc`：中文字体随包自带，避免依赖系统字体导致跨机渲染不一致；
 - `tsx`：直接跑 TS 测试与 CLI，不引入额外构建链；
-- `@video/spec`（workspace）：只作为 fixture 与 `Spec → Props` 的类型来源，运行时不读库；
+- `@video/spec`（workspace）：Scene 唯一 schema 来源（`SceneSchema`）+ fixture / 类型；
+  只在 Node 侧校验与适配，不进浏览器组件；
 - `@video/tts`（workspace）：demo/CLI 的占位音轨需要 16-bit mono WAV，统一用它的
   `encodeWav`，避免在 render 里维护第三份 RIFF 头。**只在 CLI/scripts/test 引用，
   不进 Remotion 浏览器组件**。
@@ -254,6 +304,10 @@ pnpm --filter @video/render kit -- skill         # 由注册表生成 SKILL.md �
 
 ## 测试
 
-`test/` 覆盖五类：props 守卫、字幕断行与镜头布局、Spec → Props 适配、终混参数（ducking 表达式、两章后移、无写死秒数）、
-集成边界（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、`m1RenderRecipe` 四类映射与未知 recipe、M1_DEMO_ONLY marker + shotId、`@video/render/m1-demo` 纯子路径、bundle 键纳入 publicDir）。
-共 45 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。
+`test/` 覆盖：props 守卫、字幕断行与镜头布局、Spec → Props 适配（含 0.4 scene /
+`atWord → atFrame` / ImageLayer resolver）、终混参数（ducking 表达式、两章后移、无写死秒数）、
+scene schema（唯一来源 @video/spec）、slots、视觉锚点（single/chart/group/纯文字/1px/logo）、
+文本溢出、storyboard manifest 与出片门、确定性、6 block golden、集成边界
+（AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、`m1RenderRecipe` 四类映射与未知 recipe、
+M1_DEMO_ONLY marker + shotId、`@video/render/m1-demo` 纯子路径、bundle 键纳入 publicDir）。
+共 84 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。

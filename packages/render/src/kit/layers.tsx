@@ -105,7 +105,7 @@ const TextLayerView: React.FC<LayerViewProps & { layer: TextLayer }> = ({
   });
 
   const stagger = motion.stagger;
-  const step = stagger?.stepFrames ?? Math.max(1, Math.round(enter * 0.45));
+  const step = Math.max(1, Math.round(enter * 0.45));
   const chars = Array.from(layer.text);
   const visible = motion.preset === "type-on" ? visibleChars(layer.text, visual.reveal) : chars.length;
   let charCursor = 0;

@@ -4,26 +4,31 @@
  *   pnpm --filter @video/render kit -- list
  *   pnpm --filter @video/render kit -- describe stat-slam
  *   pnpm --filter @video/render kit -- validate
+ *   pnpm --filter @video/render kit -- storyboard     # M1 六镜 × 3 still + manifest
+ *   pnpm --filter @video/render kit -- video          # 只读通过 stills 的章
  *   pnpm --filter @video/render kit -- skill
  *   pnpm --filter @video/render kit -- stills
- *   pnpm --filter @video/render kit -- video
- *   pnpm --filter @video/render kit -- stills --film   # 32s / 8 镜样片
- *   pnpm --filter @video/render kit -- video --film
- *   pnpm --filter @video/render kit -- caption           # 四种字幕高亮粒度对比
- *   pnpm --filter @video/render kit -- video --film --highlight phrase
+ *   pnpm --filter @video/render kit -- video --film   # 旧 32s 样片
+ *   pnpm --filter @video/render kit -- caption
  *
- * 这些命令是 Agent 工具的本地等价物：list/describe 读注册表，validate 走同一份
- * 校验，stills 出接触表供视觉评审，video 出可播放样片。
+ * list/describe 读注册表；validate 走同一份 scene + 锚点校验；
+ * storyboard 出 3 still/镜并写 manifest；video 以 manifest 为硬门。
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertPhysicalProps } from "../src/props";
 import { ensureBundle } from "../src/pipeline/bundle";
 import { renderChapter, renderShotStill } from "../src/pipeline/render";
+import {
+  buildStoryboardManifest,
+  verifyStoryboard,
+  type StoryboardManifest,
+} from "../src/pipeline/storyboard";
 import { CAPTION_HIGHLIGHT_MODES, type CaptionHighlightMode, type Props } from "../src/types";
 import { buildKitDemo, buildKitFilm } from "../src/kit/demo";
+import { buildM1Props } from "../src/kit/examples";
 import {
   listModules,
   describeModule,
@@ -38,6 +43,7 @@ const first = argv[0];
 const command = first && !first.startsWith("--") ? first : "list";
 const args = parseArgs();
 const film = Boolean(args.film);
+const demo = Boolean(args.demo);
 const outRoot = path.resolve(root, asString(args.out, path.join("out", "kit")));
 
 const highlightArg = asString(args.highlight, "");
@@ -60,7 +66,12 @@ function withHighlight(props: Props): Props {
 }
 
 function currentProps() {
-  return assertPhysicalProps(withHighlight(film ? buildKitFilm() : buildKitDemo()));
+  const base = film ? buildKitFilm() : demo ? buildKitDemo() : buildM1Props();
+  return assertPhysicalProps(withHighlight(base));
+}
+
+function currentLabel(): string {
+  return film ? "film" : demo ? "demo" : "m1";
 }
 
 function list(): void {
@@ -94,7 +105,10 @@ function validate(): void {
       failures += 1;
       continue;
     }
-    const result = validateScene(shot.scene, { durationInFrames: shot.durationInFrames });
+    const result = validateScene(shot.scene, {
+      durationInFrames: shot.durationInFrames,
+      words: shot.words,
+    });
     if (!result.ok) {
       failures += 1;
       for (const error of result.errors) {
@@ -103,15 +117,20 @@ function validate(): void {
     }
     for (const warning of result.warnings) console.warn(`${shot.id} WARN ${warning}`);
     if (result.ok) {
-      console.log(`${shot.id} OK  ${shot.scene.archetype}  ${shot.scene.layers.length} layers`);
+      const anchor = result.anchor
+        ? `${result.anchor.path} ${result.anchor.areaPct.toFixed(1)}%`
+        : "no-anchor";
+      console.log(
+        `${shot.id} OK  ${shot.scene.archetype}  ${shot.scene.layers.length} layers  anchor=${anchor}`,
+      );
     }
   }
   if (failures > 0) {
-    console.error(`\n${failures} 个镜头未通过 scene 校验`);
+    console.error(`\n${failures} 个镜头未通过 scene / 锚点校验`);
     process.exitCode = 1;
     return;
   }
-  console.log(`\n全部 ${props.shots.length} 个镜头通过 scene 校验`);
+  console.log(`\n全部 ${props.shots.length} 个镜头通过 scene + 锚点校验`);
 }
 
 function skill(): void {
@@ -121,13 +140,41 @@ function skill(): void {
   console.log(path.relative(root, file));
 }
 
-async function stills(): Promise<void> {
+function storyboardPaths() {
+  const dir = path.join(outRoot, "storyboard");
+  return {
+    dir,
+    stills: path.join(dir, "stills"),
+    manifest: path.join(dir, "storyboard.json"),
+  };
+}
+
+async function storyboard(): Promise<void> {
   const props = currentProps();
-  const fractions = asString(args.frames, "0.2,0.55,0.85")
-    .split(",")
-    .map((item) => Number(item.trim()))
-    .filter((item) => Number.isFinite(item) && item >= 0 && item < 1);
-  const frames = fractions.length > 0 ? fractions : [0.2, 0.55, 0.85];
+  const paths = storyboardPaths();
+  const manifest = buildStoryboardManifest(props, {
+    chapterId: currentLabel(),
+    stillPath: (shot, still) =>
+      path
+        .relative(
+          root,
+          path.join(paths.stills, `${shot.id}-f${String(still.frame).padStart(4, "0")}.png`),
+        )
+        .replace(/\\/g, "/"),
+  });
+
+  if (!manifest.pass) {
+    mkdirSync(paths.dir, { recursive: true });
+    writeFileSync(paths.manifest, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    for (const shot of manifest.shots) {
+      for (const error of shot.errors) {
+        console.error(`${shot.shotId} ${error.code} ${error.path}: ${error.message}`);
+      }
+    }
+    console.error(`\nstoryboard 未通过；manifest → ${path.relative(root, paths.manifest)}`);
+    process.exitCode = 1;
+    return;
+  }
 
   const bundle = await ensureBundle({
     root,
@@ -135,13 +182,65 @@ async function stills(): Promise<void> {
     log: (message) => console.log(message),
   });
 
-  const dir = path.join(outRoot, film ? "film/stills" : "stills");
+  mkdirSync(paths.stills, { recursive: true });
+  let rendered = 0;
+  for (const entry of manifest.shots) {
+    const shot = props.shots.find((item) => item.id === entry.shotId);
+    if (!shot) throw new Error(`props 缺少镜头 ${entry.shotId}`);
+    for (const still of entry.stills) {
+      const output = path.resolve(root, still.file);
+      await renderShotStill({
+        serveUrl: bundle.serveUrl,
+        publicDir: bundle.publicDir,
+        props,
+        shot,
+        frame: still.frame,
+        output,
+      });
+      rendered += 1;
+      console.log(`still ${still.file}  (anchor ${entry.anchorPct ?? "?"}% · ${entry.anchorPath})`);
+    }
+  }
+
+  mkdirSync(paths.dir, { recursive: true });
+  writeFileSync(paths.manifest, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  console.log(
+    `\n${rendered} 张 still / ${manifest.shots.length} 镜 → ${path.relative(root, paths.stills)}`,
+  );
+  console.log(`manifest → ${path.relative(root, paths.manifest)}`);
+}
+
+function readManifest(): StoryboardManifest | null {
+  const paths = storyboardPaths();
+  const file = path.resolve(root, asString(args.manifest, path.relative(root, paths.manifest)));
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, "utf8")) as StoryboardManifest;
+}
+
+async function stills(): Promise<void> {
+  const props = currentProps();
+  const fractions = asString(args.frames, "0.1,0.5,0.85")
+    .split(",")
+    .map((item) => Number(item.trim()))
+    .filter((item) => Number.isFinite(item) && item >= 0 && item < 1);
+  const frames = fractions.length > 0 ? fractions : [0.1, 0.5, 0.85];
+
+  const bundle = await ensureBundle({
+    root,
+    cacheDir: path.join(root, "out", ".cache"),
+    log: (message) => console.log(message),
+  });
+
+  const dir = path.join(outRoot, film ? "film/stills" : demo ? "demo/stills" : "stills");
   mkdirSync(dir, { recursive: true });
   const written: string[] = [];
 
   for (const shot of props.shots) {
     if (!shot.scene) throw new Error(`${shot.id} 缺少 scene`);
-    const result = validateScene(shot.scene, { durationInFrames: shot.durationInFrames });
+    const result = validateScene(shot.scene, {
+      durationInFrames: shot.durationInFrames,
+      words: shot.words,
+    });
     if (!result.ok) {
       throw new Error(
         `${shot.id} scene 非法：${result.errors.map((issue) => issue.message).join("; ")}`,
@@ -152,7 +251,7 @@ async function stills(): Promise<void> {
         shot.durationInFrames - 1,
         Math.max(0, Math.round(shot.durationInFrames * fraction)),
       );
-      const output = path.join(dir, `${shot.id}-f${String(frame).padStart(3, "0")}.png`);
+      const output = path.join(dir, `${shot.id}-f${String(frame).padStart(4, "0")}.png`);
       await renderShotStill({
         serveUrl: bundle.serveUrl,
         publicDir: bundle.publicDir,
@@ -204,17 +303,28 @@ async function captionDemo(): Promise<void> {
 
 async function video(): Promise<void> {
   const props = currentProps();
+  const manifest = readManifest();
+  const verification = verifyStoryboard(manifest, props, {
+    fileExists: (file) => existsSync(path.resolve(root, file)),
+  });
+  if (!verification.ok) {
+    for (const error of verification.errors) console.error(`GATE ${error}`);
+    console.error("\nkit -- video 被拒绝：先跑 kit -- storyboard，并确保全部镜头 pass");
+    process.exitCode = 1;
+    return;
+  }
+
   const bundle = await ensureBundle({
     root,
     cacheDir: path.join(root, "out", ".cache"),
     log: (message) => console.log(message),
   });
-  const dir = path.join(outRoot, film ? "film/video" : "video");
+  const dir = path.join(outRoot, film ? "film/video" : demo ? "demo/video" : "video");
   const result = await renderChapter({
     serveUrl: bundle.serveUrl,
     props,
     outDir: dir,
-    label: film ? "kit-film" : "kit-demo",
+    label: film ? "kit-film" : demo ? "kit-demo" : "kit-m1",
     publicDir: bundle.publicDir,
     force: Boolean(args.force),
     log: (message) => console.log(message),
@@ -236,6 +346,9 @@ switch (command) {
   case "validate":
     validate();
     break;
+  case "storyboard":
+    await storyboard();
+    break;
   case "skill":
     skill();
     break;
@@ -250,7 +363,7 @@ switch (command) {
     break;
   default:
     console.error(
-      `未知命令 ${command}；可用：list / describe / validate / skill / stills / video / caption`,
+      `未知命令 ${command}；可用：list / describe / validate / storyboard / skill / stills / video / caption`,
     );
     process.exitCode = 1;
 }

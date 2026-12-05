@@ -33,6 +33,18 @@ export {
 export { runProject } from "./pipeline/run";
 export type { RunOptions, RunResult, ScreenshotResult } from "./pipeline/run";
 export {
+  STORYBOARD_SCHEMA_VERSION,
+  STORYBOARD_FRACTIONS,
+  stillFrame,
+  stillFileName,
+  buildStoryboardManifest,
+  verifyStoryboard,
+  type StoryboardManifest,
+  type StoryboardShot,
+  type StoryboardStill,
+  type StoryboardVerifyResult,
+} from "./pipeline/storyboard";
+export {
   ensureBundle,
   sourceKey,
   publicKey,
@@ -44,11 +56,38 @@ export {
 export { ffmpegPath, ffprobePath, probe, measureLoudness, runFfmpeg } from "./pipeline/ffmpeg";
 export {
   specToProps,
+  sceneToProps,
   withSize,
   M1_RECIPES,
   RecipeNotImplementedError,
+  SceneBlockNotImplementedError,
+  SceneAnchorError,
   type SpecToPropsOptions,
 } from "./adapters/fromSpec";
+export {
+  checkAnchor,
+  SAFE_AREA,
+  SAFE_AREA_SHARE,
+  ANCHOR_MIN_SHARE,
+  GROUP_LAYER_MIN_SHARE,
+  GROUP_MIN_LAYERS,
+  type AnchorCheck,
+  type AnchorCandidate,
+  type AnchorPath,
+} from "./kit/anchor";
+export {
+  BLOCKS,
+  KIT_BLOCK_IDS,
+  KIT_MANIFEST_VERSION,
+  blockManifest,
+  validateScene,
+  assertScene,
+  SceneValidationError,
+  type BlockManifest,
+  type SceneCheckResult,
+  type SceneIssue,
+} from "./kit/registry";
+export { buildM1Props, M1_BLOCK_EXAMPLES, M1_STORYBOARD_SIZE } from "./kit/examples";
 export {
   M1_DEMO_ONLY,
   M1_RECIPE_SUBSTITUTED,

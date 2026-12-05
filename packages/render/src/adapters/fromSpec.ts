@@ -7,8 +7,17 @@
  * 注意：渲染侧永远不回写 spec；本函数是单向、纯函数。
  */
 
-import { sampleToFrame, type Chapter, type VideoSpec } from "@video/spec";
+import {
+  M1_SCENE_ARCHETYPES,
+  sampleToFrame,
+  type Chapter,
+  type Motion as SpecMotion,
+  type Scene as SpecScene,
+  type Shot,
+  type VideoSpec,
+} from "@video/spec";
 import { assertAssetResolver, resolveAsset, type AssetResolver } from "../assets";
+import type { Layer, Scene } from "../kit/types";
 import type {
   CaptionHighlightMode,
   Cue,
@@ -60,6 +69,88 @@ function toRenderRecipe(shot: { id: string; recipe: string }): RenderRecipe {
   }
 }
 
+export class SceneBlockNotImplementedError extends Error {
+  override name = "SceneBlockNotImplementedError";
+  readonly code = "BLOCK_NOT_IMPLEMENTED";
+  readonly shotId: string;
+  readonly archetype: string;
+
+  constructor(shotId: string, archetype: string) {
+    super(
+      `BLOCK_NOT_IMPLEMENTED: 镜头 ${shotId} 使用 block "${archetype}"；M1 只实现 ${M1_SCENE_ARCHETYPES.join(" / ")}`,
+    );
+    this.shotId = shotId;
+    this.archetype = archetype;
+  }
+}
+
+export class SceneAnchorError extends Error {
+  override name = "SceneAnchorError";
+  readonly code = "SCENE_ANCHOR_OUT_OF_SHOT";
+  readonly shotId: string;
+  readonly atWord: number;
+
+  constructor(shotId: string, atWord: number, fromWord: number, toWord: number) {
+    super(
+      `SCENE_ANCHOR_OUT_OF_SHOT: 镜头 ${shotId} 的 motion.atWord ${atWord} 不在 [${fromWord}, ${toWord}] 内`,
+    );
+    this.shotId = shotId;
+    this.atWord = atWord;
+  }
+}
+
+/**
+ * Spec Scene → 物理 Scene。
+ *
+ * 这是**唯一**允许把 `atWord` 换算成 `atFrame` 的地方：
+ * - atWord 必须落在本镜 [fromWord, toWord]；
+ * - image 的 assetId 必须经 AssetResolver 解析成 src；
+ * - 未注册的 block 直接失败，不静默降级成 recipe。
+ */
+export function sceneToProps(
+  shot: Shot,
+  scene: SpecScene,
+  words: Chapter["measurement"]["words"],
+  options: { fps: number; sampleRate: number; assets: AssetResolver },
+): Scene {
+  if (!(M1_SCENE_ARCHETYPES as readonly string[]).includes(scene.archetype)) {
+    throw new SceneBlockNotImplementedError(shot.id, scene.archetype);
+  }
+
+  const { fps, sampleRate, assets } = options;
+  const toFrame = (atWord: number): number => {
+    if (atWord < shot.fromWord || atWord > shot.toWord) {
+      throw new SceneAnchorError(shot.id, atWord, shot.fromWord, shot.toWord);
+    }
+    const word = words[atWord];
+    if (!word) {
+      throw new Error(`镜头 ${shot.id} 的 atWord ${atWord} 在词流里不存在`);
+    }
+    return sampleToFrame(word.startSample, sampleRate, fps) - shot.startFrame;
+  };
+
+  const layers: Layer[] = scene.layers.map((layer) => {
+    const motion = layer.motion as SpecMotion;
+    const { atWord, emphasis, ...rest } = motion;
+    const physicalMotion = {
+      ...rest,
+      ...(atWord === undefined ? {} : { atFrame: toFrame(atWord) }),
+      ...(emphasis === undefined
+        ? {}
+        : { emphasis: { preset: emphasis.preset, atFrame: toFrame(emphasis.atWord) } }),
+    };
+
+    if (layer.kind === "image") {
+      const asset = resolveAsset(assets, layer.assetId, "图片");
+      const { assetId: _assetId, ...restLayer } = layer;
+      return { ...restLayer, src: asset.src, motion: physicalMotion };
+    }
+    return { ...layer, motion: physicalMotion };
+  });
+
+  return { ...scene, layers };
+}
+
 export function specToProps(
   spec: VideoSpec,
   chapter: Chapter,
@@ -93,7 +184,15 @@ export function specToProps(
     const duration = Math.min(shot.startFrame + shot.durationInFrames, limit) - shot.startFrame;
     if (duration < 1) continue;
 
-    const recipe = toRenderRecipe(shot);
+    // scene 存在时是唯一视觉真相源；recipe 仅 legacy 标签，渲染器忽略。
+    const scene = shot.scene
+      ? sceneToProps(shot, shot.scene, chapter.measurement.words, {
+          fps,
+          sampleRate,
+          assets: resolver,
+        })
+      : undefined;
+    const recipe = scene ? "talking-card" : toRenderRecipe(shot);
 
     const words: Word[] = [];
     for (let index = shot.fromWord; index <= shot.toWord; index += 1) {
@@ -126,6 +225,7 @@ export function specToProps(
       ...(shot.bullets ? { bullets: shot.bullets } : {}),
       words,
       cues,
+      ...(scene ? { scene } : {}),
     });
   }
 
