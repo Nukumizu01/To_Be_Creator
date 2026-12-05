@@ -26,6 +26,9 @@ import { ConfirmCard, CostLine } from "../components/ConfirmCards";
 import { Icon, BrandMark } from "../components/Icon";
 import { Player, timecode, totalFramesOf } from "../components/Player";
 import { EvidenceFrame, IssueList, TimelineInspector } from "../components/TimelineInspector";
+import { StoryboardView } from "../components/StoryboardView";
+import { SceneStill } from "../components/ScenePreview";
+import { buildChapterPreview } from "../lib/render-adapter";
 import { Uploader } from "../components/Uploader";
 import { StageView } from "../components/StageView";
 import { Shell } from "../components/Shell";
@@ -272,6 +275,19 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
   const sidePreviewWords = spec?.chapters[0]
     ? spec.chapters[0].words.slice(spec.chapters[0].shots[0]?.fromWord ?? 0, (spec.chapters[0].shots[0]?.toWord ?? 0) + 1)
     : [];
+  const sidePreview = useMemo(() => {
+    const chapter = spec?.chapters[0];
+    if (!spec || !chapter) return null;
+    try {
+      return buildChapterPreview(spec, chapter);
+    } catch {
+      return null;
+    }
+  }, [spec]);
+  const sidePhysicalShot =
+    sidePreview && sidePreviewShot
+      ? sidePreview.props.shots.find((shot) => shot.id === sidePreviewShot.id) ?? null
+      : null;
 
   return (
     <Shell
@@ -333,9 +349,9 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
                   frame={frame}
                   playing={playing}
                   onFrame={(next) => {
+                    // 播放 tick 与手动静止帧共用这个回调：只移动播放头，
+                    // 不在这里停播/清选中，否则播放会在第一帧被自己打断。
                     setFrame(next);
-                    setPlaying(false);
-                    setSelectedShot(null);
                   }}
                   onPlaying={setPlaying}
                   selectedShot={selectedShot}
@@ -450,7 +466,16 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
             <>
               <div className="preview-zone">
                 <div className={`frame plain preview ${settings?.ratio === "9:16" ? "r916" : "r169"}`} style={{ width: settings?.ratio === "9:16" ? 116 : 206 }}>
-                  {sidePreviewShot && spec ? (
+                  {sidePreview && sidePhysicalShot ? (
+                    <SceneStill
+                      shot={sidePhysicalShot}
+                      theme={sidePreview.props.theme}
+                      size={sidePreview.props.size}
+                      fps={sidePreview.props.fps}
+                      chapterDurationInFrames={sidePreview.props.durationInFrames}
+                      frame={Math.round(sidePhysicalShot.durationInFrames * 0.5)}
+                    />
+                  ) : sidePreviewShot && spec ? (
                     <StageView
                       shot={sidePreviewShot}
                       words={sidePreviewWords}
@@ -659,6 +684,7 @@ function MessageRow({
   onSelectShot: (shotId: string) => void;
   logoName: string | null;
 }) {
+  const [resultTab, setResultTab] = useState<"preview" | "storyboard">("preview");
   if (message.role === "me") {
     return (
       <div className="msg me">
@@ -719,16 +745,56 @@ function MessageRow({
         {/* 成片之后就地把播放器与检视接在这条消息下面 */}
         {interrupt?.kind === "await_render" && snapshot.spec ? (
           <div style={{ marginTop: "var(--sp-45)", display: "flex", flexDirection: "column", gap: "var(--sp-45)" }}>
-            <Player
-              spec={snapshot.spec}
-              frame={Math.min(frame, totalFramesOf(snapshot.spec) - 1)}
-              playing={playing}
-              onFrame={onFrame}
-              onPlaying={onPlaying}
-              selectedShotId={selectedShot}
-              onSelectShot={onSelectShot}
-              logoName={logoName}
-            />
+            <div className="result-switch">
+              <div className="seg" role="tablist" aria-label="预览视图">
+                <button
+                  role="tab"
+                  aria-selected={resultTab === "preview"}
+                  className={resultTab === "preview" ? "is-on" : ""}
+                  onClick={() => setResultTab("preview")}
+                >
+                  预览
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={resultTab === "storyboard"}
+                  className={resultTab === "storyboard" ? "is-on" : ""}
+                  onClick={() => setResultTab("storyboard")}
+                >
+                  故事板
+                </button>
+              </div>
+              <span className="faint" style={{ fontSize: "var(--fs-xs)" }}>
+                预览与出片共用同一个渲染组件
+              </span>
+            </div>
+
+            {resultTab === "preview" ? (
+              <Player
+                spec={snapshot.spec}
+                frame={Math.min(frame, totalFramesOf(snapshot.spec) - 1)}
+                playing={playing}
+                onFrame={onFrame}
+                onPlaying={onPlaying}
+                selectedShotId={selectedShot}
+                onSelectShot={onSelectShot}
+                logoName={logoName}
+              />
+            ) : (
+              <StoryboardView
+                spec={snapshot.spec}
+                manifest={snapshot.storyboard ?? null}
+                issues={snapshot.issues}
+                selectedShotId={selectedShot}
+                onSelectShot={onSelectShot}
+                onSeekFrame={(next) => {
+                  onFrame(Math.max(0, Math.min(next, totalFramesOf(snapshot.spec!) - 1)));
+                  onPlaying(false);
+                }}
+                onPickIssue={onPickIssue}
+              />
+            )}
+
             <TimelineInspector
               spec={snapshot.spec}
               frame={frame}
