@@ -4,11 +4,16 @@
  * 帧号全部来自 spec（派生量），这里只做展示与定位，绝不重新换算时间轴。
  */
 
-import type { SpecShot, VideoSpecView, VerifyIssue } from "../lib/contracts";
+import { useMemo } from "react";
+
+import type { Scene, SpecShot, VideoSpecView, VerifyIssue } from "../lib/contracts";
 import { Icon } from "./Icon";
 import { StageView } from "./StageView";
+import { SceneStill } from "./ScenePreview";
 import { shotAt, timecode } from "./Player";
 import { RECIPE_LABEL } from "../lib/labels";
+import { blockLabel, layerSummaryLine, STAGE_LABEL, summarizeLayers } from "../lib/scene-info";
+import { buildChapterPreview } from "../lib/render-adapter";
 
 const SEVERITY_TAG: Record<VerifyIssue["severity"], { cls: string; label: string }> = {
   error: { cls: "rose", label: "阻断" },
@@ -41,6 +46,7 @@ export function TimelineInspector({
   const activeWord = words.findIndex((word) => sample >= word.startSample && sample < word.endSample);
   const startSample = words[0]?.startSample ?? 0;
   const endSample = words.at(-1)?.endSample ?? 0;
+  const sceneSummary = summarizeLayers(active.scene as Scene | undefined);
 
   return (
     <section className="inspect" aria-label="时间轴检视">
@@ -125,7 +131,8 @@ export function TimelineInspector({
             <div>
               <dt>版式</dt>
               <dd>
-                {RECIPE_LABEL[active.recipe]}
+                {active.scene ? blockLabel(active.scene.archetype) : RECIPE_LABEL[active.recipe]}
+                {active.scene ? <span className="faint"> · 场景</span> : <span className="faint"> · 旧版</span>}
                 {active.degraded ? (
                   <span className="tag amber" style={{ marginLeft: "var(--sp-2)" }}>
                     M1 暂不支持，已降级
@@ -133,6 +140,18 @@ export function TimelineInspector({
                 ) : null}
               </dd>
             </div>
+            {active.visualClaim ? (
+              <div>
+                <dt>画面主张</dt>
+                <dd>{active.visualClaim}</dd>
+              </div>
+            ) : null}
+            {active.textRole ? (
+              <div>
+                <dt>文字角色</dt>
+                <dd>{active.textRole}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>字幕上限</dt>
               <dd>
@@ -140,6 +159,30 @@ export function TimelineInspector({
               </dd>
             </div>
           </dl>
+
+          {sceneSummary ? (
+            <div className="scene-layers">
+              <div className="scene-layers-head">
+                <b>画面图层</b>
+                <span className="faint num">{layerSummaryLine(sceneSummary)}</span>
+                <span className="tag">非文字 {sceneSummary.nonText}</span>
+              </div>
+              <ul className="layer-list">
+                {sceneSummary.items.map((item) => (
+                  <li key={item.id} className={`layer-row kind-${item.kind}`}>
+                    <span className="layer-id num">{item.id}</span>
+                    <span className="layer-kind">{item.kindLabel}</span>
+                    <span className="layer-slot">{item.slot}</span>
+                    <span className="layer-detail">{item.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="faint" style={{ fontSize: "var(--fs-xs)" }}>
+              这一镜没有 scene，按旧 Spec 的 recipe 出片（不猜新场景）。
+            </p>
+          )}
         </div>
       </div>
 
@@ -179,7 +222,10 @@ export function IssueList({
           return (
             <li key={issue.id}>
               <button className={`issue ${issue.shotId && issue.shotId === activeId ? "is-on" : ""}`} onClick={() => onPick(issue)}>
-                <span className={`tag ${tag.cls}`}>{tag.label}</span>
+                <span className={`tag ${tag.cls}`} title={issue.rule ?? issue.code}>
+                  {issue.stage ? `${STAGE_LABEL[issue.stage]} ` : ""}
+                  {tag.label}
+                </span>
                 <span>
                   <b>{issue.message}</b>
                   <p>{issue.suggestion}</p>
@@ -206,24 +252,47 @@ export function EvidenceFrame({
   issue: VerifyIssue;
 }) {
   const chapter = spec.chapters[0];
-  if (!chapter) return null;
   const frame = issue.evidenceFrame ?? 0;
   const shot = shotAt(spec, frame);
-  if (!shot) return null;
+  const preview = useMemo(() => {
+    if (!chapter) return null;
+    try {
+      return buildChapterPreview(spec, chapter);
+    } catch {
+      return null;
+    }
+  }, [spec, chapter]);
+
+  if (!chapter || !shot) return null;
+  const physical = preview?.props.shots.find((item) => item.id === shot.id) ?? null;
+  const localFrame = physical
+    ? Math.max(0, Math.min(physical.durationInFrames - 1, frame - physical.from))
+    : 0;
   const words = chapter.words.slice(shot.fromWord, shot.toWord + 1);
   const sample = Math.round((frame * spec.sampleRate) / spec.size.fps);
   const activeWord = words.findIndex((word) => sample >= word.startSample && sample < word.endSample);
   return (
     <div className="evidence">
       <div className="frame plain">
-        <StageView
-          shot={shot}
-          words={words}
-          palette={spec.theme.palette}
-          activeWord={activeWord}
-          showCaption={false}
-          portrait={spec.size.height > spec.size.width}
-        />
+        {physical && preview ? (
+          <SceneStill
+            shot={physical}
+            theme={preview.props.theme}
+            size={preview.props.size}
+            fps={preview.props.fps}
+            chapterDurationInFrames={preview.props.durationInFrames}
+            frame={localFrame}
+          />
+        ) : (
+          <StageView
+            shot={shot}
+            words={words}
+            palette={spec.theme.palette}
+            activeWord={activeWord}
+            showCaption={false}
+            portrait={spec.size.height > spec.size.width}
+          />
+        )}
       </div>
       <p>
         证据帧 {frame} · {shot.id}

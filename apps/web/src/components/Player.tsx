@@ -8,7 +8,9 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { SpecShot, SpecWord, VideoSpecView } from "../lib/contracts";
 import { clamp } from "../lib/format";
+import { buildChapterPreview } from "../lib/render-adapter";
 import { Icon } from "./Icon";
+import { ScenePlayer } from "./ScenePreview";
 import { StageView } from "./StageView";
 
 export interface PlayerProps {
@@ -75,6 +77,19 @@ export function Player({
   const onFrameRef = useRef(onFrame);
   onFrameRef.current = onFrame;
 
+  /* 预览与出片同引擎：同一份物理 props 直接交给 ChapterScene。 */
+  const preview = useMemo(() => {
+    if (!chapter) return { value: null, error: null as string | null };
+    try {
+      return { value: buildChapterPreview(spec, chapter), error: null as string | null };
+    } catch (cause) {
+      return {
+        value: null,
+        error: cause instanceof Error ? cause.message : String(cause),
+      };
+    }
+  }, [spec, chapter]);
+
   useEffect(() => {
     if (!playing) return;
     let handle = 0;
@@ -128,7 +143,9 @@ export function Player({
       <div className="player-stage-wrap">
         <div className={`player-stage ${spec.size.height > spec.size.width ? "is-portrait" : ""}`}>
           <div className={`frame ${spec.size.height > spec.size.width ? "r916" : "r169"}`}>
-            {scoped ? (
+            {preview.value ? (
+              <ScenePlayer preview={preview.value} frame={frame} />
+            ) : scoped ? (
               <StageView
                 shot={scoped.shot}
                 words={scoped.words}
@@ -139,9 +156,15 @@ export function Player({
                 shotLabel={`${shots.findIndex((shot) => shot.id === scoped.shot.id) + 1} / ${shots.length}`}
               />
             ) : null}
-            <span className="badge tag">
-              半分辨率 {spec.preview ? `${spec.preview.width}×${spec.preview.height}` : "0.5×"}
-            </span>
+            {preview.error ? (
+              <span className="badge tag rose" title={preview.error}>
+                场景渲染失败，已回退旧预览
+              </span>
+            ) : (
+              <span className="badge tag">
+                半分辨率 {spec.preview ? `${spec.preview.width}×${spec.preview.height}` : "0.5×"}
+              </span>
+            )}
           </div>
         </div>
       </div>

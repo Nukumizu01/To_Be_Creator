@@ -4,7 +4,7 @@
 `前端样式参考/tobecreator-ui`（见 `STYLE-INVENTORY.md`），没有引入第二套 UI。
 
 - 权威文档：`docs/design-v1.0.md` §8.5 / §12 / §13 / §14 / §15、`docs/PRD-v0.1.md` §6.3
-- 契约：`apps/agent/src/contracts.ts`（interrupt / resume）、`packages/spec`（VideoSpec v0.3）
+- 契约：`apps/agent/src/contracts.ts`（interrupt / resume）、`packages/spec`（VideoSpec v0.4.0）
 - 铁律：时间只用整数采样点；前端不推导时间轴，只展示后端给的采样点与帧号
 
 ---
@@ -22,10 +22,20 @@ pnpm --filter @video/web preview    # 预览构建产物（4173）
 
 ```bash
 pnpm --filter @video/web typecheck
-pnpm --filter @video/web test:with-spec  # 先构建一次 @video/spec，再跑 23 条测试
+pnpm --filter @video/web test:with-spec  # 先构建一次 @video/spec，再跑 33 条测试
 pnpm --filter @video/web check           # 令牌守卫 + 文案守卫 + 契约双向断言（自带 spec 构建）
 pnpm --filter @video/web exec node scripts/demo-shots.mjs http://localhost:4173
 ```
+
+故事板 fixture（mock 的 `storyboard@1`）由脚本生成；改了 scene / 镜头时长后必须重跑：
+
+```bash
+pnpm build:spec
+pnpm --filter @video/web gen:storyboard
+```
+
+`test/render-parity.test.ts` 会用同一份物理 props 重新调 render 的
+`buildStoryboardManifest`，fixture 过期会直接红。
 
 根目录 `pnpm test / typecheck / build` 会统一先 `build:spec` 一次（根 `.npmrc` 关闭各包
 pre/post 脚本），所以 CI 里直接用根命令；单独跑 web 用上面的 `test:with-spec`。
@@ -69,8 +79,10 @@ apps/web/
 │  │  ├─ base.css            # 外壳 + 控件 + 画框（移植 styles.css）
 │  │  └─ app.css             # 工作台（移植 p1/p2 + 新组件）
 │  ├─ lib/
-│  │  ├─ contracts.ts        # 前端消费的契约（interrupt / spec / usage / asset）
+│  │  ├─ contracts.ts        # 前端消费的契约（interrupt / spec 0.4.0 / storyboard / issue）
 │  │  ├─ labels.ts           # 后端字段 → 界面文案（stage / severity / recipe）
+│  │  ├─ scene-info.ts       # block / 图层名的只读展示（不做版式映射）
+│  │  ├─ render-adapter.ts   # 唯一换算点：Spec 投影 → @video/render 物理 props
 │  │  ├─ format.ts           # 积分 / 帧 / 时间码 / 相对时间
 │  │  ├─ meStore.ts          # 余额单一来源（顶栏、确认卡、闸门共用）
 │  │  ├─ toast.ts
@@ -78,15 +90,19 @@ apps/web/
 │  │     ├─ index.ts         # 门面：默认 mock，VITE_API_BASE 存在时切真接口
 │  │     ├─ mock.ts          # mock 图：interrupt 状态机 + 幂等扣费 + 草稿持久化
 │  │     ├─ http.ts          # 真接口适配（node 名只在这里映射成 stage）
+│  │     ├─ scene-fixtures.ts # 12 镜的 M1 scene（6 种 block，只有 atWord）
+│  │     ├─ storyboard-916.json # 预生成的 storyboard@1（mock 后端产物）
 │  │     └─ fixtures.ts      # 12 镜 / 词流 / 评审 / 项目 / 音色（brand palette 数据）
 │  ├─ components/
 │  │  ├─ Shell.tsx           # 88px 图标栏 + 顶栏 + 余额胶囊
 │  │  ├─ Icon.tsx            # 沿用参考稿的 24×24 stroke 图标
 │  │  ├─ ConfirmCards.tsx    # 三个确认点（按 interrupt.kind 分流）+ 成本条 + 充值闸门
-│  │  ├─ Player.tsx          # 半分辨率播放器：时间轴 / 镜头跳转 / 词高亮
-│  │  ├─ TimelineInspector.tsx # 点镜头看 narration/words/起止帧；点 issue 看证据帧
+│  │  ├─ ScenePreview.tsx    # 复用 render 的 ChapterScene / ShotScene（Player 只做壳）
+│  │  ├─ StoryboardView.tsx  # 只读故事板：每镜 3 still + 静帧 Issue
+│  │  ├─ Player.tsx          # 半分辨率播放器：时间轴 / 镜头跳转 / 同引擎预览
+│  │  ├─ TimelineInspector.tsx # 镜头元数据 / 图层摘要 / 起止帧 / 证据帧
 │  │  ├─ Uploader.tsx        # 图片（参考/插图）、BGM、logo + 授权勾选
-│  │  └─ StageView.tsx       # 画幅内合成舞台（容器查询，9:16 与 16:9 同一套排版）
+│  │  └─ StageView.tsx       # 旧版合成舞台（渲染失败时的可见回退 + 16:9 旧路径）
 │  └─ pages/
 │     ├─ AgentPage.tsx       # 对话 + 确认点 + 预览 + 检视 + 素材 + 设置
 │     ├─ ProjectsPage.tsx    # 历史列表 + 余额 + 消耗明细
@@ -136,7 +152,7 @@ spec 有 4 种版式（`talking-card` / `keyword` / `data-viz` / `code-demo`）�
 | `code-demo` | **`talking-card`**（不是 keyword，I-1 重点） |
 
 - **同源**：`shot.renderRecipe` 在 spec 生成时由 `m1RenderRecipe(shot.recipe)` 定死，
-  `shot.degraded = renderRecipe !== recipe`；预览（`StageView`）与出片（mock 入队 / 真接口适配）
+  `shot.degraded = renderRecipe !== recipe`；预览与出片（mock 入队 / 真接口适配）
   都读这两个字段，不存在“预览 keyword、出片 talking-card”。
 - **未知 recipe**：D 的函数直接抛错（不猜映射）；前端 `RecipeUnsupportedError` 仅作为类型化错误出口。
 - **UI**：画幅内、播放器、时间轴检视显示「M1 暂不支持，已降级」。
@@ -145,6 +161,22 @@ spec 有 4 种版式（`talking-card` / `keyword` / `data-viz` / `code-demo`）�
 
 测试覆盖：4 条映射逐条对齐 D（含 `code-demo → talking-card`）、未知 recipe 抛错、
 每镜 `renderRecipe` 与 `m1RenderRecipe(recipe)` 一致、`degraded` 标记、trace 条数与 `to` 字段。
+
+### 3.3 预览与故事板（M1，同引擎）
+
+- **预览**：`Player` 不再用 CSS 合成舞台，而是把同一份物理 props 交给
+  `@video/render` 的 `ChapterScene` / `ShotScene`（`src/components/ScenePreview.tsx`）。
+  转场是 `SceneRenderer` 里按帧驱动的 `transitionIn`，不是 CSS transition。
+- **唯一换算点**：`src/lib/render-adapter.ts` 负责 Spec 投影 → `ShotProps`
+  （`motion.atWord → atFrame`、`words.f/n`、`startFrame`）。`test/render-parity.test.ts`
+  用同一份 Spec 调 render 的 `specToProps` 做深度相等断言。
+- **旧 Spec**：`shots[].scene` 缺失时保留 legacy recipe（`ShotScene` 自带的
+  `talking-card` / `keyword` 分支），不猜 block；16:9 也不生成 scene。
+- **故事板**：`StoryboardView` 只读 `ThreadSnapshot.storyboard`（`storyboard@1`）：
+  每镜 3 个 still（fraction / frame / file 全部来自 manifest）、锚点面积、pass/errors；
+  still 画面用同一个 `ShotScene` 现渲，所以没有 PNG 也能看到同一帧。M1 不做编辑。
+- **静帧 Issue**：`VerifyIssue.stage` 区分 `still` / `video`；检视与故事板都会标出
+  静帧问题，`error` 阻断、`warn` 提示（M1 只展示，不在这里改稿）。
 
 ---
 
@@ -206,8 +238,9 @@ GET   /voices
 | `typescript` | dev | 契约必须编译期校验（interrupt 判别联合、spec 字段） |
 | `@types/react` / `@types/react-dom` | dev | 同上 |
 | `@types/node` | dev | 契约测试里构造 `Chapter` 需要 node 类型；`check:contract` 的 tsconfig 用它 |
-| `@video/spec` | dev | 契约测试直接用官方 `resolveChapterShots` 复核 mock 帧号（铁律 1），不自己重算；仅测试与生成器使用，运行时不打包 |
-| `@video/render` | runtime | M1 的 recipe 映射唯一来源：只 import `@video/render/m1-demo` 这个纯子路径（仅 `import type` + 纯函数），**不引入 Remotion / Node / ffmpeg**；Vite 产物里没有 remotion 相关代码 |
+| `@video/spec` | dev | 契约测试直接用官方 `resolveChapterShots` 复核 mock 帧号（铁律 1），不自己重算；`src` 里只 `import type`（Scene / BeatType / VideoSpec），不进浏览器产物 |
+| `@video/render` | runtime | M1 的 recipe 映射与画面唯一来源：`m1RenderRecipe` 是纯函数；预览直接 import 它的 `ChapterScene` / `ShotScene` / `SceneRenderer`（源码是 TS，Vite 一起打包）。**不 import 它的包入口**（会带出 Node / ffmpeg / node:crypto） |
+| `@remotion/player` | runtime | 在普通 React 页面里提供 Remotion 的 composition 上下文，才能原样复用出片的 `ChapterScene` / `ShotScene`；自写帧上下文会绕过 `useCurrentFrame` / `Sequence`，与出片不一致。版本与 render 的 `remotion@4.0.547` 对齐 |
 | `tsx` | dev | `node --test` 直接跑 `.ts` 测试，与 `packages/*` 一致，不额外引入测试框架 |
 
 **没有**引入 UI 组件库、图标库、状态管理库、请求库、日期库：视觉来自自有 CSS 令牌，
@@ -218,8 +251,11 @@ GET   /voices
 
 ## 7. 已知边界
 
-- mock 不产生 mp4：预览是「按 spec 合成舞台 + 半分辨率标注」，真实播放器接 `<video>` 时只需替换
-  `Player` 里的舞台部分（帧号、时间轴、镜头跳转已经按 spec 驱动）。
+- mock 不产生 mp4：预览是「同一套 Remotion 组件 + 半分辨率标注」，真实播放器接 `<video>` 时
+  只需把 `ScenePlayer` 换成成片地址（帧号、时间轴、镜头跳转已经按 spec 驱动）。
+- 预览没有加载 `@fontsource/noto-sans-sc`（字体会把上百个 woff2 打进 web 产物）：
+  Windows 上可能回退到 Microsoft YaHei，布局逻辑一致、字形不完全一致。见根 `ISSUE.md`。
+- 故事板 still 在 mock 里按 manifest 的 frame 现渲，不读 PNG；真实接口给了 `still.src` 时可直接显示文件。
 - 渲染进度是轮询；真实环境建议 SSE。
 - 上传做了格式/体积/授权的前端校验，真正的权威校验仍在服务端。
 - `screenshots/` 与 `dist/` 是本地产物，不入库。
