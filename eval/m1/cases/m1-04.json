@@ -1,0 +1,31 @@
+{
+  "id": "m1-04",
+  "title": "为什么熟悉会带来喜欢",
+  "kind": "abstract",
+  "input": "为什么有些人一开始没感觉，见多了反而觉得顺眼？",
+  "brief": {
+    "targetSeconds": 70,
+    "audience": "对日常心理现象好奇的普通观众",
+    "tone": "轻松的日常心理科普",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "durationSec": { "min": 60, "max": 90 },
+  "beats": [
+    { "type": "hook", "intent": "熟悉感会悄悄改变偏好", "block": "hero-statement" },
+    { "type": "claim", "intent": "重复接触会降低陌生带来的戒备", "block": "hero-statement" },
+    { "type": "mechanism", "intent": "大脑对可预测的刺激更省力", "block": "list-reveal" },
+    { "type": "contrast", "intent": "熟悉不等于喜欢，但会先降低排斥", "block": "split-compare" },
+    { "type": "example", "intent": "同一首歌听三遍后开始顺耳", "block": "list-reveal" },
+    { "type": "payoff", "intent": "别把熟悉误当成真正的契合", "block": "hero-statement" }
+  ],
+  "requiredBlocks": ["hero-statement", "list-reveal", "split-compare"],
+  "evidence": [],
+  "assets": {
+    "images": [],
+    "bgm": null,
+    "license": "M1 不使用外部图片与 BGM；纯抽象解释，不含外部数据或素材"
+  },
+  "acceptance": { "requireAllBeats": true, "minShots": 6, "maxShots": 40 },
+  "notes": "纯抽象任务；例子只做生活化说明，不引用未核验研究数字。"
+}
