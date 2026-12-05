@@ -1972,6 +1972,24 @@
                   "preset": "scale-in",
                   "atWord": 15
                 }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 13
+                }
               }
             ]
           },
@@ -2060,6 +2078,30 @@
               },
               {
                 "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 24
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 24
+                }
+              },
+              {
+                "id": "l06",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",
@@ -2159,6 +2201,60 @@
               },
               {
                 "id": "l06",
+                "kind": "shape",
+                "slot": "num1",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l07",
+                "kind": "shape",
+                "slot": "num2",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l08",
+                "kind": "shape",
+                "slot": "num3",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l09",
+                "kind": "shape",
+                "slot": "rail",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.16,
+                "region": [
+                  0.07,
+                  0.32,
+                  0.16,
+                  0.405
+                ],
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l10",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",
@@ -2256,6 +2352,18 @@
                   "preset": "draw-path",
                   "atWord": 50
                 }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "source",
+                "text": "来源：瑞利散射（示例）",
+                "size": "label",
+                "color": "muted",
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 47
+                }
               }
             ]
           },
@@ -2309,7 +2417,7 @@
                 "fill": "accent",
                 "motion": {
                   "preset": "scale-in",
-                  "atWord": 58
+                  "atWord": 57
                 }
               },
               {
@@ -2412,7 +2520,7 @@
                 "style": "line",
                 "motion": {
                   "preset": "scale-in",
-                  "atWord": 72,
+                  "atWord": 70,
                   "loop": "float"
                 }
               }
@@ -2488,6 +2596,24 @@
                   "preset": "scale-in",
                   "atWord": 82
                 }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 80
+                }
               }
             ]
           },
@@ -2555,6 +2681,30 @@
               },
               {
                 "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 92
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 92
+                }
+              },
+              {
+                "id": "l06",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",
@@ -2660,6 +2810,60 @@
               },
               {
                 "id": "l06",
+                "kind": "shape",
+                "slot": "num1",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l07",
+                "kind": "shape",
+                "slot": "num2",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l08",
+                "kind": "shape",
+                "slot": "num3",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l09",
+                "kind": "shape",
+                "slot": "rail",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.16,
+                "region": [
+                  0.07,
+                  0.32,
+                  0.16,
+                  0.405
+                ],
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l10",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",
@@ -2774,6 +2978,18 @@
                   "preset": "draw-path",
                   "atWord": 118
                 }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "source",
+                "text": "来源：瑞利散射（示例）",
+                "size": "label",
+                "color": "muted",
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 115
+                }
               }
             ]
           },
@@ -2827,7 +3043,7 @@
                 "fill": "accent",
                 "motion": {
                   "preset": "scale-in",
-                  "atWord": 126
+                  "atWord": 125
                 }
               },
               {
@@ -2901,7 +3117,7 @@
                 "style": "line",
                 "motion": {
                   "preset": "scale-in",
-                  "atWord": 140,
+                  "atWord": 138,
                   "loop": "float"
                 }
               }
@@ -2984,6 +3200,24 @@
                 "motion": {
                   "preset": "scale-in",
                   "atWord": 149
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 147
                 }
               }
             ]
@@ -3079,6 +3313,30 @@
               },
               {
                 "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 159
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 159
+                }
+              },
+              {
+                "id": "l06",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",
@@ -3178,6 +3436,60 @@
               },
               {
                 "id": "l06",
+                "kind": "shape",
+                "slot": "num1",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l07",
+                "kind": "shape",
+                "slot": "num2",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l08",
+                "kind": "shape",
+                "slot": "num3",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l09",
+                "kind": "shape",
+                "slot": "rail",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.16,
+                "region": [
+                  0.07,
+                  0.32,
+                  0.16,
+                  0.405
+                ],
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l10",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",
@@ -3271,6 +3583,18 @@
                   "preset": "draw-path",
                   "atWord": 185
                 }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "source",
+                "text": "来源：瑞利散射（示例）",
+                "size": "label",
+                "color": "muted",
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 182
+                }
               }
             ]
           },
@@ -3324,7 +3648,7 @@
                 "fill": "accent",
                 "motion": {
                   "preset": "scale-in",
-                  "atWord": 193
+                  "atWord": 192
                 }
               },
               {
@@ -3419,7 +3743,7 @@
                 "style": "line",
                 "motion": {
                   "preset": "scale-in",
-                  "atWord": 207,
+                  "atWord": 205,
                   "loop": "float"
                 }
               }
@@ -3499,6 +3823,24 @@
                   "preset": "scale-in",
                   "atWord": 217
                 }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 215
+                }
               }
             ]
           },
@@ -3574,6 +3916,30 @@
               },
               {
                 "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 225
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 225
+                }
+              },
+              {
+                "id": "l06",
                 "kind": "icon",
                 "slot": "decoration",
                 "name": "check",

@@ -30,14 +30,10 @@ import { deflateSync } from "node:zlib";
 import {
   contentHash,
   parseSpec,
-  sampleToFrame,
   summarizeSpec,
-  type Region,
-  type SceneLayer,
   type VideoSpec,
 } from "@video/spec";
 import {
-  buildStoryboardManifest,
   ffmpegPath,
   ffprobePath,
   probe,
@@ -45,7 +41,6 @@ import {
   runProject,
   specToProps,
   type AssetResolver,
-  type Props,
   type ResolvedAsset,
   type RunResult,
   type StoryboardManifest,
@@ -107,12 +102,6 @@ interface E2EMetrics {
     chapters: number;
     shots: number;
     summary: unknown;
-  };
-  fixtureCompat: {
-    rawStoryboardPass: boolean;
-    repaired: boolean;
-    repairs: FixtureRepair[];
-    rawManifestPath: string | null;
   };
   audio: {
     assetId: string;
@@ -509,216 +498,6 @@ function prepareLogo(spec: VideoSpec, publicDir: string): {
   };
 }
 
-interface FixtureRepair {
-  shotId: string;
-  block: string;
-  errors: string[];
-  actions: string[];
-}
-
-interface FixtureCompat {
-  inputSpec: VideoSpec;
-  renderedSpec: VideoSpec;
-  rawManifest: StoryboardManifest;
-  renderedManifest: StoryboardManifest;
-  repairs: FixtureRepair[];
-}
-
-function nextLayerId(scene: { layers: SceneLayer[] }): string {
-  let max = 0;
-  for (const layer of scene.layers) {
-    const match = /^l(\d{2})$/u.exec(layer.id);
-    if (match) max = Math.max(max, Number(match[1]));
-  }
-  return `l${String(max + 1).padStart(2, "0")}`;
-}
-
-function anchorShape(
-  id: string,
-  slot: string,
-  options: {
-    shape?: "rect" | "circle";
-    fill?: "accent" | "surface" | "fg" | "none";
-    opacity?: number;
-    region?: Region;
-    atWord: number;
-  },
-): SceneLayer {
-  return {
-    id,
-    kind: "shape",
-    slot,
-    shape: options.shape ?? "rect",
-    fill: options.fill ?? "surface",
-    opacity: options.opacity ?? 0.24,
-    ...(options.region ? { region: options.region } : {}),
-    motion: { preset: "fade", atWord: options.atWord },
-  };
-}
-
-/**
- * 地基 fixture 的 scene 槽位/锚点落后于当前 render block manifest：
- * - stat-slam 只有小角标 icon（<6%），无合格锚点；
- * - split-compare 只有中缝细线 + 小 icon，没有左右面板；
- * - list-reveal 用 item1..3 代替 num1..3，缺必填编号，也没有 ≥6% 锚点。
- *
- * 这是跨目录契约漂移。E2E 不修改 packages/spec / packages/render，而是在**渲染前**
- * 做一次确定性兼容修复（只 patch scene 白名单字段：layers），并把修复项写进 metrics。
- * 修复后仍由真实 buildStoryboardManifest / verify.stills 判定；不通过就不渲染。
- */
-function applyFixtureCompat(
-  spec: VideoSpec,
-  failing: Map<string, string[]>,
-  rawManifest: StoryboardManifest,
-): FixtureRepair[] {
-  const repairs: FixtureRepair[] = [];
-  const byShotId = new Map(rawManifest.shots.map((shot) => [shot.shotId, shot]));
-  const sampleRate = spec.chapters[0]!.measurement.asset.sampleRate;
-  const fps = spec.size.fps;
-
-  for (const chapter of spec.chapters) {
-    const words = chapter.measurement.words;
-    for (const shot of chapter.shots) {
-      if (!shot.scene) continue;
-      const scene = shot.scene;
-      const errors = failing.get(shot.id) ?? [];
-      const actions: string[] = [];
-
-      if (errors.length > 0) {
-        if (scene.archetype === "stat-slam") {
-          if (!scene.layers.some((layer) => layer.slot === "corner" && layer.kind === "shape")) {
-            scene.layers.push(
-              anchorShape(nextLayerId(scene), "corner", {
-                region: [0.52, 0.09, 0.42, 0.14],
-                fill: "surface",
-                opacity: 0.24,
-                atWord: shot.fromWord,
-              }),
-            );
-            actions.push("add stat-slam corner shape anchor (region ≥6% safe area)");
-          }
-        } else if (scene.archetype === "split-compare") {
-          if (!scene.layers.some((layer) => layer.slot === "leftPanel")) {
-            scene.layers.push(
-              anchorShape(nextLayerId(scene), "leftPanel", {
-                fill: "surface",
-                opacity: 0.22,
-                atWord: shot.fromWord,
-              }),
-            );
-            actions.push("add split-compare leftPanel shape anchor");
-          }
-        } else if (scene.archetype === "list-reveal") {
-          for (const slot of ["num1", "num2", "num3"] as const) {
-            if (!scene.layers.some((layer) => layer.slot === slot)) {
-              scene.layers.push(
-                anchorShape(nextLayerId(scene), slot, {
-                  shape: "circle",
-                  fill: "surface",
-                  opacity: 0.4,
-                  atWord: shot.fromWord,
-                }),
-              );
-              actions.push(`add list-reveal required slot ${slot}`);
-            }
-          }
-          if (!scene.layers.some((layer) => layer.slot === "rail")) {
-            scene.layers.push(
-              anchorShape(nextLayerId(scene), "rail", {
-                region: [0.07, 0.32, 0.11, 0.405],
-                fill: "accent",
-                opacity: 0.18,
-                atWord: shot.fromWord,
-              }),
-            );
-            actions.push("add list-reveal rail shape anchor (region ≥6% safe area)");
-          }
-        }
-      }
-
-      // verify.stills data-integrity：data-chart 必须有「来源：」文本。
-      if (scene.archetype === "data-chart") {
-        const hasSource = scene.layers.some(
-          (layer) =>
-            layer.kind === "text" &&
-            (layer.slot.includes("source") || /来源|source/iu.test(layer.text)),
-        );
-        if (!hasSource) {
-          scene.layers.push({
-            id: nextLayerId(scene),
-            kind: "text",
-            slot: "source",
-            text: "来源：瑞利散射（fixture 示例）",
-            size: "label",
-            color: "muted",
-            motion: { preset: "fade", atWord: shot.fromWord },
-          });
-          actions.push("add data-chart source text");
-        }
-      }
-
-      // verify.stills anchor-timing：主视觉必须在前 20% 入场（S1 10% 帧可见）。
-      const manifestShot = byShotId.get(shot.id);
-      if (manifestShot && manifestShot.anchorLayers.length > 0) {
-        const limit = Math.floor(shot.durationInFrames * 0.2);
-        for (const layerId of manifestShot.anchorLayers) {
-          const layer = scene.layers.find((item) => item.id === layerId);
-          if (!layer || layer.motion.atWord === undefined) continue;
-          const word = words[layer.motion.atWord];
-          if (!word) continue;
-          const atFrame = sampleToFrame(word.startSample, sampleRate, fps) - shot.startFrame;
-          if (atFrame > limit) {
-            const before = layer.motion.atWord;
-            layer.motion = { ...layer.motion, atWord: shot.fromWord };
-            actions.push(
-              `move anchor ${layerId} atWord ${before}→${shot.fromWord} (atFrame ${atFrame} > ${limit})`,
-            );
-          }
-        }
-      }
-
-      if (actions.length > 0) {
-        repairs.push({ shotId: shot.id, block: scene.archetype, errors, actions });
-      }
-    }
-  }
-  return repairs;
-}
-
-function compatibilityCheck(spec: VideoSpec, chapterId: string, assets: AssetResolver): FixtureCompat {
-  const inputProps = specToProps(spec, spec.chapters[0]!, { assets });
-  const rawManifest = buildStoryboardManifest(inputProps, { chapterId });
-  if (rawManifest.pass) {
-    return {
-      inputSpec: spec,
-      renderedSpec: spec,
-      rawManifest,
-      renderedManifest: rawManifest,
-      repairs: [],
-    };
-  }
-
-  const failing = new Map(
-    rawManifest.shots
-      .filter((shot) => !shot.pass)
-      .map((shot) => [shot.shotId, shot.errors.map((error) => error.code)] as const),
-  );
-  const renderedSpec = structuredClone(spec);
-  const repairs = applyFixtureCompat(renderedSpec, failing, rawManifest);
-  const repairedProps = specToProps(renderedSpec, renderedSpec.chapters[0]!, { assets });
-  const renderedManifest = buildStoryboardManifest(repairedProps, { chapterId });
-
-  if (!renderedManifest.pass) {
-    throw new Error(
-      `fixture 兼容修复后 storyboard 仍不通过：${renderedManifest.shots
-        .filter((shot) => !shot.pass)
-        .map((shot) => `${shot.shotId}: ${shot.errors.map((error) => error.code).join(",")}`)
-        .join(" | ")}`,
-    );
-  }
-
-  return { inputSpec: spec, renderedSpec, rawManifest, renderedManifest, repairs };
-}
 
 async function assertAudioMatches(
   file: string,
@@ -838,25 +617,16 @@ async function run(options: CliOptions): Promise<void> {
   }
   const assets = makeAssetResolver(resolverMap);
 
-  /* 2. 预检：specToProps 必须走 AssetResolver，并产出与 spec 一致的镜数/帧数。 */
-  const compat = compatibilityCheck(spec, chapter.id, assets);
-  const renderedSpec = compat.renderedSpec;
-  const renderedChapter = renderedSpec.chapters[0]!;
-  const props: Props = specToProps(renderedSpec, renderedChapter, { assets });
-  if (props.shots.length !== renderedChapter.shots.length) {
-    throw new Error(
-      `specToProps 镜头数不一致：${props.shots.length} ≠ ${renderedChapter.shots.length}`,
-    );
+  /* 2. 预检：specToProps 必须走 AssetResolver，并产出与 spec 一致的镜数/帧数。
+   *    这里不修 scene：raw fixture 必须自己通过 render block manifest / still gate。 */
+  const props = specToProps(spec, chapter, { assets });
+  if (props.shots.length !== chapter.shots.length) {
+    throw new Error(`specToProps 镜头数不一致：${props.shots.length} ≠ ${chapter.shots.length}`);
   }
   if (props.durationInFrames !== expectedFrames) {
     throw new Error(`specToProps 帧数不一致：${props.durationInFrames} ≠ ${expectedFrames}`);
   }
   const propsHash = contentHash(props);
-  if (compat.repairs.length > 0) {
-    console.warn(
-      `[fixture] raw storyboard pass=false；已做 ${compat.repairs.length} 镜兼容修复（详见 storyboard/raw-preflight.json 与 metrics.json）`,
-    );
-  }
 
   /* 3. 装配 Director ports（真实 render / verify）。 */
   let storyboardStillWallMs = 0;
@@ -921,12 +691,12 @@ async function run(options: CliOptions): Promise<void> {
     runId: `m1e2e_${Date.now()}`,
   });
 
-  /* 5. 种入 fixture spec（如需要先做确定性 scene 兼容修复；不伪造 validate 结果）。 */
-  await runtime.store.write("spec", renderedSpec, {
+  /* 5. 种入 fixture spec；raw scene 必须自己通过 storyboard / still gate，本脚本不做修复。 */
+  await runtime.store.write("spec", spec, {
     toolCallId: "seed-m1-e2e-spec",
     // 允许同一个 out 目录重复跑：新 revision 覆盖为“最新 spec”。
     expectedRevision: "any",
-    summary: `fixture ${renderedSpec.id} / ${renderedChapter.shots.length} 镜`,
+    summary: `fixture ${spec.id} / ${chapter.shots.length} 镜`,
   });
 
   const startedAt = Date.now();
@@ -985,26 +755,6 @@ async function run(options: CliOptions): Promise<void> {
   const finalPath = join(outDir, "final.mp4");
   const metricsPath = join(outDir, "metrics.json");
 
-  const rawManifestPath = join(storyboardDir, "raw-preflight.json");
-  writeFileSync(
-    rawManifestPath,
-    `${JSON.stringify(
-      {
-        fixture: options.specPath,
-        rawPass: compat.rawManifest.pass,
-        repairs: compat.repairs,
-        rawShots: compat.rawManifest.shots.map((shot) => ({
-          shotId: shot.shotId,
-          block: shot.block,
-          pass: shot.pass,
-          errors: shot.errors,
-        })),
-      },
-      null,
-      2,
-    )}\n`,
-    "utf8",
-  );
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   writeFileSync(verifyStillsPath, `${JSON.stringify(stillGate, null, 2)}\n`, "utf8");
   writeFileSync(
@@ -1039,22 +789,16 @@ async function run(options: CliOptions): Promise<void> {
     pipelineOnlyReason: audio.placeholder || bgm.placeholder || logo.placeholder ? PLACEHOLDER_WARNING : "",
     spec: {
       path: options.specPath,
-      id: renderedSpec.id,
-      schemaVersion: renderedSpec.schemaVersion,
-      revision: renderedSpec.revision,
-      hash: contentHash(renderedSpec),
+      id: spec.id,
+      schemaVersion: spec.schemaVersion,
+      revision: spec.revision,
+      hash: contentHash(spec),
       fps,
       durationInFrames: expectedFrames,
       durationSec,
-      chapters: renderedSpec.chapters.length,
-      shots: renderedChapter.shots.length,
+      chapters: spec.chapters.length,
+      shots: chapter.shots.length,
       summary,
-    },
-    fixtureCompat: {
-      rawStoryboardPass: compat.rawManifest.pass,
-      repaired: compat.repairs.length > 0,
-      repairs: compat.repairs,
-      rawManifestPath: compat.repairs.length > 0 ? rawManifestPath : null,
     },
     audio: {
       assetId: audioAssetId,

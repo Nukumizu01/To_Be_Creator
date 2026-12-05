@@ -69,25 +69,30 @@ TTS 不得返回整轨 wav 或自己拼停顿表。
 **请求（render / infra）**：在应用装配层提供统一的 `assetId → { src, file? }` resolver 与
 Remotion `publicDir`。本 ISSUE 不修改 `packages/render`。
 
-## 7. M1 E2E 实测：fixture 与 render block manifest 契约漂移
+## 7. M1 E2E 实测：fixture 与 render block manifest 契约漂移（已解决）
 
-**证据**：`apps/agent/out/m1-e2e/storyboard/raw-preflight.json`（21 镜中 15 镜需要修复）。
+**决策（2026-12-06）**：A —— Spec owner 重生成 fixture，E2E 删除兼容修复。
 
-`packages/spec/fixtures/valid/spec-scene-60s.json` 通过 `parseSpec`，但不满足当前
-`packages/render` 的 `validateScene`：
+`packages/spec/fixtures/valid/spec-scene-60s.json` 之前通过 `parseSpec`，但不满足
+`packages/render` 的 `validateScene`。现已修改 `packages/spec/scripts/gen-fixtures.ts`
+并重新生成：
 
-| 现象 | 镜头 | 请求 |
-|---|---|---|
-| `SCENE_REQUIRED_SLOT`：list-reveal 缺 `num1/num2/num3` | sh04 / sh10 / sh16 | fixture owner 按当前 block manifest 重新生成 scene |
-| `SCENE_NO_ANCHOR`：stat-slam 只有 <6% 角标 icon | sh02 / sh08 / sh14 / sh20 | 同上；补 ≥6% shape/chart |
-| `SCENE_NO_ANCHOR`：split-compare 只有细线 + 小 icon | sh03 / sh09 / sh15 / sh21 | 补 leftPanel/rightPanel 面 |
-| `SCENE_NO_ANCHOR`：list-reveal 只有 line/icon | sh04 / sh10 / sh16 | 补编号圆点 + rail |
-| `data-integrity`：data-chart 无「来源：」文本 | sh05 / sh11 / sh17 | fixture 或 scenePlan 生成器补 source 文本 |
-| `reveal-late`：hero 锚点晚于镜头 20% | sh19（error 级曾被 gate 拒绝） | 锚点 `atWord` 提前到镜头开始 |
+| 原现象 | 修复 |
+|---|---|
+| list-reveal 缺 `num1/num2/num3` | 生成器补齐编号圆点 + rail |
+| stat-slam 只有 <6% 角标 icon | 增加 ≥6% ring 锚点 |
+| split-compare 只有细线 + 小 icon | 增加 leftPanel / rightPanel 面 |
+| list-reveal 只有 line/icon | 编号圆点 + ≥6% rail 背板 |
+| data-chart 无「来源：」文本 | 增加 source 文本层 |
+| hero 锚点晚于镜头 20% | 锚点 `atWord` 提前到镜头开始 |
 
-E2E 未修改 `packages/spec` / `packages/render`；脚本在渲染前做确定性 scene 兼容修复，
-修复明细进 metrics。**请求 spec / render owner 确认 fixture 是否应更新**，并让
-`packages/render/test/adapter.test.ts` 之外的 golden 覆盖 `validateScene`。
+**验证**：`pnpm --filter @video/spec test` 100/100；raw storyboard `pass=true`，
+verify.stills `0 error / 0 warn`。`apps/agent/scripts/m1-e2e.ts` 已删除
+`applyFixtureCompat` / `compatibilityCheck` / `raw-preflight.json` / `fixtureCompat`：
+raw storyboard 不通过就直接失败。
+
+**剩余建议（render owner）**：让 render 侧 golden 覆盖 `validateScene`，避免 spec
+fixture 与 block manifest 再次漂移。本 ISSUE 不修改 `packages/render`。
 
 ## 8. `render.storyboard` 超时与中止
 
