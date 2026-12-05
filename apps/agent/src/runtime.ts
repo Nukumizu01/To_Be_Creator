@@ -147,7 +147,7 @@ export class AgentRuntime {
   }
 }
 
-export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
+export function createAgentDeps(options: CreateAgentOptions = {}): AgentDeps {
   const assetDir = options.assetDir ?? join(tmpdir(), "video-agent-assets");
   const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
   const voice = options.voice ?? { ...DEFAULT_VOICE };
@@ -162,7 +162,7 @@ export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
     goodVido: (options.tools?.goodVido ?? new FakeCreativeBriefTool()) as CreativeBriefTool,
   };
 
-  const deps: AgentDeps = {
+  return {
     model: options.model ?? requireChatModelFromEnv(),
     ledger: options.ledger ?? new MockLedger(),
     tools,
@@ -176,6 +176,9 @@ export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
     ...(options.creditPricing ? { creditPricing: options.creditPricing } : {}),
     ...(options.now ? { now: options.now } : {}),
   };
+}
 
+export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
+  const deps = createAgentDeps(options);
   return new AgentRuntime(deps);
 }

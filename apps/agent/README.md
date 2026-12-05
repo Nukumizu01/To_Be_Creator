@@ -314,3 +314,97 @@ const third = await agent.resume({
 
 B 线落地后，Agent 删除 `lib/wav.ts`，`concat` 改为从 `@video/tts` 导入 `writeWav`。
 TTS 只返回段级 PCM/wav；停顿表、整轨 wav、账本、恒等式 1 全部归 `concat`（决策 2-A）。
+
+---
+
+## 9. M1 Director Runtime（apps/agent/src/director）
+
+`docs/agent-runtime-v1.0.md` 的实现落点。旧 LangGraph 不删除，作为 fallback；新运行时是一个
+`Observe → Plan(decision) → Act(one tool) → Observe` 循环。
+
+```
+src/director/
+├─ runtime.ts          # DirectorRuntime：store + skills + registry + loop
+├─ loop.ts             # 每轮一次观察、一次工具；预算/重复失败/checkpoint
+├─ registry.ts         # 8 字段契约、输入/输出 schema、超时、幂等、写路径唯一
+├─ artifact-store.ts   # 文件系统 + manifest；不可变 revision；summary + slice
+├─ state.ts            # project.get_state 紧凑快照
+├─ planner.ts          # ScriptedPlanner（测试）/ LlmDirectorPlanner（生产）
+├─ prompt.ts           # Director 系统提示（强制先加载 video-production）
+├─ skills.ts           # skill.list / load / read
+├─ checkpoint.ts       # 预算停止与异常停止的快照
+├─ fallback.ts         # runDirectorWithFallback / AGENT_RUNTIME
+├─ task-run.ts         # Phase 1 只预留 task.run 接口，不注册
+└─ tools/
+   ├─ read.ts          # project.get_state / artifact.get / artifact.list / spec.get / report.get / skill.*
+   ├─ write.ts         # brief.write / outline.write / script.write
+   ├─ compute.ts       # tts / align / shots / spec.resolve / spec.validate / render.* / verify.*
+   └─ interact.ts      # plan.update / ask_user / finish
+```
+
+### 9.1 Artifact
+
+- 写入产生新 revision；旧 revision 文件不再改写。
+- 每次 revision 带 `parentRevision / contentHash / toolCallId / createdAt / summary`。
+- 读写都走 `<storeRoot>/manifest.json`；`trace` 与 `checkpoint` 也走同一审计链。
+- 一个 artifact kind 只有一个写入者，registry 注册时检查。
+- M1 kind：`brief / outline / script / audio / words / shotPlan / specProposal / spec /
+  storyboard / render / verifyStills / verifyVideo / plan / trace / checkpoint`。
+
+### 9.2 工具与硬门
+
+Phase 1 注册 23 个工具（见 `PHASE1_TOOL_NAMES`），`task.run` 不注册。硬门：
+
+| 动作 | 强制前置 | 失败码 |
+|---|---|---|
+| `tts.synthesize` | `script` artifact + 已加载 `video-production` | `PRECONDITION_FAILED` |
+| `align.run` | `audio` artifact | `PRECONDITION_FAILED` |
+| `render.video` | `verify.stills` latest `pass=true` | `STILL_GATE_REQUIRED` / `STILL_GATE_FAILED` |
+| `finish` | 用户确认或 `verify.video` 自动通过 | `FINAL_GATE_REQUIRED` |
+
+`render.storyboard` / `render.video` 通过 `DirectorPorts` 注入真实渲染；未注入时明确失败，
+不伪造 still 或成片。`verify.stills` 默认做确定性检查（每镜 3 still、镜号完整、scene 非纯文字），
+`verify.video` 默认复用 `@video/verify` 机检 tool。
+
+### 9.3 预算与停止
+
+`DEFAULT_DIRECTOR_LIMITS`：`maxSteps=80 / maxToolCalls=120 / maxLlmCalls=160 /
+maxTtsSeconds=700 / maxRenderFrames=20000 / maxFixes=3 / maxWallTimeMin=45`。
+
+- 每次工具调用前做预算预检；不足时停在调用前，写 checkpoint。
+- 同一工具 + 同一入参连续失败 2 次后，第 3 次直接返回 `REPEATED_FAILURE`，转重规划。
+- trace 每步记录 observeHash、planRevision、inputHash、结果、成本、Gate、Skill 版本。
+- checkpoint 在 `<storeRoot>/checkpoints/<runId>.json`，含 plan / budget / artifact 指针 / trace 尾部。
+
+### 9.4 运行
+
+```ts
+import { ScriptedPlanner, createDirectorRuntime } from "@video/agent";
+
+const runtime = createDirectorRuntime({
+  deps,                       // createAgentDeps(...) 或自定义 AgentDeps
+  storeRoot: "out/director",
+  planner: new ScriptedPlanner(decisions), // 生产用 LlmDirectorPlanner
+  ports: { renderStoryboard, renderVideo }, // 可选
+});
+
+const result = await runtime.run();
+```
+
+系统提示 `DIRECTOR_SYSTEM_PROMPT` 强制：开始视频任务前先 `skill.load("video-production")`；
+未加载时写/compute 工具会被前置条件拒绝。Skill 文件在 `apps/agent/skills/`。
+
+新 loop 失败可回退旧图：
+
+```ts
+const { mode, result } = await runDirectorWithFallback({
+  runDirector: () => director.run(),
+  runLegacy: () => createAgent().run({ threadId, input }),
+});
+```
+
+### 9.5 依赖
+
+没有新增第三方依赖：artifact store / frontmatter / registry / checkpoint 都基于 Node 标准库与现有
+`zod`。没有引入 YAML 库，Skill frontmatter 只解析本项目需要的标量、行内数组与 `-` 列表。
+
