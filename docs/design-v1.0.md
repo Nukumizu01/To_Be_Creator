@@ -722,8 +722,14 @@ Agent 的动作优先级：
 | `quote` | 引用 + 出处 | 引号形状 + 出处线 |
 | `title-card` | 章节标题 / 转场卡 | 章节数字 / 色块 / logo |
 
+| 阶段 | blocks |
+|---|---|
+| **M1** | `hero-statement` / `stat-slam` / `split-compare` / `list-reveal` / `data-chart` / `title-card` |
+| **M2** | `process` / `diagram` / `image-focus` / `quote` |
+
 - 每个 block manifest 必须有：`slots / minNonTextLayers=1 / anchorSlots / recommends / avoids / example`。
 - **视觉锚点**：非文字层单层面积 ≥6% 安全区，或 chart/image，或 ≥3 个形状/箭头合计 ≥6%；1px 装饰不算。
+- M1 的 beat → block 回退：`process` → `list-reveal`；`mechanism` → `split-compare` / `stat-slam`；`example` / `quote` → `hero-statement`。M2 再切到专用 block。
 - `timeline` / `code-walk` 放 v1.1；v1 不实现。
 
 ### 9.4 运动语法
@@ -919,7 +925,7 @@ bgm: { assetId, gainDb: -18, loop: true, duckingDb: -8 }
 
 **模板必须响应式**：安全区、字号、栅格全部用相对单位，不能写死像素。
 
-**v1 已确认矩阵**：`9:16` 与 `16:9` × `1080p` 两套；10 个 block 都要在双画幅下成立（20 个组合）。M1 先保 6 个核心 block × 2 比例，其余进 M2。`1:1`、`1440p` 放 M3，避免 block 与 QA 爆炸。
+**v1 已确认矩阵**：`9:16` 与 `16:9` × `1080p` 两套；10 个 block 最终要在双画幅下成立（20 个组合）。**M1 只做 9:16**（6 个核心 block）；**M2 补 16:9**并扩到 10 blocks；`1:1`、`1440p` 放 M3，避免 block 与 QA 爆炸。
 
 ---
 
@@ -1033,9 +1039,9 @@ TTS/渲染单列 `compute_events`（GPU 秒、帧数），不参与 v1 结算，
 | 阶段 | 交付 | 退出标准 |
 |---|---|---|
 | M0 | 本文 v1.5 + Spec 0.4 + Agent/Skill 设计 | 决策表全绿；工具/Skill 清单冻结 |
-| M1 | Director loop + 单章端到端 + 6 blocks | 1 条 60–90s：Agent 自主完成稿→配音→对齐→分镜→静帧→渲染→导出；纯文字 0 |
-| M2 | 10 blocks + 静帧 VLM + 图/BGM/品牌 | 10 条输入自动出片；静帧门首次通过率 ≥80% |
-| M3 | 10 分钟（多章）+ 16:9 | 1 条 10min 成片；9:16 与 16:9 双画幅 |
+| M1 | Director loop + 单章端到端 + 6 blocks（hero/stat/split/list/data-chart/title-card） | 1 条 60–90s：Agent 自主完成稿→配音→对齐→分镜→静帧→渲染→导出；纯文字 0 |
+| M2 | 10 blocks（+ process/diagram/image-focus/quote）+ 16:9 + 静帧 VLM + 图/BGM/品牌 | 10 条输入自动出片；9:16 与 16:9 双画幅；静帧门首次通过率 ≥80% |
+| M3 | 10 分钟（多章）+ 画幅扩展 | 1 条 10min 成片；1:1 / 1440p 按需补齐 |
 | M4 | 10 人内测 | 达到 §17 |
 
 ---
@@ -1072,9 +1078,11 @@ TTS/渲染单列 `compute_events`（GPU 秒、帧数），不参与 v1 结算，
 
 | # | 动作 | 说明 |
 |---|---|---|
-| 1 | 写 `docs/agent-runtime-v1.0.md` | 工具 / Skill / Artifact / Gate / Trace 细节 |
+| 1 | 写 `docs/agent-runtime-v1.0.md` | 工具 / Skill / Artifact / Gate / Trace 细节；已加入 `.gitignore` 例外 |
 | 2 | 写 `packages/render/docs/visual-system-v1.0.md` | Beat→Shot→Scene、10 blocks、运动语法、静帧门 |
 | 3 | Spec 0.4 + 静帧门 fixtures | 地基 Agent 与评审 Agent 同步落地 |
+
+> 决策 2A（v1.5 修订）：`.gitignore` 增加 `!/docs/agent-runtime-v1.0.md` 例外，保留「docs 默认不公开」的规则；不再使用 `git add -f`。
 
 ### M1 实测后才能定的参数（不需要现在拍板）
 

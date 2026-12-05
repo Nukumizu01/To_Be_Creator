@@ -16,10 +16,11 @@ assets/
 .venv/
 
 # 私有资料：只保留在本地，不进 git（历史已于 2026-11-30 重写剔除）
-# 前端样式参考/ 是设计参考稿；docs/ 只公开唯一权威规格 design-v1.0.md
+# 前端样式参考/ 是设计参考稿；docs/ 只公开权威规格 design-v1.0.md 与 agent-runtime-v1.0.md
 /前端样式参考/
 /docs/*
 !/docs/design-v1.0.md
+!/docs/agent-runtime-v1.0.md
 
 # 工具与系统
 .DS_Store
