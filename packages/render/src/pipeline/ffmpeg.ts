@@ -12,6 +12,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { abortErrorFromSignal } from "./abort";
 
 const require = createRequire(import.meta.url);
 
@@ -105,8 +106,17 @@ export interface FfmpegResult {
   stderr: string;
 }
 
-/** 跑一次 ffmpeg，失败时把 stderr 尾巴带进异常。 */
-export function runFfmpeg(args: string[], options: { cwd?: string } = {}): Promise<FfmpegResult> {
+/** 跑一次 ffmpeg，失败时把 stderr 尾巴带进异常；支持 AbortSignal kill 子进程。 */
+export function runFfmpeg(
+  args: string[],
+  options: { cwd?: string; signal?: AbortSignal; stage?: string } = {},
+): Promise<FfmpegResult> {
+  if (options.signal?.aborted) {
+    return Promise.reject(
+      abortErrorFromSignal(options.signal, { stage: options.stage ?? "ffmpeg" }),
+    );
+  }
+
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn(ffmpegPath(), ["-hide_banner", "-nostdin", ...args], {
@@ -115,10 +125,32 @@ export function runFfmpeg(args: string[], options: { cwd?: string } = {}): Promi
     });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
+    const cleanup = () => {
+      options.signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // 进程可能已退出；close 处理器会按 signal.aborted 给出结构化错误。
+      }
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-    child.on("error", reject);
+    child.on("error", (error) => {
+      cleanup();
+      reject(error);
+    });
     child.on("close", (code) => {
+      cleanup();
+      if (options.signal?.aborted) {
+        reject(
+          abortErrorFromSignal(options.signal, { stage: options.stage ?? "ffmpeg" }),
+        );
+        return;
+      }
       const err = Buffer.concat(stderr).toString("utf8");
       const out = Buffer.concat(stdout);
       if (code !== 0) {

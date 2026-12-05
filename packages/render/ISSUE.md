@@ -249,3 +249,35 @@ highlight?: "char" | "phrase" | "line" | "none"; // 缺省 char，旧行为不�
 
 - 已在 `packages/render/README.md` 记录 M1 6 block、锚点阈值、storyboard manifest schema；
   建议 `docs/design-v1.0.md` §9.5 补一句：出片门以 `storyboard.json` 为准。
+
+---
+
+## 9. 渲染中止 / 超时（2026-12-06）
+
+`packages/render` 已给 `renderShotStill / renderShotFile / renderChapter / runProject` 加
+`AbortSignal`，CLI 支持 `--timeout-ms` / `--timeout`（秒）。以下跨目录要求只记录，不直接改。
+
+### 9.1 Agent Agent（apps/agent）
+
+- 请求：`render.storyboard` / `render.video` 工具入参增加可选 `timeoutMs`，并转换成
+  `AbortSignal.timeout(timeoutMs)` 传给 `@video/render`；不要只返回 TIMEOUT 而不传 signal。
+- 请求：工具结果区分 `ABORTED` / `TIMEOUT`，不要混进普通 `INTERNAL`；中止后不要复用
+  半成品 manifest，也不要自行写 `pass=true`。
+- 请求：Agent 预算里的 `maxWallTimeMin` 与工具超时要一致，避免外层先超时、内层继续写产物。
+
+### 9.2 评审 Agent（packages/verify）
+
+- 请求：`verify.stills` / `render.video` 的 Gate 读取 `RenderAbortError.toJSON()` 的
+  `code / stage / shotId / output`，按 `ABORTED`（用户取消）与 `TIMEOUT`（预算/超时）分别记录。
+- 请求：storyboard manifest 不存在或 `pass !== true` 时不得放行渲染，不能因为旧 manifest
+  仍在就继续。
+
+### 9.3 前端 Agent（apps/web）
+
+- 请求：预览 / 导出请求取消时把浏览器 `AbortSignal` 透传到服务端渲染工具；不要只关 UI。
+- 请求：显示中止原因时使用结构化 `ABORTED` / `TIMEOUT`，不要展示“未知错误”。
+
+### 9.4 文档 owner（docs/）
+
+- 建议在 `docs/agent-runtime-v1.0.md` 的工具契约里补：`render.storyboard` /
+  `render.video` 支持 `timeoutMs` 与 AbortSignal，超时后不得产生可被下次复用的 manifest。

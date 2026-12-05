@@ -25,6 +25,35 @@ test("storyboard：每镜恰好 3 still，帧号取 10% / 50% / 85%", () => {
   }
 });
 
+test("storyboard@1 形状不变：字段集合稳定", () => {
+  const props = buildM1Props();
+  const manifest = buildStoryboardManifest(props);
+  assert.deepEqual(Object.keys(manifest).sort(), [
+    "acceptedWithWarnings",
+    "blockManifestVersion",
+    "chapterId",
+    "durationInFrames",
+    "fps",
+    "pass",
+    "propsHash",
+    "schemaVersion",
+    "shots",
+    "size",
+  ]);
+  assert.deepEqual(Object.keys(manifest.shots[0]!).sort(), [
+    "anchorLayers",
+    "anchorPath",
+    "anchorPct",
+    "block",
+    "durationInFrames",
+    "errors",
+    "pass",
+    "shotId",
+    "stills",
+    "warnings",
+  ]);
+});
+
 test("storyboard 门：没有 manifest / 未 pass / props 变化 / still 缺失都拒绝出片", () => {
   const props = buildM1Props();
   const manifest = buildStoryboardManifest(props);

@@ -1,8 +1,20 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import {
+  makeCancelSignal,
+  renderMedia,
+  renderStill,
+  selectComposition,
+  type CancelSignal,
+} from "@remotion/renderer";
 import { contentHash } from "../canonical";
 import type { Props, ShotProps, ShotSceneProps } from "../types";
+import {
+  abortErrorFromSignal,
+  isRenderAbortError,
+  raceWithAbort,
+  throwIfAborted,
+} from "./abort";
 import { assertBundlePublicDir, resolvePublicDir } from "./bundle";
 import { runFfmpeg, assertFile } from "./ffmpeg";
 
@@ -13,6 +25,40 @@ import { runFfmpeg, assertFile } from "./ffmpeg";
 
 export const SHOT_RENDER_VERSION = "shot-v1";
 export const CONCURRENCY = 2;
+
+/**
+ * Remotion 只认 `cancelSignal`；把外部 `AbortSignal` 桥接过去。
+ * `dispose()` 必须在渲染结束后调用，避免监听泄漏。
+ */
+function linkAbortSignal(signal: AbortSignal | undefined): {
+  cancelSignal?: CancelSignal;
+  dispose: () => void;
+} {
+  if (!signal) return { dispose: () => undefined };
+  const { cancelSignal, cancel } = makeCancelSignal();
+  const onAbort = () => cancel();
+  if (signal.aborted) cancel();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  return {
+    cancelSignal,
+    dispose: () => signal.removeEventListener("abort", onAbort),
+  };
+}
+
+function removeFile(file: string | undefined): void {
+  if (!file) return;
+  rmSync(file, { force: true });
+}
+
+function normalizeRenderError(
+  error: unknown,
+  signal: AbortSignal | undefined,
+  context: { stage: string; shotId?: string; output?: string },
+): unknown {
+  if (isRenderAbortError(error)) return error;
+  if (signal?.aborted) return abortErrorFromSignal(signal, context);
+  return error;
+}
 
 export interface ShotRenderResult {
   id: string;
@@ -53,56 +99,77 @@ export async function renderShotFile(options: {
   shot: ShotProps;
   output: string;
   log?: (message: string) => void;
+  /** 外部取消 / 超时；中止后删除未完成视频。 */
+  signal?: AbortSignal;
 }): Promise<ShotRenderResult> {
-  const { serveUrl, props, shot, output } = options;
-  const publicDir = resolvePublicDir(options.publicDir);
+  const { serveUrl, props, shot, output, signal } = options;
   const log = options.log ?? (() => undefined);
   const inputProps = shotSceneProps(props, shot);
+  const context = { stage: "render.shot", shotId: shot.id, output };
+
+  throwIfAborted(signal, { ...context, stage: "render.shot:start" });
+  const publicDir = resolvePublicDir(options.publicDir);
   const meta = assertBundlePublicDir(serveUrl, publicDir);
   const key = shotCacheKey(props, shot, meta.publicKey);
   const started = Date.now();
 
   mkdirSync(path.dirname(output), { recursive: true });
 
-  const composition = await selectComposition({
-    serveUrl,
-    id: "Shot",
-    inputProps,
-    logLevel: "error",
-  });
-
-  // 帧号不许渲染器现算：props 里写了多少帧，就必须渲染多少帧。
-  if (composition.durationInFrames !== shot.durationInFrames) {
-    throw new Error(
-      `帧数不一致：calculateMetadata ${composition.durationInFrames} ≠ props ${shot.durationInFrames}（${shot.id}）`,
+  const link = linkAbortSignal(signal);
+  try {
+    const composition = await raceWithAbort(
+      selectComposition({
+        serveUrl,
+        id: "Shot",
+        inputProps,
+        logLevel: "error",
+      }),
+      signal,
+      { ...context, stage: "render.shot:select" },
     );
-  }
-  if (composition.width !== props.size.width || composition.height !== props.size.height) {
-    throw new Error(
-      `画幅不一致：${composition.width}×${composition.height} ≠ ${props.size.width}×${props.size.height}`,
-    );
-  }
 
-  await renderMedia({
-    serveUrl,
-    composition,
-    codec: "h264",
-    outputLocation: output,
-    inputProps,
-    concurrency: CONCURRENCY,
-    imageFormat: "png",
-    pixelFormat: "yuv420p",
-    crf: 18,
-    x264Preset: "medium",
-    muted: true,
-    overwrite: true,
-    logLevel: "error",
-  });
+    // 帧号不许渲染器现算：props 里写了多少帧，就必须渲染多少帧。
+    if (composition.durationInFrames !== shot.durationInFrames) {
+      throw new Error(
+        `帧数不一致：calculateMetadata ${composition.durationInFrames} ≠ props ${shot.durationInFrames}（${shot.id}）`,
+      );
+    }
+    if (composition.width !== props.size.width || composition.height !== props.size.height) {
+      throw new Error(
+        `画幅不一致：${composition.width}×${composition.height} ≠ ${props.size.width}×${props.size.height}`,
+      );
+    }
 
-  assertFile(output);
-  const ms = Date.now() - started;
-  log(`  ${shot.id} ${shot.durationInFrames}f → ${ms}ms`);
-  return { id: shot.id, file: output, frames: shot.durationInFrames, ms, cached: false, key };
+    throwIfAborted(signal, { ...context, stage: "render.shot:before-render" });
+    await renderMedia({
+      serveUrl,
+      composition,
+      codec: "h264",
+      outputLocation: output,
+      inputProps,
+      concurrency: CONCURRENCY,
+      imageFormat: "png",
+      pixelFormat: "yuv420p",
+      crf: 18,
+      x264Preset: "medium",
+      muted: true,
+      overwrite: true,
+      logLevel: "error",
+      ...(link.cancelSignal ? { cancelSignal: link.cancelSignal } : {}),
+    });
+
+    throwIfAborted(signal, { ...context, stage: "render.shot:after-render" });
+    assertFile(output);
+    const ms = Date.now() - started;
+    log(`  ${shot.id} ${shot.durationInFrames}f → ${ms}ms`);
+    return { id: shot.id, file: output, frames: shot.durationInFrames, ms, cached: false, key };
+  } catch (error) {
+    const normalized = normalizeRenderError(error, signal, context);
+    if (isRenderAbortError(normalized)) removeFile(output);
+    throw normalized;
+  } finally {
+    link.dispose();
+  }
 }
 
 export interface ChapterRenderResult {
@@ -132,10 +199,15 @@ export async function renderChapter(options: {
   publicDir: string;
   force?: boolean;
   log?: (message: string) => void;
+  /** 外部取消 / 超时；中止后删除未完成章产物，已完成的镜头缓存保留。 */
+  signal?: AbortSignal;
 }): Promise<ChapterRenderResult> {
-  const { serveUrl, props, outDir, label, publicDir } = options;
+  const { serveUrl, props, outDir, label, publicDir, signal } = options;
   const log = options.log ?? (() => undefined);
   const started = Date.now();
+  const stage = "render.chapter";
+
+  throwIfAborted(signal, { stage: `${stage}:start` });
 
   const shotsDir = path.join(outDir, "shots");
   mkdirSync(shotsDir, { recursive: true });
@@ -143,104 +215,128 @@ export async function renderChapter(options: {
 
   const results: ShotRenderResult[] = [];
   let fromCache = 0;
-
-  for (const shot of props.shots) {
-    const key = shotCacheKey(props, shot, bundleMeta.publicKey);
-    const file = path.join(shotsDir, `${shot.id}-${key.slice(0, 12)}.mp4`);
-    if (!options.force && pathExists(file)) {
-      log(`  ${shot.id} 命中缓存`);
-      results.push({ id: shot.id, file, frames: shot.durationInFrames, ms: 0, cached: true, key });
-      fromCache += 1;
-      continue;
-    }
-    results.push(
-      await renderShotFile({
-        serveUrl,
-        publicDir,
-        props,
-        shot,
-        output: file,
-        log: options.log,
-      }),
-    );
-  }
-
   const listFile = path.join(outDir, `${label}-concat.txt`);
-  writeConcatList(
-    listFile,
-    results.map((result) => result.file),
-  );
-
   const videoOnly = path.join(outDir, `${label}-video.mp4`);
-  await runFfmpeg([
-    "-y",
-    "-f",
-    "concat",
-    "-safe",
-    "0",
-    "-i",
-    listFile,
-    "-c",
-    "copy",
-    "-an",
-    "-movflags",
-    "+faststart",
-    videoOnly,
-  ]);
-  assertFile(videoOnly);
-
   const chapterFile = path.join(outDir, `${label}.mp4`);
-  if (props.audio) {
-    const voiceFile = props.audio.file ?? path.join(publicDir, props.audio.src);
-    // 用 -t（帧数/fps 派生）精确截断：apad + -shortest 在 -c:v copy 下会不返回。
-    const seconds = (props.durationInFrames / props.fps).toFixed(6);
-    await runFfmpeg([
-      "-y",
-      "-i",
-      videoOnly,
-      "-i",
-      voiceFile,
-      "-map",
-      "0:v:0",
-      "-map",
-      "1:a:0",
-      "-c:v",
-      "copy",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "192k",
-      "-ar",
-      "48000",
-      "-ac",
-      "2",
-      "-af",
-      "aresample=48000,apad",
-      "-t",
-      seconds,
-      "-movflags",
-      "+faststart",
-      chapterFile,
-    ]);
-  } else {
-    await runFfmpeg(["-y", "-i", videoOnly, "-c", "copy", "-movflags", "+faststart", chapterFile]);
-  }
-  assertFile(chapterFile);
 
-  return {
-    chapterFile,
-    shots: results,
-    ms: Date.now() - started,
-    fromCache,
-    rendered: results.length - fromCache,
-  };
+  try {
+    for (const shot of props.shots) {
+      throwIfAborted(signal, { stage: `${stage}:shot`, shotId: shot.id });
+      const key = shotCacheKey(props, shot, bundleMeta.publicKey);
+      const file = path.join(shotsDir, `${shot.id}-${key.slice(0, 12)}.mp4`);
+      if (!options.force && pathExists(file)) {
+        log(`  ${shot.id} 命中缓存`);
+        results.push({ id: shot.id, file, frames: shot.durationInFrames, ms: 0, cached: true, key });
+        fromCache += 1;
+        continue;
+      }
+      results.push(
+        await renderShotFile({
+          serveUrl,
+          publicDir,
+          props,
+          shot,
+          output: file,
+          log: options.log,
+          ...(signal ? { signal } : {}),
+        }),
+      );
+    }
+
+    throwIfAborted(signal, { stage: `${stage}:before-concat` });
+    writeConcatList(
+      listFile,
+      results.map((result) => result.file),
+    );
+
+    await runFfmpeg(
+      [
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        listFile,
+        "-c",
+        "copy",
+        "-an",
+        "-movflags",
+        "+faststart",
+        videoOnly,
+      ],
+      { signal, stage: `${stage}:concat` },
+    );
+    throwIfAborted(signal, { stage: `${stage}:after-concat` });
+    assertFile(videoOnly);
+
+    if (props.audio) {
+      const voiceFile = props.audio.file ?? path.join(publicDir, props.audio.src);
+      // 用 -t（帧数/fps 派生）精确截断：apad + -shortest 在 -c:v copy 下会不返回。
+      const seconds = (props.durationInFrames / props.fps).toFixed(6);
+      await runFfmpeg(
+        [
+          "-y",
+          "-i",
+          videoOnly,
+          "-i",
+          voiceFile,
+          "-map",
+          "0:v:0",
+          "-map",
+          "1:a:0",
+          "-c:v",
+          "copy",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          "-ar",
+          "48000",
+          "-ac",
+          "2",
+          "-af",
+          "aresample=48000,apad",
+          "-t",
+          seconds,
+          "-movflags",
+          "+faststart",
+          chapterFile,
+        ],
+        { signal, stage: `${stage}:mux` },
+      );
+    } else {
+      await runFfmpeg(
+        ["-y", "-i", videoOnly, "-c", "copy", "-movflags", "+faststart", chapterFile],
+        { signal, stage: `${stage}:mux` },
+      );
+    }
+    throwIfAborted(signal, { stage: `${stage}:after-mux` });
+    assertFile(chapterFile);
+
+    return {
+      chapterFile,
+      shots: results,
+      ms: Date.now() - started,
+      fromCache,
+      rendered: results.length - fromCache,
+    };
+  } catch (error) {
+    const normalized = normalizeRenderError(error, signal, { stage });
+    if (isRenderAbortError(normalized)) {
+      removeFile(listFile);
+      removeFile(videoOnly);
+      removeFile(chapterFile);
+    }
+    throw normalized;
+  }
 }
 
 function pathExists(file: string): boolean {
   return existsSync(file);
 }
 
-/** 截图：给两个比例各出关键帧。 */
+/** 截图：给两个比例各出关键帧；支持 AbortSignal，中止后删除未完成 PNG。 */
 export async function renderShotStill(options: {
   serveUrl: string;
   /** 与 ensureBundle 时相同的素材目录；省略时用默认 root/public（不存在会自动创建）。 */
@@ -249,29 +345,53 @@ export async function renderShotStill(options: {
   shot: ShotProps;
   frame: number;
   output: string;
+  signal?: AbortSignal;
 }): Promise<string> {
+  const { signal, output } = options;
+  const context = { stage: "render.still", shotId: options.shot.id, output };
+  throwIfAborted(signal, { ...context, stage: "render.still:start" });
+
   const publicDir = resolvePublicDir(options.publicDir);
   assertBundlePublicDir(options.serveUrl, publicDir);
   const inputProps = shotSceneProps(options.props, options.shot);
-  const composition = await selectComposition({
-    serveUrl: options.serveUrl,
-    id: "Shot",
-    inputProps,
-    logLevel: "error",
-  });
-  if (options.frame >= composition.durationInFrames) {
-    throw new Error(`截图帧 ${options.frame} 越界（${composition.durationInFrames}）`);
+
+  const link = linkAbortSignal(signal);
+  try {
+    const composition = await raceWithAbort(
+      selectComposition({
+        serveUrl: options.serveUrl,
+        id: "Shot",
+        inputProps,
+        logLevel: "error",
+      }),
+      signal,
+      { ...context, stage: "render.still:select" },
+    );
+    if (options.frame >= composition.durationInFrames) {
+      throw new Error(`截图帧 ${options.frame} 越界（${composition.durationInFrames}）`);
+    }
+
+    throwIfAborted(signal, { ...context, stage: "render.still:before-render" });
+    mkdirSync(path.dirname(output), { recursive: true });
+    await renderStill({
+      serveUrl: options.serveUrl,
+      composition,
+      output,
+      frame: options.frame,
+      inputProps,
+      imageFormat: "png",
+      logLevel: "error",
+      ...(link.cancelSignal ? { cancelSignal: link.cancelSignal } : {}),
+    });
+
+    throwIfAborted(signal, { ...context, stage: "render.still:after-render" });
+    assertFile(output);
+    return output;
+  } catch (error) {
+    const normalized = normalizeRenderError(error, signal, context);
+    if (isRenderAbortError(normalized)) removeFile(output);
+    throw normalized;
+  } finally {
+    link.dispose();
   }
-  mkdirSync(path.dirname(options.output), { recursive: true });
-  await renderStill({
-    serveUrl: options.serveUrl,
-    composition,
-    output: options.output,
-    frame: options.frame,
-    inputProps,
-    imageFormat: "png",
-    logLevel: "error",
-  });
-  assertFile(options.output);
-  return options.output;
 }

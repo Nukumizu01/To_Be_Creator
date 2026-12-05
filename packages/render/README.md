@@ -26,6 +26,7 @@ pnpm --filter @video/render lint:hardcoded-time                # 禁止写死秒
 pnpm --filter @video/render kit -- validate                    # M1 六镜 scene + 锚点
 pnpm --filter @video/render kit -- storyboard                  # 每镜 3 still + manifest
 pnpm --filter @video/render kit -- video                       # 只渲染 stills 通过的章
+pnpm --filter @video/render kit -- storyboard --timeout-ms 120000  # 超时中止
 ```
 
 `demo` 的产物落在 `out/demo/<ratio>/`：`props.json`、`ch01-video.mp4`、`ch01.mp4`、`<name>-final.mp4`、`manifest.json`。
@@ -237,6 +238,8 @@ pnpm --filter @video/render kit -- describe stat-slam
 pnpm --filter @video/render kit -- validate      # 6 个 M1 镜头：scene + slots + 锚点
 pnpm --filter @video/render kit -- storyboard    # 每镜 3 still（10% / 50% / 85%）+ manifest
 pnpm --filter @video/render kit -- video         # 只读 storyboard manifest 通过的章
+pnpm --filter @video/render kit -- storyboard --timeout-ms 120000   # 超时中止
+pnpm --filter @video/render kit -- video --timeout 120                # 秒；也支持 --timeout-ms
 pnpm --filter @video/render kit -- skill         # 由注册表生成 SKILL.md → out/kit/SKILL.md
 pnpm --filter @video/render kit -- stills        # 旧接触表入口
 pnpm --filter @video/render kit -- video --film  # 旧 32s 样片
@@ -250,6 +253,27 @@ pnpm --filter @video/render kit -- caption       # 字幕高亮 char/phrase/line
   `blockManifestVersion`、逐镜 `anchorPct / anchorPath / errors / warnings / pass`；
 - `out/kit/video/kit-m1.mp4`：只有在 manifest 全部 pass、`propsHash` 与当前 props 一致、
   18 张 still 都存在时才允许渲染。
+
+### 中止 / 超时（AbortSignal）
+
+渲染入口统一支持 `AbortSignal`：
+
+```ts
+renderShotStill({ ..., signal });
+renderShotFile({ ..., signal });
+renderChapter({ ..., signal });
+runProject({ ..., signal });
+renderStoryboard(manifest, props, { signal, renderStill, ... }); // 纯循环 + 注入 I/O
+```
+
+- Remotion 只认 `cancelSignal`；渲染层用 `makeCancelSignal()` 把 `AbortSignal` 桥接过去。
+- `AbortSignal.timeout()` 归类为 `TIMEOUT`，其他取消为 `ABORTED`；抛 `RenderAbortError`，
+  带 `stage / shotId / output / reason`，`toJSON()` 可直接给工具层。
+- CLI 超时退出码：`TIMEOUT=124`，`ABORTED=130`，并输出结构化 JSON。
+- `kit -- storyboard` 中止后：不再调用后续 `renderStill`，删除本轮未完成 / 已写出的 still，
+  开跑前删除旧 manifest，只有全部成功后才写新的 `storyboard.json`；不会留下 pass=true 半成品。
+- `kit -- video` 中止后：删除未完成的章视频 / concat 列表，已完成镜头缓存保留。
+- 正常路径不受影响：不传 `signal` 时行为与旧版一致。
 
 ### Scene 契约与适配边界
 
@@ -307,7 +331,8 @@ pnpm --filter @video/render kit -- caption       # 字幕高亮 char/phrase/line
 `test/` 覆盖：props 守卫、字幕断行与镜头布局、Spec → Props 适配（含 0.4 scene /
 `atWord → atFrame` / ImageLayer resolver）、终混参数（ducking 表达式、两章后移、无写死秒数）、
 scene schema（唯一来源 @video/spec）、slots、视觉锚点（single/chart/group/纯文字/1px/logo）、
-文本溢出、storyboard manifest 与出片门、确定性、6 block golden、集成边界
+文本溢出、storyboard manifest 与出片门、中止/超时（ABORTED/TIMEOUT、停止后续 still、
+清理半成品与旧 manifest）、确定性、6 block golden、集成边界
 （AssetResolver 缺失/失败、RECIPE_NOT_IMPLEMENTED、`m1RenderRecipe` 四类映射与未知 recipe、
 M1_DEMO_ONLY marker + shotId、`@video/render/m1-demo` 纯子路径、bundle 键纳入 publicDir）。
-共 84 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。
+共 90 项，均为纯计算 + 两次临时目录 bundle（不依赖 `public/assets`），不需要 GPU。

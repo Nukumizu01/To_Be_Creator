@@ -3,6 +3,7 @@ import path from "node:path";
 import { contentHash } from "../canonical";
 import { validateProps } from "../props";
 import type { Props } from "../types";
+import { throwIfAborted } from "./abort";
 import { ensureBundle, packageRoot, resolvePublicDir } from "./bundle";
 import { ffmpegPath } from "./ffmpeg";
 import { concatChapters, finalMix, type FinalMixResult } from "./mix";
@@ -29,6 +30,8 @@ export interface RunOptions {
   freshBundle?: boolean;
   screenshots?: Array<{ shotId: string; frame: number; tag: string }>;
   log?: (message: string) => void;
+  /** 外部取消 / 超时；中止后不写 manifest。 */
+  signal?: AbortSignal;
 }
 
 export interface ScreenshotResult {
@@ -72,8 +75,10 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
   const outDir = path.resolve(options.outDir);
   const cacheDir = path.resolve(options.cacheDir ?? path.join(root, "out", ".cache"));
   const publicDir = resolvePublicDir(options.publicDir, root);
+  const signal = options.signal;
   mkdirSync(outDir, { recursive: true });
 
+  throwIfAborted(signal, { stage: "run:start" });
   assertSameProject(options.chapters);
 
   const bundleResult = await ensureBundle({
@@ -83,9 +88,11 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
     fresh: options.freshBundle,
     log,
   });
+  throwIfAborted(signal, { stage: "run:bundle" });
 
   const chapters: ChapterRenderResult[] = [];
   for (const [index, chapter] of options.chapters.entries()) {
+    throwIfAborted(signal, { stage: "run:chapter" });
     const label = `ch${String(index + 1).padStart(2, "0")}`;
     log(`渲染 ${label}（${chapter.shots.length} 镜 / ${chapter.durationInFrames} 帧）`);
     chapters.push(
@@ -97,16 +104,20 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
         publicDir,
         force: options.force,
         log,
+        ...(signal ? { signal } : {}),
       }),
     );
   }
 
+  throwIfAborted(signal, { stage: "run:before-concat" });
   const chapterFiles = chapters.map((chapter) => chapter.chapterFile);
   const joined = await concatChapters(
     chapterFiles,
     path.join(outDir, `${options.name}-joined.mp4`),
     outDir,
+    { signal },
   );
+  throwIfAborted(signal, { stage: "run:before-final-mix" });
   log(`章拼接完成：${path.basename(joined)}`);
 
   const mix = await finalMix({
@@ -116,11 +127,17 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
     workDir: outDir,
     output: path.join(outDir, `${options.name}-final.mp4`),
     log,
+    ...(signal ? { signal } : {}),
   });
+  throwIfAborted(signal, { stage: "run:after-final-mix" });
 
   const screenshots: ScreenshotResult[] = [];
   for (const shot of options.screenshots ?? []) {
     for (const [index, chapter] of options.chapters.entries()) {
+      throwIfAborted(signal, {
+        stage: "run:screenshot",
+        shotId: shot.shotId,
+      });
       const target = chapter.shots.find((item) => item.id === shot.shotId);
       if (!target) continue;
       const label = index === 0 ? "" : `-ch${index + 1}`;
@@ -132,12 +149,14 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
         shot: target,
         frame: Math.min(shot.frame, target.durationInFrames - 1),
         output: file,
+        ...(signal ? { signal } : {}),
       });
       screenshots.push({ tag: shot.tag, shotId: target.id, frame: shot.frame, file });
       log(`  截图 ${path.basename(file)}`);
     }
   }
 
+  throwIfAborted(signal, { stage: "run:before-manifest" });
   const totalMs = Date.now() - started;
   const manifest = {
     name: options.name,
