@@ -451,3 +451,91 @@ shots[].{ shotId, block, durationInFrames, stills[{ fraction, frame, file }],
 
 不再维护 Phase 1 的 `stills[{ frame, path }]` 本地形状。
 
+---
+
+## 10. M1 端到端（`scripts/m1-e2e.ts`）
+
+用真实 Director ports 跑一条 60s / 21 镜 / 6 个 M1 block 的视频：
+
+```
+Director ports → render.storyboard → verify.stills → render.video
+```
+
+### 10.1 命令
+
+```bash
+# 只校验 spec / ffmpeg / 输出目录，不写产物
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check
+
+# 完整链路（默认生成 60s 占位音频，pipeline-only）
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts
+
+# 如果有真实 32k / mono / 60s 人声
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\voice-60s.wav
+```
+
+也可以用 `pnpm --filter @video/agent e2e:m1` / `e2e:m1:check`。
+
+### 10.2 产物（`apps/agent/out/m1-e2e/`）
+
+| 路径 | 内容 |
+|---|---|
+| `storyboard/manifest.json` | `storyboard@1` manifest（21 镜 / 63 still / `pass=true`） |
+| `storyboard/raw-preflight.json` | 原始 fixture 的 still 预检与兼容修复记录 |
+| `stills/*.png` | 每镜 3 张静帧（真实 Remotion 渲染） |
+| `verify-stills.json` | `verify.stills` 的 GateResult |
+| `final.mp4` | 真实渲染成片（1080×1920 / 30fps / 1800 帧 / 60.000s / h264 + aac） |
+| `metrics.json` | 时长、镜头数、block 分布、still 数、anchor 通过率、耗时、路径 |
+| `trace.json` | Director trace |
+| `store/` | Artifact Store（spec / storyboard / verifyStills / render / trace） |
+
+### 10.3 pipeline-only 说明
+
+默认运行**不是**真实配音：
+
+- spec 的 voice `assetId` 在 `packages/spec/fixtures/assets.json` 里没有 60s 音频；
+- 脚本生成 60s / PCM16 / 32k / mono 占位 wav，并生成占位 BGM 与 logo；
+- 因此 `metrics.json` 标记 `pipelineOnly: true`，只能证明
+  **Director ports → storyboard → still gate → render** 链路可跑通，
+  **不能**用于声称口播、对齐或产品质量。
+
+要跑真实音频，用 `--audio`；真实 TTS / align 服务（`AGENT_TTS_BASE_URL` /
+`AGENT_ALIGN_BASE_URL`）本轮未接入。
+
+### 10.4 fixture 兼容修复
+
+当前 `packages/spec/fixtures/valid/spec-scene-60s.json` 与 render 的 block manifest
+存在契约漂移：部分 scene 缺 `num1..num3` 槽位、stat/split/list 没有 ≥6% 锚点、
+data-chart 缺来源、个别 hero 锚点入场晚于 20%。脚本在渲染前做一次**确定性**
+scene 兼容修复（只改 `shots[].scene.layers`），然后仍由真实
+`buildStoryboardManifest` / `verify.stills` 判定；修复明细写入
+`storyboard/raw-preflight.json` 与 `metrics.json.fixtureCompat`。跨目录修复请求见
+`ISSUE.md` §7。
+
+### 10.5 失败语义
+
+- 缺 `AssetResolver` / `publicDir`：`render.storyboard` 明确失败，不伪造 still；
+- storyboard `pass=false`：脚本停止，不调用 `render.video`；
+- `verify.stills` 未 pass：`render.video` 前置 Gate 拒绝（`STILL_GATE_FAILED`）；
+- 任一输出缺失：脚本非 0 退出，并把错误写进 `metrics.json`。
+
+脚本用 `ScriptedPlanner` 固定 4 步（`skill.load → render.storyboard → verify.stills →
+render.video`），计划用完后 Director 的 `stopReason` 是 `planner_exhausted`；这是正常结束，
+不是失败。成功判定看 `metrics.ok`、`verify-stills.json.pass` 和 `final.mp4`。
+
+### 10.6 实测记录（2026-12-05，RTX 4060 Laptop / 1080×1920）
+
+| 项 | 结果 |
+|---|---|
+| spec | `sp_35dc7a76da30` / 21 镜 / 1800 帧 / 60.000s |
+| block 分布 | hero 4 / stat 4 / split 4 / list 3 / data-chart 3 / title-card 3 |
+| storyboard | `pass=true` / 21 镜 / 63 still |
+| anchor | 21/21（100%），最小 6.37% |
+| verify.stills | `pass=true` / 0 error / 6 warn（锚点面积接近下限、个别 hero 锚点略晚） |
+| 静帧渲染 | 91.4s（21×3 still，bundle 命中缓存） |
+| 成片渲染 | 212.6s（21 镜逐镜，0 缓存） |
+| 总 wall | 304.2s |
+| 成片 | h264 1080×1920 / 30fps / 1800 帧 / 60.000s / AAC 48k / 13.3MB |
+| fixture 修复 | 原始 fixture `rawPass=false`，15 镜兼容修复后通过 |
+| pipeline-only | 是（占位人声 + BGM + logo；TTS 9880 / align 8787 均未启动） |
+
