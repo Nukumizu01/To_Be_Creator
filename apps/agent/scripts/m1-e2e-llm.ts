@@ -16,6 +16,7 @@
  */
 
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contentHash, type VideoSpec } from "@video/spec";
@@ -517,9 +518,48 @@ async function writeFailureMetrics(options: {
   return metricsPath;
 }
 
+function tcpReachable(url: string, timeoutMs = 2_000): Promise<boolean> {
+  return new Promise((resolveReachable) => {
+    const parsed = new URL(url);
+    const port = parsed.port ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80;
+    const socket = createConnection({ host: parsed.hostname, port });
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolveReachable(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(true));
+    socket.once("timeout", () => finish(false));
+    socket.once("error", () => finish(false));
+  });
+}
+
+async function assertServices(ttsUrl: string, alignUrl: string): Promise<void> {
+  const [ttsOk, alignOk] = await Promise.all([
+    tcpReachable(ttsUrl),
+    tcpReachable(alignUrl),
+  ]);
+  const failures: string[] = [];
+  if (!ttsOk) failures.push(`TTS ${ttsUrl}`);
+  if (!alignOk) failures.push(`align ${alignUrl}`);
+  if (failures.length > 0) {
+    const error = new Error(
+      `服务不可达 [SERVICE_UNREACHABLE]: ${failures.join(" / ")}；请先启动服务，禁止用占位媒体伪造 real-llm`,
+    );
+    (error as Error & { code: string }).code = "SERVICE_UNREACHABLE";
+    throw error;
+  }
+}
+
 async function run(options: CliOptions): Promise<void> {
   const totalStartedAt = Date.now();
   const outDir = options.outDir;
+  const ttsBaseUrl = process.env["AGENT_TTS_BASE_URL"] ?? DEFAULT_TTS_BASE_URL;
+  const alignBaseUrl = process.env["AGENT_ALIGN_BASE_URL"] ?? DEFAULT_ALIGN_BASE_URL;
+
   // 自主 run 必须从空 store 开始；否则上一轮的 brief/outline revision 会让首写冲突。
   rmSync(outDir, { recursive: true, force: true });
   const dirs = makeDirs(outDir);
@@ -543,8 +583,6 @@ async function run(options: CliOptions): Promise<void> {
     return { src: "assets/voice.wav", file: media.voiceFile };
   };
 
-  const ttsBaseUrl = process.env["AGENT_TTS_BASE_URL"] ?? DEFAULT_TTS_BASE_URL;
-  const alignBaseUrl = process.env["AGENT_ALIGN_BASE_URL"] ?? DEFAULT_ALIGN_BASE_URL;
   const tts = new CapturingTtsTool(
     new RuntimeTtsTool({
       baseUrl: ttsBaseUrl,
@@ -599,6 +637,9 @@ async function run(options: CliOptions): Promise<void> {
     console.log(`[llm] ${baseModel.id}`);
     console.log(`[tts] ${ttsBaseUrl} / [align] ${alignBaseUrl}`);
     console.log(`[input] ${USER_INPUT}`);
+
+    // 服务不可达时在烧 LLM 之前失败；不会进入 Director loop。
+    await assertServices(ttsBaseUrl, alignBaseUrl);
 
     const runStartedAt = Date.now();
     result = await runtime.run({ userInput: USER_INPUT });
