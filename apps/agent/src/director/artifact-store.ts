@@ -254,9 +254,22 @@ export function sliceContent(
   }
 
   if (request?.offset !== undefined || request?.limit !== undefined) {
+    const offset = request.offset ?? 0;
+    const end = request.limit === undefined ? undefined : offset + request.limit;
     if (Array.isArray(value)) {
-      const offset = request.offset ?? 0;
-      value = value.slice(offset, request.limit === undefined ? undefined : offset + request.limit);
+      value = value.slice(offset, end);
+    } else {
+      // beats / shotPlan / scenePlan 等 artifact 的数组在对象内部；
+      // 允许 `{kind:"beats", slice:{offset:0,limit:20}}` 直接切 beats[]。
+      const record = asRecord(value);
+      if (record) {
+        const arrayKey = ["beats", "shots", "segments", "words", "sections", "chapters"].find(
+          (key) => Array.isArray(record[key]),
+        );
+        if (arrayKey) {
+          value = { ...record, [arrayKey]: (record[arrayKey] as unknown[]).slice(offset, end) };
+        }
+      }
     }
   }
 

@@ -32,7 +32,13 @@ export const SHOT_PLAN_SYSTEM = `你是中文口播视频的镜头规划师。
 - revealPlan：on-first-word / stagger-lines / build-up / reveal-then-emphasize。
 - transitionIntent：cut / fade / mask-wipe / whip-pan / zoom-through / flash。
 
-不要写镜头 id、词区间、帧、毫秒。没有真实数字不要用 stat-slam / data-chart。`;
+不要写镜头 id、词区间、帧、毫秒。
+
+block 选择硬规则：
+- 先按上面的 beatType → block 回退表；只能选表里列出的 block。
+- evidence：稿子里有阿拉伯数字才可用 stat-slam / data-chart；没有数字时用 hero-statement 或 split-compare。
+- evidence / claim / contrast / process 都不要用不属于本 beat 回退表的 block；尤其禁止给 evidence 选 list-reveal / title-card。
+- 没有真实数字不要用 stat-slam / data-chart；data-chart 至少需要 2 组可追溯数值。`;
 
 export const SCENE_PLAN_SYSTEM = `你是中文口播视频的场景设计师。
 

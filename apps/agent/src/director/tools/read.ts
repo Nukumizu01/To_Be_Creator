@@ -11,13 +11,27 @@ import { defineTool, ok } from "./helpers.js";
 
 const EmptyInput = z.strictObject({});
 
-const ArtifactSliceInput = z.strictObject({
-  path: z.array(z.union([z.string(), z.number().int().min(0)])).max(12).optional(),
-  offset: z.number().int().min(0).optional(),
-  limit: z.number().int().min(1).max(500).optional(),
-  head: z.number().int().min(1).max(200).optional(),
-  shotId: z.string().min(1).optional(),
-});
+const ArtifactSliceInput = z
+  .strictObject({
+    path: z.array(z.union([z.string(), z.number().int().min(0)])).max(12).optional(),
+    /** 兼容 LLM 常用写法；等价于 offset。 */
+    from: z.number().int().min(0).optional(),
+    offset: z.number().int().min(0).optional(),
+    limit: z.number().int().min(1).max(500).optional(),
+    head: z.number().int().min(1).max(200).optional(),
+    shotId: z.string().min(1).optional(),
+  })
+  .refine(
+    (value) =>
+      value.from === undefined ||
+      value.offset === undefined ||
+      value.from === value.offset,
+    {
+      message:
+        'slice.from 是 slice.offset 的别名；不要同时给不同的值。合法示例：{"kind":"beats","slice":{"offset":0,"limit":20}}',
+      path: ["from"],
+    },
+  );
 
 export interface ReadToolOptions {
   snapshot: () => Promise<ProjectSnapshot>;
@@ -54,7 +68,8 @@ export function createReadTools(options: ReadToolOptions): ToolDefinition[] {
     defineTool({
       name: "artifact.get",
       category: "read",
-      description: "读取 artifact 摘要或切片；默认只返回 summary，细节用 slice 控制。",
+      description:
+        '读取 artifact 摘要或切片；默认只返回 summary。合法示例：{"kind":"beats","slice":{"offset":0,"limit":20}}；slice.from 是 offset 的别名。',
       inputSchema: z.strictObject({
         kind: z.string().min(1),
         revision: z.number().int().min(1).optional(),
@@ -91,7 +106,11 @@ export function createReadTools(options: ReadToolOptions): ToolDefinition[] {
             },
           });
         }
-        const sliced = await ctx.store.slice(input.kind, found.ref.revision, input.slice);
+        const { from, ...slice } = input.slice;
+        const sliced = await ctx.store.slice(input.kind, found.ref.revision, {
+          ...slice,
+          ...(slice.offset === undefined && from !== undefined ? { offset: from } : {}),
+        });
         return ok(found.ref.summary, {
           data: sliced,
           warnings: sliced.truncated ? ["切片超过 8k 字符，已截断"] : undefined,

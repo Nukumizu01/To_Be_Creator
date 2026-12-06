@@ -16,9 +16,12 @@ export {
   BEAT_BLOCK_MAP,
   M1_GENERATION_BLOCKS,
   buildShotPlan,
+  coerceShotPlanDraft,
+  diversityBlocks,
   numbersIn,
   shotPlanArtifact,
   validateShotPlan,
+  type ShotPlanBuildOptions,
 } from "./shotPlan.js";
 export {
   buildSceneForShot,

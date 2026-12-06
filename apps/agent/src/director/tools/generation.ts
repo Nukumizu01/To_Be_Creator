@@ -31,7 +31,12 @@ import {
   SHOT_PLAN_SYSTEM,
 } from "../../generation/prompts.js";
 import { buildScenePlan } from "../../generation/scenePlan.js";
-import { buildShotPlan, shotPlanArtifact, validateShotPlan } from "../../generation/shotPlan.js";
+import {
+  buildShotPlan,
+  coerceShotPlanDraft,
+  shotPlanArtifact,
+  validateShotPlan,
+} from "../../generation/shotPlan.js";
 import {
   BeatsDraftSchema,
   ScenePlanDraftSchema,
@@ -315,7 +320,8 @@ export function createGenerationTools(): ToolDefinition[] {
         key: (input) => `beats|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 30_000, hardMs: 60_000 },
+      // 真实 LLM 生成 25–30 拍 + 代码后处理；60s 会在 DeepSeek 长输出上误伤。
+      timeout: { softMs: 120_000, hardMs: 240_000 },
       execute: async (input, ctx) => {
         const [wordsFound, scriptFound] = await Promise.all([
           latestOrFail(ctx, "words"),
@@ -487,7 +493,8 @@ export function createGenerationTools(): ToolDefinition[] {
         key: (input) => `shotPlan|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 30_000, hardMs: 60_000 },
+      // 25+ 镜的 shotPlan 结构化输出实测 >60s；超时会留下“LLM 已返回、工具已失败”的脏状态。
+      timeout: { softMs: 180_000, hardMs: 300_000 },
       execute: async (input, ctx) => {
         const [beatsFound, wordsFound, scriptFound] = await Promise.all([
           latestOrFail(ctx, "beats"),
@@ -506,11 +513,15 @@ export function createGenerationTools(): ToolDefinition[] {
           messages: buildShotPlanMessages({ beats, words, scriptText }),
           temperature: 0.3,
         });
-        const built = buildShotPlan(llm.data, beats, scriptText);
+        const coerced = coerceShotPlanDraft(llm.data, beats, scriptText);
+        const built = buildShotPlan(coerced.draft, beats, scriptText, {
+          allowDiversityFallback: true,
+        });
+        const warnings = [...new Set([...coerced.warnings, ...built.warnings])];
         const artifact = shotPlanArtifact(built.shots, {
           beatsRevision: beatsFound.ref.revision,
           wordsRevision: wordsFound.ref.revision,
-          warnings: built.warnings,
+          warnings,
         });
         const ref = await ctx.store.write("shotPlan", artifact, {
           toolCallId: ctx.toolCallId,
@@ -622,7 +633,8 @@ export function createGenerationTools(): ToolDefinition[] {
         key: (input) => `scenePlan|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 40_000, hardMs: 80_000 },
+      // scenePlan 与 shotPlan 同量级；给足结构化输出时间。
+      timeout: { softMs: 180_000, hardMs: 300_000 },
       execute: async (input, ctx) => {
         const [planFound, wordsFound, scriptFound] = await Promise.all([
           latestOrFail(ctx, "shotPlan"),

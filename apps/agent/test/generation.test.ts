@@ -28,6 +28,7 @@ import {
   assertBeatPlan,
   buildSceneForShot,
   buildShotPlan,
+  coerceShotPlanDraft,
   legalCutBoundaries,
   postprocessBeats,
   validateShotPlan,
@@ -571,6 +572,51 @@ test("block 多样性：同 block 连续 ≤2；10 镜至少 3 种", () => {
   );
   assert.doesNotThrow(() =>
     validateShotPlan(planFor(mixedBeats, threeKinds), mixedBeats, "天空是蓝色的"),
+  );
+});
+
+test("SHOT_DIVERSITY：3 连 list-reveal 给出读 beats + 重写 nextActions，修复后通过", () => {
+  const beats: Beat[] = [0, 3, 6].map((fromWord, index) => ({
+    id: `bt0${index + 1}`,
+    beatType: "process" as const,
+    fromWord,
+    toWord: fromWord + 2,
+    keyPhrase: `第 ${index + 1} 步`,
+    intent: `覆盖第 ${index + 1} 步`,
+    energy: "mid" as const,
+  }));
+  const draft: ShotPlanDraft = {
+    shots: beats.map((beat) =>
+      draftShot(beat.id, "list-reveal", { textRole: "步骤" }),
+    ),
+  };
+
+  const captured: {
+    error?: { code?: string; suggestion?: string; nextActions?: string[] };
+  } = {};
+  assert.throws(
+    () => buildShotPlan(draft, beats, "第一步；第二步；第三步。"),
+    (error: unknown) => {
+      captured.error = error as { code?: string; suggestion?: string; nextActions?: string[] };
+      return captured.error.code === "SHOT_DIVERSITY";
+    },
+  );
+  const failure = captured.error;
+  assert.ok(failure);
+  assert.match(failure.suggestion ?? "", /交替 block/);
+  assert.ok(failure.nextActions?.some((action) => action.includes("artifact.get beats")));
+  assert.ok(failure.nextActions?.some((action) => action.includes("shotPlan.write")));
+
+  const coerced = coerceShotPlanDraft(draft, beats, "第一步；第二步；第三步。");
+  assert.ok(coerced.warnings.length > 0);
+  const rewritten = buildShotPlan(coerced.draft, beats, "第一步；第二步；第三步。", {
+    allowDiversityFallback: true,
+  });
+  assert.equal(rewritten.shots.length, 3);
+  assert.notEqual(
+    rewritten.shots[0]!.block,
+    rewritten.shots[2]!.block,
+    "重写后不能 3 连同 block",
   );
 });
 

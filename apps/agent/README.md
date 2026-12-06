@@ -592,3 +592,39 @@ TTS/align 失败时脚本非 0 退出，`metrics.json` 记录 `error.message`（
 | final.mp4 | 60.500s / 1080×1920 / 30fps / 1815 帧 / AAC 48k / 13.1MB |
 | pipelineOnly | **false** |
 
+---
+
+## 11. 真实 LLM 自主 E2E（`scripts/m1-e2e-llm.ts`）
+
+不使用 `ScriptedPlanner`，也不种 fixture spec。Director 用真实 ChatModel
+（`apps/agent/.env`）自己观察、选工具、写 artifact：
+
+```
+skill.load video-production
+→ brief → outline → script
+→ tts.synthesize（RuntimeTtsTool → 9880）
+→ align.run（HttpAlignTool → 8787）
+→ motion-director
+→ beats → shotPlan → scenePlan → spec.resolve → spec.validate
+→ render.storyboard → verify.stills → render.video
+→ verify.video（RuntimeVerifyTool 真实机检）
+→ finish
+```
+
+```bash
+pnpm --filter @video/agent tsx scripts/m1-e2e-llm.ts --check
+pnpm --filter @video/agent tsx scripts/m1-e2e-llm.ts
+# 或 pnpm --filter @video/agent e2e:m1:llm
+```
+
+产物默认 `apps/agent/out/m1-e2e-llm/`：`artifacts/`、`trace.json`、`spec.json`、
+`words.json`、`voice.wav`、`storyboard/`、`stills/`、`verify-stills.json`、
+`verify-video.json`、`final.mp4`、`metrics.json`。
+
+`metrics.json` 标记 `pipelineOnly:false`、`agentGenerated:true`，并记录：
+LLM calls / tokens / wall、Director 工具序列、TTS/align 耗时与 checks、
+storyboard/verify pass、视频时长与路径、总 wall。
+
+失败时脚本非 0 退出，`metrics.json.error` 原样保留 `code/message`；不会伪造 finish、
+verify pass 或 final.mp4。
+

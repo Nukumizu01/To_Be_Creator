@@ -14,9 +14,11 @@ import {
   DIRECTOR_SYSTEM_PROMPT,
   PHASE1_TOOL_NAMES,
   ScriptedPlanner,
+  DEFAULT_DIRECTOR_LIMITS,
   ToolRegistry,
   createAgentDeps,
   createDirectorRuntime,
+  createReadTools,
   loadCheckpoint,
   runDirectorWithFallback,
   type DirectorLimits,
@@ -633,6 +635,91 @@ test("新 loop 失败可回退旧图", async () => {
   assert.equal(fallback.mode, "legacy");
   assert.deepEqual(fallback.result, { status: "legacy-ok" });
   assert.ok(fallback.error instanceof Error);
+});
+
+test("artifact.get：slice.from 是 offset 别名，beats 可按 offset/limit 切片；非法 slice 带建议", async () => {
+  const root = mkdtempSync(join(tmpdir(), "artifact-slice-"));
+  const store = new ArtifactStore({ root, projectId: "p_slice" });
+  const beats = Array.from({ length: 30 }, (_, index) => ({
+    id: `bt${String(index + 1).padStart(3, "0")}`,
+    beatType: "claim",
+    fromWord: index * 3,
+    toWord: index * 3 + 2,
+    keyPhrase: `拍 ${index}`,
+    intent: `第 ${index} 拍`,
+    energy: "mid",
+  }));
+  await store.write(
+    "beats",
+    { beats, warnings: [] },
+    { toolCallId: "seed-beats", expectedRevision: null },
+  );
+
+  const registry = new ToolRegistry();
+  registry.registerAll(
+    createReadTools({
+      snapshot: async () => {
+        throw new Error("not used");
+      },
+    }),
+  );
+  const ctx = {
+    store,
+    deps: {},
+    skills: {},
+    ports: {},
+    run: {
+      runId: "run_slice",
+      projectId: "p_slice",
+      loopIndex: 0,
+      plan: null,
+      budget: {
+        steps: 0,
+        toolCalls: 0,
+        llmCalls: 0,
+        ttsSeconds: 0,
+        renderFrames: 0,
+        fixes: 0,
+        startedAtMs: Date.now(),
+        legacy: { renders: 0, fixes: 0, turns: 0, ttsCalls: 0, llmCalls: 0 },
+      },
+      lastResult: null,
+      lastObservation: null,
+      activeSkills: new Map(),
+      skillVersions: {},
+      skillLoads: 0,
+      askCounts: {},
+      confirmedActions: new Set(),
+      idempotency: new Map(),
+      issues: [],
+      stopReason: null,
+      finalSummary: null,
+      warnings: [],
+    },
+    limits: DEFAULT_DIRECTOR_LIMITS,
+    now: Date.now,
+    toolCallId: "tc_slice",
+  } as unknown as Parameters<ToolRegistry["execute"]>[2];
+
+  const ok = await registry.execute(
+    "artifact.get",
+    { kind: "beats", slice: { from: 0, limit: 20 } },
+    ctx,
+  );
+  assert.equal(ok.ok, true);
+  const value = (ok as { data: { value: { beats: unknown[] } } }).data.value;
+  assert.equal(value.beats.length, 20);
+
+  const bad = await registry.execute(
+    "artifact.get",
+    { kind: "beats", slice: { page: 1 } },
+    ctx,
+  );
+  assert.equal(bad.ok, false);
+  const failure = bad as { code?: string; suggestion?: string; nextActions?: string[] };
+  assert.equal(failure.code, "INPUT_SCHEMA_INVALID");
+  assert.ok(failure.suggestion && failure.suggestion.length > 0);
+  assert.ok((failure.nextActions?.length ?? 0) > 0);
 });
 
 function readSpecFixture() {
