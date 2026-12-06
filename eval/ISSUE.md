@@ -85,6 +85,27 @@ D 已提供：
 与 `packages/spec/fixtures/**` 完全解耦（`test/decoupling.test.ts` 会拦）。
 请不要把 eval 的 case 挪进 fixtures，也不要让 fixture 生成脚本覆盖 `eval/cases/`。
 
+### 5. 请求 Agent Agent：trace 记录真实 token / 可选平台费用（M1 指标需要）
+
+`eval/src/m1` 只从 `trace.jsonl` 的 `cost.llmTokens` 汇总 token，从 `platformCost` 汇总费用。
+当前 `apps/agent/src/director/loop.ts` 的 trace `cost` 用的是 `estimateToolCost`（预算估算），
+成功后的 `success.metrics.llmTokens` 没有写回 trace；这会让 M1 的 token 指标偏成“上限估计”。
+
+请求在 success 分支把实际 `success.metrics` 合并进 trace.cost（至少 `llmTokens` / `llmCalls` / `wallMs`），
+若平台返回费用则写 `platformCost`。eval 侧不改协议：字段存在就汇总，不存在就显式 n/a。
+
+### 6. 请求根 `package.json` / README：可选加一条 M1 命令
+
+本 worktree 只改 `eval/`，没有动根脚本。M1 采集现在用：
+
+```bash
+pnpm --filter @video/eval m1:collect -- --input=<run-dir> --case=m1-01
+```
+
+若需要一条根命令，可加 `"eval:m1": "pnpm --filter @video/eval m1:collect"`；
+根 README 的快速开始可补 `pnpm eval`（20 条）与 M1 采集的区分。
+
+
 ---
 
 ## 三、根 README 需要补一条

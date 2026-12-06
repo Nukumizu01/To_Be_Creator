@@ -8,7 +8,10 @@
  *     ≡ apps/agent/src/contracts.ts 的 z.infer 结果
  *   Recipe ≡ packages/spec/src/chapter.ts 的 Recipe（4 值）
  *   渲染层只认 2 值，降级映射见 lib/recipe.ts
+ *   Scene ≡ packages/spec 的 Scene（0.4.0，只 import type，不进浏览器产物）
  */
+
+import type { BeatType as SpecBeatType, Scene as SpecScene } from "@video/spec";
 
 /* ------------------------------------------------------------------ *
  * 对话阶段（apps/agent/src/schemas.ts）
@@ -164,6 +167,11 @@ export interface ShotImage {
   focalPoint?: { x: number; y: number };
 }
 
+/** Spec 0.4.0 的视觉契约：类型直接来自 @video/spec，前端不维护第二份。 */
+export type Scene = SpecScene;
+
+export type BeatType = SpecBeatType;
+
 export interface SpecShot {
   id: string;
   fromWord: number;
@@ -177,6 +185,16 @@ export interface SpecShot {
   image?: ShotImage;
   startFrame: number;
   durationInFrames: number;
+  /**
+   * 0.4.0 视觉契约；存在时是唯一视觉真相源，缺省时走 legacy recipe。
+   * 旧 Spec / 16:9 mock 可以没有它。
+   */
+  scene?: Scene;
+  /** 生成元数据：渲染器忽略，检视与评审使用。 */
+  intent?: string;
+  beatType?: BeatType;
+  visualClaim?: string;
+  textRole?: string;
   /** 出片实际使用的版式（M1 演示允许降级，见 lib/recipe.ts）。 */
   renderRecipe: RenderRecipe;
   /** 是否发生了降级；UI 必须显示“M1 暂不支持，已降级”。 */
@@ -225,15 +243,71 @@ export interface VideoSpecView {
 
 export type IssueSeverity = "info" | "warn" | "error";
 
+/** 评审阶段（design §10.2）：静帧门先于成片门。 */
+export type IssueStage = "still" | "video";
+
 export interface VerifyIssue {
   id: string;
   code: string;
   severity: IssueSeverity;
+  /** 缺省按成片阶段展示（旧接口没有这个字段）。 */
+  stage?: IssueStage;
+  /** 机检规则 id；与 issue.code 同源时只做展示。 */
+  rule?: string;
   message: string;
   shotId?: string;
+  layerId?: string;
   timeMs?: number;
   evidenceFrame?: number;
   suggestion?: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * storyboard（render.storyboard 的只读镜像，schemaVersion = storyboard@1）
+ * ------------------------------------------------------------------ */
+
+export interface StoryboardStillView {
+  /** 0–1；S1/S2/S3 = 0.10 / 0.50 / 0.85。 */
+  fraction: number;
+  /** 镜内相对帧。 */
+  frame: number;
+  /** render 侧落盘路径；前端不回写。 */
+  file: string;
+  /** 真实接口可直接给可访问 URL；mock 没有文件时按同一 SceneRenderer 现渲。 */
+  src?: string;
+}
+
+export interface StoryboardSceneIssueView {
+  code: string;
+  path: string;
+  message: string;
+}
+
+export interface StoryboardShotView {
+  shotId: string;
+  block: string;
+  durationInFrames: number;
+  stills: StoryboardStillView[];
+  anchorPct: number | null;
+  anchorPath?: string | null;
+  anchorLayers?: string[];
+  errors: StoryboardSceneIssueView[];
+  warnings: string[];
+  pass: boolean;
+}
+
+export interface StoryboardManifestView {
+  schemaVersion: string;
+  blockManifestVersion?: string;
+  chapterId: string;
+  fps: number;
+  size: { width: number; height: number };
+  durationInFrames: number;
+  /** 真实 manifest 是 sha256；mock 允许为空（前端不重算）。 */
+  propsHash?: string;
+  shots: StoryboardShotView[];
+  pass: boolean;
+  acceptedWithWarnings?: string[];
 }
 
 export interface CritiqueSummary {
@@ -351,6 +425,8 @@ export interface ThreadSnapshot {
   outline: Outline | null;
   spec: VideoSpecView | null;
   issues: VerifyIssue[];
+  /** 静帧门的只读产物；M1 只在 9:16 提供，缺失时视图显示空状态。 */
+  storyboard?: StoryboardManifestView | null;
   critique: CritiqueSummary | null;
   estimates: Estimates;
   renderProgress: number;

@@ -16,7 +16,7 @@ import { OUTLINE_SYSTEM, buildOutlineMessages } from "../llm/prompts/outline.js"
 import { callStructured } from "../llm/structured.js";
 import { OutlineDraftSchema } from "../schemas.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
-import { abort, errorMessage, getThreadId } from "./shared.js";
+import { abort, errorMessage, getThreadId, rethrowIfInsufficient } from "./shared.js";
 
 export function createOutlineNode(deps: AgentDeps) {
   return async (
@@ -96,6 +96,7 @@ export function createOutlineNode(deps: AgentDeps) {
         },
       };
     } catch (error) {
+      rethrowIfInsufficient(error);
       return {
         budget: {
           ...state.budget,

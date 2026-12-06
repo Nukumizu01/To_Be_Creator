@@ -9,6 +9,37 @@
 
 export * from "./types";
 export { verifyVideo, DEFAULT_OPTIONS, type VerifyOptions } from "./pipeline";
+export { verifyStills, verifyStillsAsync } from "./stills/gate";
+export {
+  DEFAULT_STILL_RULE_OPTIONS,
+  archetypeRepeatRule,
+  captionDuplicationRule,
+  dataIntegrityRule,
+  normalizeStillText,
+  overflowRule,
+  revealLateRule,
+  textSimilarity,
+  visualAnchorRule,
+  type StillRuleOptions,
+  type StillRuleShot,
+} from "./stills/rules";
+export {
+  STILL_SCHEMA_VERSION,
+  STILLS_PER_SHOT,
+  type StillDataClaim,
+  type StillFinding,
+  type StillGateEvidence,
+  type StillGateResult,
+  type StillMetrics,
+  type StillNextAction,
+  type StillShotMeta,
+  type StoryboardManifestRecord,
+  type StoryboardSceneIssue,
+  type StoryboardShotRecord,
+  type StoryboardStillRecord,
+  type VerifyStillsInput,
+  type VerifyStillsOptions,
+} from "./stills/types";
 export {
   verifyRun,
   createVerifyRun,

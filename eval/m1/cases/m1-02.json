@@ -1,0 +1,46 @@
+{
+  "id": "m1-02",
+  "title": "为什么一天不是二十四小时",
+  "kind": "numeric",
+  "input": "一天明明有二十四小时，为什么天文学家说地球自转一圈不到二十四小时？",
+  "brief": {
+    "targetSeconds": 80,
+    "audience": "对时间与天文感兴趣的普通观众",
+    "tone": "解释型科普",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "durationSec": { "min": 60, "max": 90 },
+  "beats": [
+    { "type": "hook", "intent": "一天二十四小时并不等于自转一圈", "block": "hero-statement" },
+    { "type": "claim", "intent": "恒星日比太阳日短约四分钟", "block": "hero-statement" },
+    { "type": "evidence", "intent": "恒星日约二十三小时五十六分", "block": "data-chart" },
+    { "type": "mechanism", "intent": "地球公转让太阳每天多走一点", "block": "split-compare" },
+    { "type": "contrast", "intent": "恒星日与太阳日的差别", "block": "stat-slam" },
+    { "type": "payoff", "intent": "二十四小时是太阳日，不是自转周期", "block": "hero-statement" }
+  ],
+  "requiredBlocks": ["hero-statement", "data-chart", "split-compare", "stat-slam"],
+  "evidence": [
+    {
+      "claim": "一个恒星日约二十三小时五十六分四点零九秒",
+      "values": [23.93447],
+      "unit": "小时",
+      "source": "IAU / IERS 恒星日定义",
+      "license": "public-domain（定义与测量约定，可自由引用）"
+    },
+    {
+      "claim": "一个平太阳日约定为二十四小时",
+      "values": [24],
+      "unit": "小时",
+      "source": "国际时间计量约定",
+      "license": "public-domain（定义值，可自由引用）"
+    }
+  ],
+  "assets": {
+    "images": [],
+    "bgm": null,
+    "license": "M1 不使用外部图片与 BGM；只使用公开定义与自有文案，无第三方素材"
+  },
+  "acceptance": { "requireAllBeats": true, "minShots": 6, "maxShots": 40 },
+  "notes": "chart 的数值必须来自 evidence；恒星日与太阳日的差值可由两个定义直接复算。"
+}

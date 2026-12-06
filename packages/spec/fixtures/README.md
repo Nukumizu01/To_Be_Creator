@@ -17,17 +17,19 @@ Spec 样本由 `scripts/gen-fixtures.ts` 生成（确定性 PRNG，同 seed 同�
 
 | 文件 | 章节 | 段 | 字 | 镜头 | 时长 | 帧 | contentHash |
 |---|---|---|---|---|---|---|---|
-| `spec-1ch-60s.json` | 1 | 14 | 241 | 21 | 60,000ms | 1,800 | `sha256:bfac3efb4a8baa8d…` |
-| `spec-3ch-3min.json` | 3 | 44 | 764 | 64 | 180,000ms | 5,400 | `sha256:af956a75010629b5…` |
-| `spec-8ch-10min.json` | 8 | 136 | 2379 | 213 | 600,000ms | 18,000 | `sha256:c64b903855ff3032…` |
+| `spec-1ch-60s.json` | 1 | 14 | 241 | 21 | 60,000ms | 1,800 | `sha256:f512a4c914d9b676…` |
+| `spec-3ch-3min.json` | 3 | 44 | 764 | 64 | 180,000ms | 5,400 | `sha256:d8ead7c090db6e62…` |
+| `spec-8ch-10min.json` | 8 | 136 | 2379 | 213 | 600,000ms | 18,000 | `sha256:e3a738a5d03a1229…` |
+| `spec-scene-60s.json` | 1 | 14 | 241 | 21 | 60,000ms | 1,800 | `sha256:dd114915a6af1f11…` |
 
-共同假设：32kHz 单声道、30fps、1080×1920、`status: "timed"`、采样点全为整数。
+共同假设：32kHz 单声道、30fps、1080×1920、`status: "timed"`、采样点全为整数、`schemaVersion: "0.4.0"`。
 
 用途：
 
 - **60s / 1 章**：模板冒烟、单章端到端（M1）
 - **3min / 3 章**：跨章一致性、章节独立缓存
 - **10min / 8 章**：预算上限（213 镜 ≤ 240）、长视频渲染
+- **Scene 60s / 1 章**：`shots[].scene` 冒烟，覆盖 M1 6 个 block（`hero-statement` / `stat-slam` / `split-compare` / `list-reveal` / `data-chart` / `title-card`）与 4 个生成元数据字段；无 scene 的三个旧样本继续验证 legacy 路径。
 
 ## 2. 坏样本（`invalid/`）
 
@@ -42,6 +44,18 @@ Spec 样本由 `scripts/gen-fixtures.ts` 生成（确定性 PRNG，同 seed 同�
 | `identity-3-frame-sum.json` | 3 | 首章末镜 `durationInFrames += 12` | `IDENTITY_3_FRAME_SUM` @ `$.chapters[0].shots` |
 | `identity-4-shot-gap.json` | 4 | `shots[1].durationInFrames -= 15`、`shots[2].durationInFrames += 15`（Σ 帧不变） | `IDENTITY_4_SHOT_GAP` @ `$.chapters[0].shots[2].startFrame`、`$.chapters[0].shots[3].startFrame` |
 | `identity-5-shot-start-off-word.json` | 5 | `shots[0].durationInFrames += 1`、`shots[1].startFrame += 1`、`shots[1].durationInFrames -= 1`（Σ 帧、相邻关系都不变） | `IDENTITY_5_SHOT_NOT_ON_WORD` @ `$.chapters[0].shots[1].startFrame` |
+
+### 2.1 Scene 坏样本（结构规则，不属于五条恒等式）
+
+从 `spec-scene-60s.json` 深拷贝，只改一处。
+
+| 文件 | 规则 | 改了什么 | 观察到的错误 |
+|---|---|---|---|
+| `scene-text-only.json` | 至少 1 个非文字层 | 把首镜 scene 换成单个 text 层 | `SCENE_TEXT_ONLY` @ `$.chapters[0].shots[0].scene.layers` |
+| `scene-atword-out-of-range.json` | `atWord` 落在本镜词区间 | `scene.layers[0].motion.atWord = toWord + 1` | `SCENE_ATWORD_OUT_OF_RANGE` @ `...scene.layers[0].motion.atWord` |
+| `scene-unknown-archetype.json` | 10 个 block 枚举 | `scene.archetype = "timeline"` | `SCHEMA_INVALID_VALUE` @ `$.chapters[0].shots[0].scene.archetype` |
+
+> Spec 只做结构校验：text-only 与 atWord 越界。面积 ≥6% 的合格锚点由 Agent / Render / Verify 执行。
 
 ### 为什么这些改法不会连带触发别的恒等式
 

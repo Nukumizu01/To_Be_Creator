@@ -44,6 +44,8 @@ export interface CreateAgentOptions {
   voice?: Voice;
   sampleRate?: number;
   creditPricing?: CreditPricing;
+  m1Demo?: boolean;
+  renderScale?: number;
   now?: () => number;
 }
 
@@ -81,6 +83,14 @@ export class AgentRuntime {
       threadId: input.threadId,
       resume: parseRenderResume(input.resume),
     });
+  }
+
+  /**
+   * 余额不足后继续：checkpoint 停在失败节点之前（异常没有被节点吞掉），
+   * 这里从该边界继续执行同一个节点。
+   */
+  async continue(threadId: string): Promise<AgentRunResult> {
+    return this.execute(threadIdOrThrow(threadId), null);
   }
 
   getSpec(specId: string): VideoSpec | undefined {
@@ -137,7 +147,7 @@ export class AgentRuntime {
   }
 }
 
-export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
+export function createAgentDeps(options: CreateAgentOptions = {}): AgentDeps {
   const assetDir = options.assetDir ?? join(tmpdir(), "video-agent-assets");
   const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
   const voice = options.voice ?? { ...DEFAULT_VOICE };
@@ -152,7 +162,7 @@ export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
     goodVido: (options.tools?.goodVido ?? new FakeCreativeBriefTool()) as CreativeBriefTool,
   };
 
-  const deps: AgentDeps = {
+  return {
     model: options.model ?? requireChatModelFromEnv(),
     ledger: options.ledger ?? new MockLedger(),
     tools,
@@ -161,9 +171,14 @@ export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
     sampleRate,
     pcmCache: new Map<string, Int16Array>(),
     validatedSpecs: new Map<string, VideoSpec>(),
+    ...(options.m1Demo !== undefined ? { m1Demo: options.m1Demo } : {}),
+    ...(options.renderScale !== undefined ? { renderScale: options.renderScale } : {}),
     ...(options.creditPricing ? { creditPricing: options.creditPricing } : {}),
     ...(options.now ? { now: options.now } : {}),
   };
+}
 
+export function createAgent(options: CreateAgentOptions = {}): AgentRuntime {
+  const deps = createAgentDeps(options);
   return new AgentRuntime(deps);
 }

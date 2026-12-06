@@ -168,6 +168,13 @@ export class MockLedger implements Ledger {
     return this.balance;
   }
 
+  /** 本地充值（M1 /billing/topup 用）；不写 usage event，不算消费。 */
+  grant(credits: number): number {
+    if (!Number.isFinite(credits) || credits <= 0) throw new Error(`充值积分必须为正数：${credits}`);
+    this.balance = roundCredits(this.balance + credits);
+    return this.balance;
+  }
+
   /** 测试/看板用：唯一扣费次数（不是调用次数）。 */
   get chargeCount(): number {
     return this.events.filter((event) => event.reason === "llm").length;

@@ -120,7 +120,7 @@ const BUNDLE_FILES = [
   "src/defaults.ts",
   "src/styles.css",
 ];
-const BUNDLE_DIRS = ["src/components", "src/recipes", "src/compositions", "src/text"];
+const BUNDLE_DIRS = ["src/components", "src/recipes", "src/compositions", "src/text", "src/kit"];
 
 export function sourceKey(root = packageRoot(), publicDir = path.join(root, "public")): string {
   const hash = createHash("sha256");

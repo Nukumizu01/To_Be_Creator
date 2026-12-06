@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { FontGate } from "../components/FontGate";
+import { SceneRenderer } from "../kit/SceneRenderer";
 import { resolveTheme } from "../theme";
 import type { ShotSceneProps } from "../types";
 import { Keyword } from "../recipes/keyword";
@@ -24,12 +25,16 @@ export const ShotScene: React.FC<ShotSceneProps> = (props) => {
   return (
     <AbsoluteFill style={{ backgroundColor: tokens.colors.bg, fontFamily: tokens.fontFamily }}>
       <FontGate>
-        <Recipe
-          shot={shot}
-          tokens={tokens}
-          size={size}
-          chapterDurationInFrames={props.chapterDurationInFrames}
-        />
+        {shot.scene ? (
+          <SceneRenderer shot={shot} scene={shot.scene} tokens={tokens} size={size} />
+        ) : (
+          <Recipe
+            shot={shot}
+            tokens={tokens}
+            size={size}
+            chapterDurationInFrames={props.chapterDurationInFrames}
+          />
+        )}
       </FontGate>
     </AbsoluteFill>
   );

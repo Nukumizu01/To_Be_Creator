@@ -8,6 +8,18 @@ importers:
 
   .:
     devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@video/render':
+        specifier: workspace:*
+        version: link:packages/render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:packages/spec
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -20,12 +32,21 @@ importers:
       '@langchain/langgraph':
         specifier: 1.7.5
         version: 1.7.5(@langchain/core@1.5.1(ws@8.21.0))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod@4.6.7)
+      '@video/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@video/spec':
         specifier: workspace:*
         version: link:../../packages/spec
       '@video/tts':
         specifier: workspace:*
         version: link:../../packages/tts
+      '@video/verify':
+        specifier: workspace:*
+        version: link:../../packages/verify
+      '@video/worker':
+        specifier: workspace:*
+        version: link:../../services/worker
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -42,6 +63,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@remotion/player':
+        specifier: 4.0.547
+        version: 4.0.547(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@video/render':
         specifier: workspace:*
         version: link:../../packages/render
@@ -196,9 +220,35 @@ importers:
         version: 5.9.3
 
   packages/verify:
+    dependencies:
+      '@video/render':
+        specifier: workspace:*
+        version: link:../render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:../spec
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  services/worker:
+    dependencies:
+      '@video/render':
+        specifier: workspace:*
+        version: link:../../packages/render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
         version: 22.20.7
       tsx:
         specifier: ^4.20.0

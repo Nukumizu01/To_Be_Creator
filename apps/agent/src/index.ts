@@ -93,7 +93,9 @@ export {
   StructuredOutputError,
   LlmHttpError,
   LlmOutputError,
+  buildOpenCodeGoHeaders,
   createChatModelFromEnv,
+  isOpenCodeGoEnv,
   isRecoverableLlmError,
   requireChatModelFromEnv,
   type ChatCompletionRequest,
@@ -151,6 +153,7 @@ export { buildAgentGraph, type AgentGraph } from "./graph.js";
 export {
   AgentRuntime,
   createAgent,
+  createAgentDeps,
   type AgentRunResult,
   type CreateAgentOptions,
 } from "./runtime.js";
@@ -162,6 +165,7 @@ export {
   afterIntake,
   afterOutline,
   afterResolve,
+  afterRender,
   afterScript,
   afterShots,
   afterSplit,
@@ -177,12 +181,19 @@ export {
 } from "./state.js";
 export type { AgentDeps, AgentTools } from "./deps.js";
 
+export * from "./director/index.js";
+export * from "./generation/index.js";
+
 export {
   FakeAlignTool,
   FakeCreativeBriefTool,
   FakeRenderTool,
   FakeTtsTool,
   FakeVerifyTool,
+  HttpAlignTool,
+  QueueRenderTool,
+  RuntimeTtsTool,
+  RuntimeVerifyTool,
   type AlignChecks,
   type AlignRequest,
   type AlignResult,

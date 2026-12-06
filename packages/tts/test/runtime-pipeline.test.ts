@@ -49,6 +49,7 @@ test("一条 chapter：split → synth → trim → concat，账本闭合、wav 
 
     assert.equal(result.segments.length, 2);
     assert.equal(result.synthCalls, 2);
+    assert.equal(result.fragmentCount, 2);
     assert.equal(result.segmentCacheHits, 0);
     assert.equal(result.httpCalls, 2);
     assert.equal(result.durationSamples, result.pcm.length);
@@ -90,6 +91,7 @@ test("章缓存命中：第二次 0 次 HTTP，0 次合成", async () => {
     assert.equal(server.requests.length, callsAfterFirst);
     assert.equal(second.httpCalls, 0);
     assert.equal(second.synthCalls, 0);
+    assert.equal(second.fragmentCount, 0);
     assert.equal(second.chapterKey, first.chapterKey);
     assert.deepEqual(second.pcm, first.pcm);
     assert.deepEqual(second.segments, first.segments);
@@ -117,6 +119,7 @@ test("删掉章缓存后仍命中段缓存：0 次 HTTP，重拼账本一致", a
     assert.equal(server.requests.length, callsBefore);
     assert.equal(second.httpCalls, 0);
     assert.equal(second.synthCalls, 0);
+    assert.equal(second.fragmentCount, 0);
     assert.equal(second.segmentCacheHits, 2);
     assert.deepEqual(second.segments, first.segments);
     assert.deepEqual(second.pcm, first.pcm);
@@ -146,6 +149,7 @@ test("只跑 dirty：改第 2 句只合成 s002", async () => {
     );
 
     assert.equal(changed.synthCalls, 1);
+    assert.equal(changed.fragmentCount, 1);
     assert.equal(changed.segmentCacheHits, 1);
     assert.equal(changed.httpCalls, 1);
     assert.deepEqual(changed.dirtySegmentIds, ["s002"]);
@@ -184,6 +188,7 @@ test("55 段：Σ(end-start+pause) === durationSamples === pcm.length，误差 0
 
     // 同一句重复 55 次是同一个 segmentKey：只进一次 GPU。
     assert.equal(result.synthCalls, 1);
+    assert.equal(result.fragmentCount, 1);
     assert.equal(result.httpCalls, 1);
   } finally {
     await server.close();

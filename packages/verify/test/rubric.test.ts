@@ -53,6 +53,7 @@ function issue(id: string, rule: Issue["rule"], severity: Issue["severity"], tim
     videoId: "v1",
     chapterId: "ch01",
     shotId: "sh001",
+    stage: "video",
     timeMs,
     severity,
     rule,

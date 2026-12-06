@@ -13,7 +13,11 @@ const DEFAULT_DATA_ROOT = "D:\\Soft\\GPT-SoVITS";
 
 /** GPT-SoVITS 引擎目录（api_v2.py / runtime / 权重）。 */
 export function engineRoot(): string {
-  return process.env["GSV_ENGINE_ROOT"]?.trim() || DEFAULT_ENGINE_ROOT;
+  return (
+    process.env["GSV_ROOT"]?.trim() ||
+    process.env["GSV_ENGINE_ROOT"]?.trim() ||
+    DEFAULT_ENGINE_ROOT
+  );
 }
 
 /** 角色资料目录（流萤参考音频 / DATA/SliverWolf）。 */

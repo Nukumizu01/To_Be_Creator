@@ -103,3 +103,181 @@ applyM1DemoSubstitution(spec)
 **集成状态（integration/m1）**：已解决。G 删除自写映射，改从
 `@video/render/m1-demo` 导入 `m1RenderRecipe`；D 将该纯函数作为唯一映射表
 （`data-viz → keyword`，`code-demo → talking-card`）。跨端逐镜头校验通过。
+
+---
+
+## 7. 视觉 DSL v0.1 跨目录请求（2026-12-04，待评审）
+
+设计草案：`packages/render/docs/visual-dsl-v0.1.md`。
+目标：镜头从「标题 + bullets」升级为「版式 + 图层 + 运动预设 + 转场」，
+模型只写语义与词锚点，帧仍由代码派生。以下改动在 `packages/render` 之外，
+按铁律 5 只记录、不直接改。
+
+### 7.1 地基 Agent：`packages/spec` 增加可选 `shots[].scene`
+
+- `ShotSchema` 增 `scene?: SceneSchema`（`strictObject`，枚举，图层 1–12）。
+- `schemaVersion` 建议 `0.4.0`；旧 Spec（无 scene）保持合法，走 legacy 路径。
+- `migrate.ts` 增加 `0.3.x → 0.4.0` 恒等迁移。
+- `scripts/build-schema.ts` 重新生成 JSON Schema。
+- fixtures：+1 个含 scene 的 valid；+2 个 invalid（必有槽位缺失、`atWord` 越界）。
+- 五条恒等式不变；scene 不参与时间计算。
+
+### 7.2 Agent Agent：shots 输出 `scene`
+
+- `ShotDraftSchema` 增可选 `scene`；prompt 增「版式 / 运动 / 转场」三份目录。
+- 新增 `finalizeScene`：补 id/z/role、clamp `atWord`、槽位校验、图层/文本上限。
+- 预算新增 `maxLayersPerShot = 12`、`maxSceneChars = 4000`；`maxShots/maxLlmCalls` 不变。
+- `fix` 白名单可含 `scene.*`，但仍禁止写帧、毫秒、`atWord` 以外的任何时间字段。
+- 非法 scene 不静默转旧版式；`scene` 缺失才走 legacy。
+
+### 7.3 评审 Agent：新增动效检查
+
+- 连续 > 2s 无像素变化（采样）→ Issue。
+- 文本溢出 / 最小字号仍放不下 → Issue（与 `verify:overflow` 同口径）。
+- 同一章相同 archetype 连续 > 3 次 → 版式单一 Issue。
+- 切点节奏：镜头 0.8–8s（口播 12s）、信息增量 1.5–3s。
+- Issue 增加可选 `layerId`。
+
+### 7.4 前端 Agent：预览必须与出片同引擎
+
+- 预览用同一个 `SceneRenderer`；不要自写版式映射。
+- 转场预览按 bridge 计划播放，不能用 CSS transition 模拟（会与出片不一致）。
+- M1 的 `applyM1DemoSubstitution` 继续保留，P1 完成后两端一起删。
+
+### 7.5 文档 owner：合并进总设计
+
+`docs/` 当前只读，本设计未直接改。建议评审通过后：
+
+- `docs/design-v1.0.md` §9 增加「视觉 DSL / 场景图」小节并链接本文；
+- §13 把 `theme.motion` 从 `string` 改为对象（preset + intensity + texture）；
+- `docs/spec-contract-v0.2.md` 重写为 v0.4 时纳入 `SceneSchema`。
+
+### 7.6 视觉模块化 v0.2 原型已落地（2026-12-04）
+
+设计：`packages/render/docs/visual-modules-v0.2.md`。
+
+**已在 `packages/render` 内完成（不改外部契约）：**
+
+- `src/kit/`：Scene 类型 + zod、12 运动、4 版式 × 2 画幅槽位、注册表 / 校验 / Skill 生成、
+  text / shape / icon / chart / image 图层、4 背景母题、入镜转场；
+- `src/kit/demo.ts`：4 镜演示（金句 / 数字 / 对比 / 清单）；
+- `cli/kit.ts`：`list / describe / validate / skill / stills / video / caption`（支持 `--film` / `--highlight`）；
+- `ShotProps.scene?` 与 `ShotScene` 分支：旧 recipe 路径不变；
+- 32s / 8 镜预期效果样片（`--film`）+ 全量 55 项测试。
+
+**验收命令：**
+
+```bash
+pnpm --filter @video/render typecheck
+pnpm --filter @video/render test
+pnpm --filter @video/render kit -- validate
+pnpm --filter @video/render kit -- stills
+pnpm --filter @video/render kit -- video
+```
+
+**仍需外部 owner 处理（优先级从高到低）：**
+
+1. `packages/spec`：`shots[].scene`（0.4.0）+ `atWord → atFrame` 由 `resolve` 派生；
+2. `apps/agent`：`ShotDraftSchema.scene`、`finalizeScene`、shots prompt 加载 `kit -- skill` 产物；
+3. `packages/verify`：连续无像素变化 / 同 archetype 连续 / 溢出；
+4. `apps/web`：预览复用 `SceneRenderer`，不要自写版式映射；
+5. `docs/`：把 `visual-modules-v0.2.md` 合并进总设计 §9 / §13。
+
+### 7.7 字幕高亮粒度（2026-12-04）
+
+`packages/render` 已实现 `theme.caption.highlight`：
+
+```ts
+highlight?: "char" | "phrase" | "line" | "none"; // 缺省 char，旧行为不变
+```
+
+- `char`：逐字（旧默认）；`phrase`：标点 / 最多 4 字一组；`line`：整行；`none`：不高亮；
+- 分组只发生在显示层（`src/text/highlight.ts`），**不改** `measurement.words[]`；
+- kit 样片默认 `phrase`；`kit -- caption` 出四模式同帧对比；
+- `specToProps` 已做 0.4 前向兼容读取，但 `@video/spec` 的 strict schema 还需要正式加字段：
+  `theme.caption.highlight`（建议随 scene 一起进 0.4.0）；
+- `docs/design-v1.0.md` §13 的品牌套件表可加一行「字幕高亮粒度」。
+
+---
+
+## 8. M1 渲染交付与跨目录请求（2026-12-05）
+
+渲染侧已完成：6 个 M1 block、`shots[].scene → 物理 props` 适配、视觉锚点几何校验、
+`kit -- storyboard`（每镜 3 still + manifest）、`kit -- video` 出片门。
+以下改动不在 `packages/render`，按铁律 5 只记录。
+
+### 8.1 地基 Agent（packages/spec）
+
+- 已合入 0.4.0 SceneSchema；渲染侧已改为**唯一 schema 来源**，本地不再复制字段表。
+- 请求：`SceneSchema` 的 `MotionSchema` 保持“只有 atWord、没有 atFrame/ms”的约束；
+  若未来加 `exitAtWord`，需同步通知渲染/评审。
+- 请求：fixtures 里的 scene 例子最好都满足视觉锚点（当前 `spec-scene-60s.json` 的
+  split/list 样例只有细线/文字，`kit -- validate` 会判空镜；不影响 spec schema）。
+
+### 8.2 Agent Agent（apps/agent）
+
+- 请求：M1 只允许注册 6 个 block：`hero-statement / stat-slam / split-compare /
+  list-reveal / data-chart / title-card`；`process / diagram / image-focus / quote`
+  在 M2 前不要生成（渲染侧会 `SCENE_BLOCK_NOT_IMPLEMENTED`）。
+- 请求：`scenePlan` 输出 `shot.scene` 时直接使用 `@video/spec` 的 Scene 字段；
+  不要写 `atFrame / startFrame / durationInFrames / ms / samples / assetId`。
+- 请求：block 目录 / 槽位 / anchorSlots / 推荐运动以 `kit -- skill` 的产物为准，
+  不要手写第二份清单。
+- 请求：`render.storyboard` / `render.video` 的 Gate 以 `storyboard.json` 为准：
+  `pass === true` + `propsHash` 一致 + 每镜 3 still 都存在。
+
+### 8.3 评审 Agent（packages/verify）
+
+- 可直接复用 `@video/render` 的导出，避免第三份规则：
+  - `validateScene(scene, { durationInFrames, words })`：schema/slots/overflow/anchor；
+  - `checkAnchor(scene)`：single / chart / image / group / 纯文字；
+  - `verifyStoryboard(manifest, props, { fileExists })`：出片门检查。
+- 请求：Issue 的 `rule` 与渲染侧 code 对齐：`SCENE_TEXT_ONLY` / `SCENE_NO_ANCHOR` /
+  `SCENE_TEXT_OVERFLOW` / `SCENE_BLOCK_NOT_IMPLEMENTED`；路径定位到 `scene.layers[i]`。
+- 请求：M1 只校 9:16 × 1080p；16:9 的 golden 放 M2。
+
+### 8.4 前端 Agent（apps/web）
+
+- 请求：预览必须复用 `SceneRenderer` + 同一份物理 props（`ShotProps.scene`，
+  `motion.atFrame`，`image.src`），不要自己写 block 映射或 CSS 动画。
+- 请求：不要自己把 Spec Scene 的 `atWord` 换成帧；只调用 `@video/render` 的
+  `specToProps()` / `sceneToProps()`。
+- 请求：显示 storyboard 时读取 `out/kit/storyboard/storyboard.json` 的
+  `anchorPct / anchorPath / errors / pass`，不要另算一套。
+
+### 8.5 文档 owner（docs/）
+
+- 已在 `packages/render/README.md` 记录 M1 6 block、锚点阈值、storyboard manifest schema；
+  建议 `docs/design-v1.0.md` §9.5 补一句：出片门以 `storyboard.json` 为准。
+
+---
+
+## 9. 渲染中止 / 超时（2026-12-06）
+
+`packages/render` 已给 `renderShotStill / renderShotFile / renderChapter / runProject` 加
+`AbortSignal`，CLI 支持 `--timeout-ms` / `--timeout`（秒）。以下跨目录要求只记录，不直接改。
+
+### 9.1 Agent Agent（apps/agent）
+
+- 请求：`render.storyboard` / `render.video` 工具入参增加可选 `timeoutMs`，并转换成
+  `AbortSignal.timeout(timeoutMs)` 传给 `@video/render`；不要只返回 TIMEOUT 而不传 signal。
+- 请求：工具结果区分 `ABORTED` / `TIMEOUT`，不要混进普通 `INTERNAL`；中止后不要复用
+  半成品 manifest，也不要自行写 `pass=true`。
+- 请求：Agent 预算里的 `maxWallTimeMin` 与工具超时要一致，避免外层先超时、内层继续写产物。
+
+### 9.2 评审 Agent（packages/verify）
+
+- 请求：`verify.stills` / `render.video` 的 Gate 读取 `RenderAbortError.toJSON()` 的
+  `code / stage / shotId / output`，按 `ABORTED`（用户取消）与 `TIMEOUT`（预算/超时）分别记录。
+- 请求：storyboard manifest 不存在或 `pass !== true` 时不得放行渲染，不能因为旧 manifest
+  仍在就继续。
+
+### 9.3 前端 Agent（apps/web）
+
+- 请求：预览 / 导出请求取消时把浏览器 `AbortSignal` 透传到服务端渲染工具；不要只关 UI。
+- 请求：显示中止原因时使用结构化 `ABORTED` / `TIMEOUT`，不要展示“未知错误”。
+
+### 9.4 文档 owner（docs/）
+
+- 建议在 `docs/agent-runtime-v1.0.md` 的工具契约里补：`render.storyboard` /
+  `render.video` 支持 `timeoutMs` 与 AbortSignal，超时后不得产生可被下次复用的 manifest。

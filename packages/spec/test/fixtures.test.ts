@@ -18,6 +18,7 @@ const EXPECTED: Record<string, { durationMs: number; chapters: number; totalFram
   "spec-1ch-60s.json": { durationMs: 60_000, chapters: 1, totalFrames: 1800 },
   "spec-3ch-3min.json": { durationMs: 180_000, chapters: 3, totalFrames: 5400 },
   "spec-8ch-10min.json": { durationMs: 600_000, chapters: 8, totalFrames: 18_000 },
+  "spec-scene-60s.json": { durationMs: 60_000, chapters: 1, totalFrames: 1800 },
 };
 
 function totalSamples(chapter: Chapter): number {
@@ -38,7 +39,7 @@ for (const file of listValid()) {
     const expected = EXPECTED[file];
     assert.ok(expected, `未登记期望值的 fixture：${file}`);
 
-    assert.equal(spec.schemaVersion, "0.3.0");
+    assert.equal(spec.schemaVersion, "0.4.0");
     assert.equal(spec.status, "timed");
     assert.equal(spec.chapters.length, expected.chapters);
 
@@ -126,9 +127,52 @@ for (const file of listValid()) {
   });
 }
 
-test("fixtures：三个合法样本覆盖 60s / 3min / 10min 三档", () => {
+test("fixtures：四个合法样本覆盖 60s / 3min / 10min / Scene 四档", () => {
   const files = listValid();
-  assert.deepEqual(files, ["spec-1ch-60s.json", "spec-3ch-3min.json", "spec-8ch-10min.json"]);
+  assert.deepEqual(files, [
+    "spec-1ch-60s.json",
+    "spec-3ch-3min.json",
+    "spec-8ch-10min.json",
+    "spec-scene-60s.json",
+  ]);
+});
+
+test("fixtures：Scene 样本覆盖 M1 全部 6 个 block，且每镜都有非文字层", () => {
+  const spec = parseSpec(loadValid("spec-scene-60s.json"));
+  const archetypes = new Set(
+    spec.chapters.flatMap((chapter) => chapter.shots.map((shot) => shot.scene?.archetype)),
+  );
+  assert.deepEqual([...archetypes].sort(), [
+    "data-chart",
+    "hero-statement",
+    "list-reveal",
+    "split-compare",
+    "stat-slam",
+    "title-card",
+  ]);
+
+  for (const chapter of spec.chapters) {
+    for (const shot of chapter.shots) {
+      assert.ok(shot.scene, `${shot.id} 缺 scene`);
+      assert.ok(shot.scene.layers.some((layer) => layer.kind !== "text"), `${shot.id} 是纯文字`);
+      assert.ok(shot.intent && shot.visualClaim && shot.textRole && shot.beatType);
+      for (const layer of shot.scene.layers) {
+        assert.equal("atFrame" in layer.motion, false, `${shot.id}/${layer.id} 写入了 atFrame`);
+        if (layer.motion.atWord !== undefined) {
+          assert.ok(layer.motion.atWord >= shot.fromWord && layer.motion.atWord <= shot.toWord);
+        }
+      }
+    }
+  }
+});
+
+test("fixtures：无 scene 的旧样本仍然合法（0.3 形态向后兼容）", () => {
+  const spec = parseSpec(loadValid("spec-1ch-60s.json"));
+  for (const chapter of spec.chapters) {
+    for (const shot of chapter.shots) {
+      assert.equal(shot.scene, undefined);
+    }
+  }
 });
 
 test("fixtures：10 分钟样本的镜头数仍在预算内（≤240）", () => {

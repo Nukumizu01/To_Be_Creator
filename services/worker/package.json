@@ -1,0 +1,29 @@
+{
+  "name": "@video/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "M1 本地渲染队列：SQLite job 表 + 单 worker + 渲染子进程 + webhook resume",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./jobs": "./src/jobs.ts"
+  },
+  "scripts": {
+    "worker": "tsx src/worker.ts",
+    "render:job": "tsx src/render-child.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test test/jobs.test.ts",
+    "clean": "node -e \"require('node:fs').rmSync('.data',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@video/render": "workspace:*",
+    "@video/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -2,7 +2,7 @@
  * 真实一句 SilverWolf 合成（v2Pro 验收用）。
  *
  * 前置：用仓库配置启动：
- *   pnpm --filter @video/tts gsv:serve -- silverwolf 9880
+ *   pnpm --filter @video/tts gsv:serve silverwolf 9880
  *
  * 用法：
  *   pnpm --filter @video/tts smoke:silverwolf
@@ -90,6 +90,7 @@ const summary = {
   })),
   firstRun: {
     synthCalls: first.synthCalls,
+    fragmentCount: first.fragmentCount,
     httpCalls: firstHttpCalls,
     synthElapsedMs: first.synthElapsedMs,
     elapsedMs: first.elapsedMs,

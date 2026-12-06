@@ -195,3 +195,208 @@ repo 配置保持干净，`configHash` 仍按 repo 文件计算。启动握手�
 
 **集成验证（integration/m1）**：`data-viz → keyword`、`code-demo → talking-card` 两端一致；
 预览字段 `shot.renderRecipe` 与出片 `applyM1DemoSubstitution` 的 `to` 对 12 个镜头逐一相等。
+
+---
+
+## J 运行时集成（feat/j-runtime）
+
+### J-1. `packages/render/src/m1-demo.ts` 相对导入缺少 `.js`（已改）
+
+`import type { Recipe } from "./types"` 在 NodeNext/跨包消费时无法解析。改为 `./types.js`；
+只改导入后缀，不涉及映射逻辑。否则 `@video/render/m1-demo` 无法被 apps/agent 直接引用。
+
+### J-2. `packages/verify` evidenceDir 被按 evidencePath 校验（已改）
+
+`verifyVideo()` 把 `evidence/<videoId>` 目录传给 `toRelativeEvidencePath()`，后者要求
+`evidence/<videoId>/<file>` 三段，导致任意非空 outDir 都报 `VERIFY_FAILED`。
+改为相对路径 + `isSafeEvidenceDir()` 校验；`issue.evidencePath` 仍走严格三段校验。
+这让 `verify.run` 在 API worker 回调里可用；42 项 verify 测试仍全绿。
+
+### J-3. apps/agent 的 build 与 runtime 共享 tsconfig
+
+server / 真实 tools 需要 import `@video/render`、`@video/verify`、`@video/worker` 的源码或
+dist；`tsconfig.json` 改为 Bundler + paths（typecheck），`tsconfig.build.json` 仍按 NodeNext
+产出 dist。运行 server 用 `tsx`，不依赖先 build agent。
+
+---
+
+## 地基 Agent（feat/m1-spec04）：Spec 0.4.0 已落地
+
+**状态（2026-12-05）**：`packages/spec` 已实现 `schemaVersion = "0.4.0"`，`shots[].scene` 成为唯一视觉真相源；
+五条恒等式不变，scene 不参与时间计算；旧 Spec 无 scene 仍合法。
+以下改动在其它目录，按铁律 5 只记录，未直接修改。
+
+### S-1. 渲染 Agent：Scene 类型与校验改为从 `@video/spec` 导入
+
+**现状**：`packages/render/src/kit/schema.ts` 维护了一份本地 `SceneSchema`，且：
+- `ARCHETYPES` 只有 4 个；
+- `MotionSpec` 用 `atFrame` / `exitAtFrame` / `stagger.stepFrames`；
+- `ImageLayer` 用 `src` 而不是 `assetId`。
+
+**建议改动**：
+
+1. 删除本地 Scene 字段表，改为 `import { SceneSchema, SCENE_ARCHETYPES, M1_SCENE_ARCHETYPES,
+   M2_SCENE_ARCHETYPES, MOTION_PRESETS, ... } from "@video/spec"`；`packages/render` 已依赖
+   `@video/spec`（dev），生产构建按 workspace 依赖处理。
+2. `ARCHETYPES` 扩到 10 个；M1 渲染 6 个：`hero-statement / stat-slam / split-compare /
+   list-reveal / data-chart / title-card`；`process / diagram / image-focus / quote` 在 M2 实现。
+3. 适配器负责 `atWord → atFrame`：`atWord` 是**章内绝对词下标**，换算成镜内相对帧；
+   渲染内部仍只认 `atFrame`，但**不许**把 `atFrame` 写回 spec。
+4. `ImageLayer.assetId` 在适配层经 `AssetResolver` 换成 `src`；渲染层不实现存储。
+5. 删除 `stagger.stepFrames` 的 spec 入口；延迟帧由代码按镜头时长派生。
+
+**影响面**：`src/kit/schema.ts`、`src/kit/types.ts`、`src/kit/demo.ts`、`src/kit/layout.ts`、
+`src/props.ts` / `specToProps`。现有 4 版式 demo 行为不变。
+
+### S-2. Agent Agent：shots 输出 scene 与生成元数据
+
+**建议改动**：
+
+- `ShotDraftSchema` 增可选 `scene` 与 `intent / beatType / visualClaim / textRole`。
+- 新增 `finalizeScene`：补 layer id、clamp `atWord` 到本镜 `[fromWord, toWord]`、校验槽位与图层上限。
+- 预算新增 `maxLayersPerShot = 12`；`maxShots / maxLlmCalls` 不变。
+- `artifact.patch` 白名单已包含 `chapters[*].shots[*].scene` 与 4 个元数据字段；
+  仍禁止写帧、毫秒、采样点。
+- 非法 scene 不静默转旧版式；只有 `scene` 缺失才走 legacy recipe。
+
+### S-3. 评审 Agent：新增 Scene / 静帧检查
+
+**建议改动**：
+
+- `verify.stills` 增加：纯文字 = error；合格锚点面积 <6% = error；同 block 连续 >2 = warn；
+  死帧 >2.5s = error、1.5–2.5s = warn；标题/视觉文字与字幕相似度 ≥0.6 = error（整句）。
+- Spec 只拦 `SCENE_TEXT_ONLY` 与 `SCENE_ATWORD_OUT_OF_RANGE`；**面积 ≥6% 的合格锚点由 Verify 执行**。
+- Issue 增加可选 `layerId`。
+
+### S-4. 前端 Agent：预览必须复用同一个 SceneRenderer
+
+- 预览读取 `shots[].scene`，由同一个适配器做 `atWord → atFrame`。
+- 不要自写版式映射，也不要用 CSS transition 模拟转场。
+- M1 的 `applyM1DemoSubstitution` 继续保留；M2 删除时两端一起删。
+
+### S-5. 文档 / README 口径
+
+- `README.md` §2 / §4 仍写 “Spec v0.3 / SCHEMA_VERSION = 0.3.0”，需同步为 v0.4.0。
+- `apps/web/README.md` 的 “VideoSpec v0.3” 需同步。
+- `packages/render/docs/visual-modules-v0.2.md` 已有“已被 v1.5 取代”；`visual-dsl-v0.1.md`
+  已补同样提示。
+- 新文档：`docs/agent-runtime-v1.0.md`、`packages/render/docs/visual-system-v1.0.md`。
+
+
+---
+
+## 评审 Agent（feat/m1-verify-stills）：verify.stills 已落地
+
+- `packages/verify` 新增 `verifyStills()` / `verifyStillsAsync()`：输入 timed Spec + `storyboard@1` manifest，输出 `GateResult(stage=still)`；manifest 缺失 / 未 pass / propsHash 变化 / still 缺失直接拒绝。
+- 5 条 still 规则：visual-anchor / caption-duplication / archetype-repeat / reveal-late / data-integrity / overflow；锚点与溢出复用 `@video/render` 的 `specToProps` + `validateScene`（不复制第三份规则）。
+- `Issue` 增加 `stage: "still" | "video"` 与可选 `layerId`；原 8 条 video 机检与旧测试保留。
+
+### V-1. apps/agent 的 StoryboardManifest 仍是 Phase 1 形状（需 Agent Agent 适配）
+
+`apps/agent/src/director/types.ts` 的 manifest 是 `{ specId, specRevision, specHash, stillsPerShot, shots[{ shotId, fromWord, toWord, startFrame, stills[{frame,path}] }] }`；
+而 render 的 `storyboard@1` 是 `{ schemaVersion, propsHash, block, stills[{fraction,frame,file}], anchorPct, anchorPath, anchorLayers, errors, pass }`。
+Runtime 的 `verify.stills` 端口应改用 render manifest（并把 `path` → `file`），否则无法做 propsHash / anchorPct / 每镜 3 still 的硬门。本 Agent 未改 apps/agent。
+
+### V-2. apps/agent build 已被 `@video/render` 源码导出影响（历史问题）
+
+`@video/render` 的 `main/types` 指向 `.ts` 源码且没有 dist；`pnpm --filter @video/agent build` 会报 TS2835/TS6059。
+verify 用 `types/render.d.ts` 构建期 shim + `pretest/prebuild` 先 build `@video/spec` 规避；agent 侧需 render 出 dist，或在 tsconfig.build 加同样的 paths shim。
+
+---
+
+## Agent Generation Agent（feat/m1-agent-generation）：Beat → Shot → Scene 已落地
+
+- apps/agent 新增 `beats.write / beats.patch / shotPlan.write / shotPlan.patch / scenePlan.write / scenePlan.patch`，由 `AGENT_GENERATION=beats` 切换；默认仍是旧 `shots.plan` fallback。
+- 8 类 beat、M1 6 block 回退表、无锚点失败、数据/图片纪律、atWord 越界、场景不含帧/毫秒、重放幂等均已有测试。
+- 校验直接 import `@video/render` 的 `BLOCKS / blockManifest / validateScene`，没有复制第二份 slot 清单。
+
+### AG-1. 需要 `@video/render` 暴露 `resolveLayout` / slot region（非阻塞）
+
+**现状**：`blockManifest.slots` 只给 `name / required / accepts`，没有 `region`。Agent 生成 scene 时能写 `id / z / 字号 / 槽位 / 运动 / atWord`，但 `layer.region` 只能留空，由渲染器按 slot 默认布局补齐。
+
+**建议**：`@video/render` 导出 `resolveLayout(archetype, size)`（或给 `SlotManifest` 加 `region`）。这样 `scenePlan` 可以显式写 region，同时仍只以 registry 为唯一真相源。
+
+**影响**：不阻塞 M1；当前行为等价于“代码不写 region、渲染器用 slot 默认区域”。
+
+### AG-2. 建议 verify.stills 消费 shotPlan 元数据（可选）
+
+`verify.stills` 已接收 `shots[{ shotId, block, visualClaim, textRole }]`；Agent 的 scenePlan 已把 `intent / beatType / visualClaim / textRole` 写进 Spec 镜头。建议评审侧后续把 `beatType` 也放进 still 报告，便于按 beat 统计锚点/复读问题。
+
+---
+
+## 前端 Agent（feat/m1-web-storyboard）：预览 / 故事板已落地
+
+**状态（2026-12-05，未合并）**：`apps/web` 已完成 M1 只读 storyboard、静帧 Issue 展示、
+预览复用 `@video/render` 的 `ChapterScene` / `ShotScene`。以下改动在其它目录，
+按铁律 5 只记录，未直接修改。
+
+### WEB-1. `@video/render` 需要浏览器安全的 preview 子路径（非阻塞）
+
+**现状**：`packages/render/package.json` 的 `exports` 只有 `.` 与 `./m1-demo`；
+web 只能相对路径 import `packages/render/src/compositions/ChapterScene.tsx` /
+`ShotScene.tsx` / `src/types.ts` / `src/theme.ts`。路径一旦调整，前端会直接编译失败。
+
+**建议**：加两行导出（不新增运行时依赖）：
+
+```json
+"./preview": { "types": "./src/preview.ts", "import": "./src/preview.ts" },
+"./compositions": { "types": "./src/compositions/ChapterScene.tsx", "import": "./src/compositions/ChapterScene.tsx" }
+```
+
+`src/preview.ts` 只 re-export 浏览器安全的 `SceneRenderer` / `ChapterScene` / `ShotScene` /
+`resolveTheme` / 类型，并**不** import `adapters/fromSpec`、`kit/registry`、`pipeline/*`。
+
+**影响**：只影响 import 路径；Vite 产物内容不变。
+
+### WEB-2. `@video/spec` 包入口带 `node:crypto`，浏览器无法消费（阻塞“直接调 specToProps”）
+
+**现状**：`packages/spec/src/index.ts` re-export `canonical.ts`，后者 `import { createHash } from "node:crypto"`。
+因此 web 不能 import `@video/spec` 包入口，也不能直接调用 render 的 `specToProps` /
+`sceneToProps`（它们运行时 import 包入口），Vite 构建会失败。
+
+**web 当前处理**：`apps/web/src/lib/render-adapter.ts` 自己实现唯一换算点
+（`atWord → atFrame` 与 `words.f/n`），复用 `packages/spec/src/timing.ts` 的 `sampleToFrame`；
+`test/render-parity.test.ts` 用同一份 Spec 调 render 的 `specToProps` 做**深度相等**断言，
+任何漂移会红。但这是复制而非复用，长期应删除。
+
+**建议（二选一，建议 A）**：
+
+- **A**：`packages/spec` 增加 `./timing` / `./scene` / `./browser` 子路径导出，
+  不经过 re-export canonical 的入口；render 的 `fromSpec` 改为从子路径 import。
+- **B**：render 提供 `@video/render/preview`，把 `sampleToFrame` 作为参数注入，
+  或由调用方传入已经换算好的物理 props。
+
+**影响**：解决后 web 可删除 `render-adapter.ts` 的换算代码，只保留 `Props` 组装。
+
+### WEB-3. 故事板 manifest 的生产者归属（apps/agent / worker）
+
+**现状**：`packages/render/src/pipeline/storyboard.ts` 依赖 `node:crypto`（propsHash）与
+Chromium（still 落盘），浏览器不能生成。mock 用
+`apps/web/scripts/gen-storyboard.ts` 预生成 `storyboard-916.json`，并把它当后端产物返回。
+
+**请求**：真实 `/threads/:id` 快照增加：
+
+```ts
+storyboard: StoryboardManifestView | null  // = storyboard@1
+```
+
+字段至少：`schemaVersion / chapterId / fps / size / durationInFrames / propsHash /
+shots[{ shotId, block, stills[{fraction,frame,file,src?}], anchorPct, anchorPath,
+anchorLayers, errors, warnings, pass }] / pass / acceptedWithWarnings`。
+`still.src` 可选（可直接给静态 URL）；缺省时 web 按 `frame` 用同一 `ShotScene` 现渲。
+
+**影响**：不阻塞 M1 mock；真实接口上线前必须补，否则故事板页显示空状态。
+
+### WEB-4. `VerifyIssue` 的 `stage` / `rule` 字段确认
+
+web 已按 verify 的 `Issue` 镜像 `stage: "still" | "video"`、`rule?`、`layerId?`；
+旧字段保持可选，避免破坏既有接口。请评审侧确认对外的 JSON 字段名与
+`acceptedWithWarnings` 的返回位置（manifest 内 / 快照顶层）。
+
+### WEB-5. 字体与品牌 logo（非阻塞）
+
+- 预览未加载 `@fontsource/noto-sans-sc`（会把上百个 woff2 打进 web 产物），
+  Windows 上可能回退 Microsoft YaHei；布局一致、字形不完全一致。
+  若要严格逐帧比对，建议 render 提供**子集字体**或 web 按需加载。
+- web 的 Spec 投影只有 `theme.logo.name`，没有 `assetId → src` 解析；
+  预览暂不画 logo。真实接口若给 `logo.src`，`ShotScene` 可直接支持。

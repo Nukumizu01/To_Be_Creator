@@ -16,6 +16,7 @@ import { createConfirmOutlineNode } from "./nodes/confirmOutline.js";
 import { createIntakeNode } from "./nodes/intake.js";
 import { createOutlineNode } from "./nodes/outline.js";
 import { createResolveNode } from "./nodes/resolve.js";
+import { createRenderNode } from "./nodes/render.js";
 import { createScriptNode } from "./nodes/script.js";
 import { createShotsNode } from "./nodes/shots.js";
 import { createSplitNode } from "./nodes/split.js";
@@ -29,6 +30,7 @@ import {
   afterIntake,
   afterOutline,
   afterResolve,
+  afterRender,
   afterScript,
   afterShots,
   afterSplit,
@@ -52,6 +54,7 @@ export function buildAgentGraph(deps: AgentDeps) {
     .addNode("shots", createShotsNode(deps))
     .addNode("resolve", createResolveNode(deps))
     .addNode("validate", createValidateNode(deps))
+    .addNode("render", createRenderNode(deps))
     .addEdge(START, "intake")
     .addConditionalEdges("intake", afterIntake, ["confirmBrief", END])
     .addConditionalEdges("confirmBrief", afterConfirmBrief, ["writeOutline", "confirmBrief", END])
@@ -64,7 +67,8 @@ export function buildAgentGraph(deps: AgentDeps) {
     .addConditionalEdges("align", afterAlign, ["shots", END])
     .addConditionalEdges("shots", afterShots, ["resolve", END])
     .addConditionalEdges("resolve", afterResolve, ["validate", END])
-    .addConditionalEdges("validate", afterValidate, [END]);
+    .addConditionalEdges("validate", afterValidate, ["render", END])
+    .addConditionalEdges("render", afterRender, [END]);
 
   return workflow.compile({ checkpointer: new MemorySaver() });
 }

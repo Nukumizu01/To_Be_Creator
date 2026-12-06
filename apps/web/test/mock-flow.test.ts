@@ -96,6 +96,22 @@ test("成片确认后状态收尾，pending 确认点全部折叠", async () => 
   assert.ok(done.thread.messages.every((message) => message.interruptState !== "pending"));
 });
 
+test("9:16 成片带 storyboard@1 与静帧 Issue；16:9 保持旧路径", () => {
+  resetMockStore();
+  mockApi.applySeed("render");
+  const portrait = mockApi.getThread("th_rain_neon");
+  assert.ok(portrait.storyboard, "9:16 应返回 storyboard");
+  assert.equal(portrait.storyboard!.shots.length, 12);
+  assert.ok(portrait.storyboard!.shots.every((shot) => shot.stills.length === 3));
+  assert.ok(portrait.storyboard!.shots.every((shot) => shot.block !== "missing"));
+  assert.ok(portrait.issues.some((issue) => issue.stage === "still"));
+
+  resetMockStore();
+  mockApi.applySeed("wide");
+  const wide = mockApi.getThread("th_rain_neon");
+  assert.equal(wide.storyboard, null);
+});
+
 test("上传素材记录授权与用途，移除后列表清空", async () => {
   resetMockStore();
   const asset = await mockApi.uploadAsset({

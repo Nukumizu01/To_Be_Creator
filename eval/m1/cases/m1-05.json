@@ -1,0 +1,31 @@
+{
+  "id": "m1-05",
+  "title": "三步判断一条信息是否可信",
+  "kind": "abstract",
+  "input": "刷到一条很吓人的消息，怎么快速判断它可不可信？",
+  "brief": {
+    "targetSeconds": 90,
+    "audience": "经常使用社交媒体的普通观众",
+    "tone": "方法型、可执行",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "durationSec": { "min": 60, "max": 90 },
+  "beats": [
+    { "type": "hook", "intent": "吓人的消息最先要看的不是内容", "block": "title-card" },
+    { "type": "claim", "intent": "先找来源，再看动机，最后看证据", "block": "hero-statement" },
+    { "type": "process", "intent": "三步依次检查来源、动机、证据", "block": "list-reveal" },
+    { "type": "example", "intent": "用一条截图消息走完三步", "block": "list-reveal" },
+    { "type": "contrast", "intent": "可信信息与情绪信息的差别", "block": "split-compare" },
+    { "type": "payoff", "intent": "先暂停转发，再做三步检查", "block": "hero-statement" }
+  ],
+  "requiredBlocks": ["title-card", "hero-statement", "list-reveal", "split-compare"],
+  "evidence": [],
+  "assets": {
+    "images": [],
+    "bgm": null,
+    "license": "M1 不使用外部图片与 BGM；纯方法讲解，不含外部数据或素材"
+  },
+  "acceptance": { "requireAllBeats": true, "minShots": 6, "maxShots": 40 },
+  "notes": "process beat 在 M1 用 list-reveal 降级（visual-system §8.2）；标题卡只做开场，不承载结论。"
+}

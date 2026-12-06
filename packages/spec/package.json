@@ -1,9 +1,9 @@
 {
   "name": "@video/spec",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "VideoSpec v0.3.0：章节 + 整轨音频 + 词流 + 镜头锚点（唯一真相源）",
+  "description": "VideoSpec v0.4.0：章节 + 整轨音频 + 词流 + 镜头锚点 + 可选 Scene（唯一真相源）",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -26,7 +26,7 @@
     "fixtures:gen": "tsx scripts/gen-fixtures.ts",
     "fixtures:audio": "tsx scripts/gen-audio-fixtures.ts",
     "fixtures:report": "tsx scripts/inspect-fixtures.ts",
-    "test": "tsx --test test/audio-fixtures.test.ts test/canonical.test.ts test/fixtures.test.ts test/identities.test.ts test/invalid.test.ts test/migrate.test.ts test/model.test.ts test/patch.test.ts test/schema.test.ts",
+    "test": "tsx --test test/audio-fixtures.test.ts test/canonical.test.ts test/fixtures.test.ts test/identities.test.ts test/invalid.test.ts test/migrate.test.ts test/model.test.ts test/patch.test.ts test/scene.test.ts test/schema.test.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {

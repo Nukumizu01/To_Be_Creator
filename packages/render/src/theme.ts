@@ -7,7 +7,13 @@
  * - 同一份组件同时服务 9:16 与 16:9
  */
 
-import type { SizeProps, ThemeCaption, ThemeLogo, ThemeProps } from "./types";
+import type {
+  CaptionHighlightMode,
+  SizeProps,
+  ThemeCaption,
+  ThemeLogo,
+  ThemeProps,
+} from "./types";
 
 export interface Rgb {
   r: number;
@@ -47,6 +53,7 @@ export interface CaptionTokens {
   maxCharsPerLine: number;
   maxLines: number;
   style: ThemeCaption["style"];
+  highlight: CaptionHighlightMode;
   paddingX: number;
   paddingY: number;
   radius: number;
@@ -148,6 +155,7 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
       maxCharsPerLine: maxChars,
       maxLines: theme.caption.maxLines,
       style: theme.caption.style,
+      highlight: theme.caption.highlight ?? "char",
       paddingX: Math.round(captionFont * 0.5),
       paddingY: Math.round(captionFont * 0.22),
       radius: Math.round(captionFont * 0.28),

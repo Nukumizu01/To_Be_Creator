@@ -6,6 +6,7 @@
 > `--producer=live` 目前会显式失败（`test/live.test.ts`），不会静默回退成 stub 报告。
 
 一句话：**20 条 golden set + 一条命令 + 退化即红**。
+M1 真实管线产出的指标另走 `m1:collect`（见 §10），**不进旧门禁**。
 
 ```bash
 pnpm install
@@ -210,3 +211,26 @@ pnpm eval --producer=live --render=all --record --split-date=2026-12-08 --accept
 - 渲染耗时是固定探针，不是 60s 全片；跨机器耗时回归需 `--timing-baseline` + 合适的 `timeFactor`。
 - 渲染探针使用 **eval 自己的** `eval/out/render/<case>/public` 作为 `publicDir`（D 的契约：public 内容参与 bundle 缓存键）；
   `AssetResolver` 只映射人声 / Logo，未知 assetId 或 BGM 一律显式 `AssetResolverError`，不回退 `public/assets` 猜测。
+
+## 10. M1 指标采集（与 20 条 golden set 分开）
+
+M1 真实管线产出不再靠 stub 结构代表模型质量，但也**不把 M1 指标塞进旧门禁**。
+新增一条独立命令：
+
+```bash
+pnpm --filter @video/eval m1:collect -- --input=<run-dir> --case=m1-01
+pnpm --filter @video/eval m1:collect -- --input=<run-dir> --case=m1-01 --gate   # 验收失败退出 1
+```
+
+- 输入目录必须含 `spec.json` / `storyboard.json` / `verify-stills.json` / `trace.jsonl`；
+  缺任何一份、结构不符、或四份不是同一次运行（propsHash / specId / 镜头数不一致）→ 退出 1，**不造数据**。
+- 输出 `out/m1/<case>/metrics.json` + `report.md`。
+- 5 条任务在 `eval/m1/cases/`：全部 60–90s，跨任务覆盖 8 类 beat + 6 个 M1 block，
+  至少 1 条 numeric、1 条 abstract；不使用外部图片，数字必须带来源与授权说明。
+- 指标：纯文字镜头 / 视觉锚点通过率 / 复读率 / block 多样性 / 静帧门首次通过率 /
+  修复轮数 / 工具调用 / token / 成本 / 渲染耗时。
+- 阈值在 `eval/m1/thresholds.json`，全部标注「M1 实测后校准」。
+
+**旧门禁不变**：`pnpm eval --gate --render=1` 仍然只跑 20 条 golden set 与渲染探针；
+`eval/m1/**` 与 `src/m1/**` 只被 `m1:collect` 和对应测试引用，不参与 `evaluateGate`。
+细则见 `eval/m1/README.md`。

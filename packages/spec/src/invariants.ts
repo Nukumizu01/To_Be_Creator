@@ -62,6 +62,9 @@ export const ISSUE_CODES = {
   SHOT_TOO_LONG: "SHOT_TOO_LONG",
   CUE_OUT_OF_RANGE: "CUE_OUT_OF_RANGE",
   CUE_ORDER: "CUE_ORDER",
+  /* Scene 结构校验（时间恒等式之外） */
+  SCENE_TEXT_ONLY: "SCENE_TEXT_ONLY",
+  SCENE_ATWORD_OUT_OF_RANGE: "SCENE_ATWORD_OUT_OF_RANGE",
   SEGMENT_PAUSE_MISMATCH: "SEGMENT_PAUSE_MISMATCH",
   SEGMENT_WORD_MISSING: "SEGMENT_WORD_MISSING",
   SEGMENT_WORD_TEXT: "SEGMENT_WORD_TEXT",
@@ -587,6 +590,45 @@ function checkWords(
   });
 }
 
+function checkScene(shot: Shot, base: PathSegment[], add: Add): void {
+  const scene = shot.scene;
+  if (scene === undefined) return;
+
+  const scenePath: PathSegment[] = [...base, "scene"];
+
+  /* 纯文字 0 容忍：结构层只要求至少 1 个非文字层；面积 ≥6% 由 Agent / Render / Verify 执行。 */
+  if (!scene.layers.some((layer) => layer.kind !== "text")) {
+    add(
+      ISSUE_CODES.SCENE_TEXT_ONLY,
+      [...scenePath, "layers"],
+      `镜头 ${shot.id} 的 scene 只有 text 图层（纯文字 0 容忍，至少需要 1 个 shape / icon / chart / image）`,
+      { expected: ">= 1 个非文字层", actual: scene.layers.length },
+    );
+  }
+
+  /* scene 内只允许 atWord；越界（不在本镜词区间）直接失败。 */
+  const rangeOk = shot.fromWord >= 0 && shot.fromWord <= shot.toWord;
+  if (!rangeOk) return;
+
+  scene.layers.forEach((layer, li) => {
+    const motion = layer.motion;
+    const checkAtWord = (atWord: number | undefined, tail: readonly PathSegment[]): void => {
+      if (atWord === undefined) return;
+      if (atWord < shot.fromWord || atWord > shot.toWord) {
+        add(
+          ISSUE_CODES.SCENE_ATWORD_OUT_OF_RANGE,
+          [...scenePath, "layers", li, ...tail],
+          `scene 图层 ${layer.id} 的 atWord(${atWord}) 越界：必须落在本镜 [${shot.fromWord}, ${shot.toWord}] 内`,
+          { expected: `[${shot.fromWord}, ${shot.toWord}]`, actual: atWord },
+        );
+      }
+    };
+
+    checkAtWord(motion.atWord, ["motion", "atWord"]);
+    checkAtWord(motion.emphasis?.atWord, ["motion", "emphasis", "atWord"]);
+  });
+}
+
 function checkShots(
   shots: readonly Shot[],
   words: readonly Word[],
@@ -610,6 +652,8 @@ function checkShots(
       });
     }
     seenShotIds.add(shot.id);
+
+    checkScene(shot, path, add);
 
     if (shot.durationInFrames < 1) {
       add(ISSUE_CODES.I4_SHOT_DURATION, [...path, "durationInFrames"], "镜头时长必须 ≥1 帧", {

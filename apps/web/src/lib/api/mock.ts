@@ -25,6 +25,7 @@ import type {
   Ratio,
   Resume,
   RunResult,
+  StoryboardManifestView,
   ThreadSnapshot,
   UsageEventView,
   VideoSpecView,
@@ -33,6 +34,7 @@ import type {
 } from "../contracts";
 import { idempotencyKey as makeKey, clamp, uid } from "../format";
 import { resetTrace, traceSpecDegradations } from "../trace";
+import storyboard916 from "./storyboard-916.json";
 import {
   CRITIQUE,
   DEFAULT_BRIEF,
@@ -62,6 +64,8 @@ interface ThreadRecord {
   outline: Outline | null;
   spec: VideoSpecView | null;
   issues: VerifyIssue[];
+  /** render.storyboard 的产物（mock 预生成；真实接口由后端返回）。 */
+  storyboard: StoryboardManifestView | null;
   critique: ThreadSnapshot["critique"];
   messages: ChatMessage[];
   jobId?: string;
@@ -228,6 +232,7 @@ function newThread(id: string, title: string): ThreadRecord {
     outline: null,
     spec: null,
     issues: [],
+    storyboard: null,
     critique: null,
     messages: [],
     savedAt: Date.now(),
@@ -255,6 +260,9 @@ function materializeRender(thread: ThreadRecord): void {
   thread.spec = spec;
   traceSpecDegradations(spec, thread.jobId);
   thread.issues = ISSUES;
+  // M1 只提供 9:16 的静帧门产物；16:9 保持旧路径（storyboard 为空）。
+  thread.storyboard =
+    spec.size.height > spec.size.width ? (storyboard916 as unknown as StoryboardManifestView) : null;
   thread.critique = CRITIQUE;
   thread.status = "rendering";
   thread.renderMaterialized = true;
@@ -297,6 +305,7 @@ function snapshot(thread: ThreadRecord): ThreadSnapshot {
     outline: thread.outline,
     spec: thread.spec,
     issues: thread.issues,
+    storyboard: thread.storyboard ?? null,
     critique: thread.critique,
     estimates: estimatesFor(thread),
     renderProgress: progress,

@@ -9,7 +9,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { RULE_IDS, type AuditEntry, type AuditSummary, type RuleId, type Severity, type VerifyReport, type VideoResult } from "./types";
+import {
+  VIDEO_RULE_IDS,
+  type AuditEntry,
+  type AuditSummary,
+  type Severity,
+  type VerifyReport,
+  type VideoResult,
+  type VideoRuleId,
+} from "./types";
 
 export interface BuildReportInput {
   source: string;
@@ -22,7 +30,7 @@ export interface BuildReportInput {
 
 export function buildReport(input: BuildReportInput): VerifyReport {
   const bySeverity: Record<Severity, number> = { error: 0, warn: 0, info: 0 };
-  const byRule = Object.fromEntries(RULE_IDS.map((rule) => [rule, 0])) as Record<RuleId, number>;
+  const byRule = Object.fromEntries(VIDEO_RULE_IDS.map((rule) => [rule, 0])) as Record<VideoRuleId, number>;
   let issues = 0;
   let durationMs = 0;
 
@@ -31,7 +39,8 @@ export function buildReport(input: BuildReportInput): VerifyReport {
     for (const issue of video.issues) {
       issues += 1;
       bySeverity[issue.severity] += 1;
-      byRule[issue.rule] += 1;
+      // VerifyReport 是 verify.video 产物；still 规则不会进入 VideoResult.issues。
+      if (issue.stage === "video") byRule[issue.rule as VideoRuleId] += 1;
     }
   }
 
@@ -92,7 +101,7 @@ export function renderSummary(report: VerifyReport): string {
   lines.push("| 规则 | 命中 | 说明 |");
   lines.push("|------|------|------|");
   const checkIndex = report.videos[0]?.checks ?? [];
-  for (const rule of RULE_IDS) {
+  for (const rule of VIDEO_RULE_IDS) {
     const outcome = checkIndex.find((check) => check.rule === rule);
     lines.push(`| ${outcome?.label ?? rule} | ${totals.byRule[rule]} | ${outcome?.detail ?? ""} |`);
   }
