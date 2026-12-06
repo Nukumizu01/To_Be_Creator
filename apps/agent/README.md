@@ -628,3 +628,21 @@ storyboard/verify pass、视频时长与路径、总 wall。
 失败时脚本非 0 退出，`metrics.json.error` 原样保留 `code/message`；不会伪造 finish、
 verify pass 或 final.mp4。
 
+实测（2026-12-06，DeepSeek V4 Flash / GSV firefly / align 8787）：
+
+| 项 | 结果 |
+|---|---|
+| Director | completed / 28 tools / 29 steps |
+| LLM | 41 calls / 177,346 tokens / 832.9s |
+| TTS | 40.6s / 51 段 / 89.445s |
+| align | 14.5s / 340 words / `segmentsComplete=true` / `partial=false` |
+| storyboard | `pass=true` / 23 镜 / 69 still |
+| verify.stills | `pass=true` / 0 error / 10 warn |
+| verify.video | `pass=true` / 0 error / 38 warn |
+| 成片渲染 | 254.3s / 2683 帧；总 wall 1250.7s |
+| final.mp4 | 89.433s / 1080×1920 / 30fps / 2683 帧 / 15.55MB |
+| pipelineOnly / agentGenerated | **false / true** |
+
+> 本次 Director 自己把 brief 定在 75s，真实 TTS 后成片 89.4s，超过用户输入的 60s 目标；
+> 时长收敛需要后续在 script/TTS 预算里做硬约束（记录为后续校准项）。
+

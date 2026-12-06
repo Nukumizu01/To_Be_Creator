@@ -81,6 +81,8 @@ async function callDirectorModel<T>(
     system: string;
     messages: Array<{ role: "user"; content: string }>;
     temperature?: number;
+    /** 生成类节点输出可达数万字符；默认 4096 token 会在 scenePlan 上截断成非法 JSON。 */
+    maxTokens?: number;
   },
 ): Promise<LlmToolResult<T>> {
   const before = ctx.run.budget.llmCalls;
@@ -98,6 +100,7 @@ async function callDirectorModel<T>(
       schema: input.schema,
       schemaName: input.schemaName,
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+      ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
       ...(ctx.deps.creditPricing ? { creditPricing: ctx.deps.creditPricing } : {}),
       ...(ctx.deps.now ? { now: ctx.deps.now } : {}),
     });
@@ -342,6 +345,7 @@ export function createGenerationTools(): ToolDefinition[] {
           system: BEATS_SYSTEM,
           messages: buildBeatsMessages({ brief, outline, scriptText, words }),
           temperature: 0.3,
+          maxTokens: 8_000,
         });
         const processed = postprocessBeats(llm.data, words, sampleRate, totalSamples);
         const artifact = beatsArtifact(processed, {
@@ -512,6 +516,7 @@ export function createGenerationTools(): ToolDefinition[] {
           system: SHOT_PLAN_SYSTEM,
           messages: buildShotPlanMessages({ beats, words, scriptText }),
           temperature: 0.3,
+          maxTokens: 8_000,
         });
         const coerced = coerceShotPlanDraft(llm.data, beats, scriptText);
         const built = buildShotPlan(coerced.draft, beats, scriptText, {
@@ -656,6 +661,7 @@ export function createGenerationTools(): ToolDefinition[] {
           system: SCENE_PLAN_SYSTEM,
           messages: buildScenePlanMessages({ shots, words, scriptText }),
           temperature: 0.4,
+          maxTokens: 12_000,
         });
         const built = buildScenePlan(llm.data, shots, words, sampleRate, totalSamples, scriptText);
         draft.chapter.shots = specShotsOf(built.records, shots);
