@@ -31,7 +31,12 @@ import {
   SHOT_PLAN_SYSTEM,
 } from "../../generation/prompts.js";
 import { buildScenePlan } from "../../generation/scenePlan.js";
-import { buildShotPlan, shotPlanArtifact, validateShotPlan } from "../../generation/shotPlan.js";
+import {
+  buildShotPlan,
+  coerceShotPlanDraft,
+  shotPlanArtifact,
+  validateShotPlan,
+} from "../../generation/shotPlan.js";
 import {
   BeatsDraftSchema,
   ScenePlanDraftSchema,
@@ -76,6 +81,8 @@ async function callDirectorModel<T>(
     system: string;
     messages: Array<{ role: "user"; content: string }>;
     temperature?: number;
+    /** 生成类节点输出可达数万字符；默认 4096 token 会在 scenePlan 上截断成非法 JSON。 */
+    maxTokens?: number;
   },
 ): Promise<LlmToolResult<T>> {
   const before = ctx.run.budget.llmCalls;
@@ -93,6 +100,7 @@ async function callDirectorModel<T>(
       schema: input.schema,
       schemaName: input.schemaName,
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+      ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
       ...(ctx.deps.creditPricing ? { creditPricing: ctx.deps.creditPricing } : {}),
       ...(ctx.deps.now ? { now: ctx.deps.now } : {}),
     });
@@ -315,7 +323,8 @@ export function createGenerationTools(): ToolDefinition[] {
         key: (input) => `beats|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 30_000, hardMs: 60_000 },
+      // 真实 LLM 生成 25–30 拍 + 代码后处理；60s 会在 DeepSeek 长输出上误伤。
+      timeout: { softMs: 120_000, hardMs: 240_000 },
       execute: async (input, ctx) => {
         const [wordsFound, scriptFound] = await Promise.all([
           latestOrFail(ctx, "words"),
@@ -336,6 +345,7 @@ export function createGenerationTools(): ToolDefinition[] {
           system: BEATS_SYSTEM,
           messages: buildBeatsMessages({ brief, outline, scriptText, words }),
           temperature: 0.3,
+          maxTokens: 8_000,
         });
         const processed = postprocessBeats(llm.data, words, sampleRate, totalSamples);
         const artifact = beatsArtifact(processed, {
@@ -487,7 +497,8 @@ export function createGenerationTools(): ToolDefinition[] {
         key: (input) => `shotPlan|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 30_000, hardMs: 60_000 },
+      // 25+ 镜的 shotPlan 结构化输出实测 >60s；超时会留下“LLM 已返回、工具已失败”的脏状态。
+      timeout: { softMs: 180_000, hardMs: 300_000 },
       execute: async (input, ctx) => {
         const [beatsFound, wordsFound, scriptFound] = await Promise.all([
           latestOrFail(ctx, "beats"),
@@ -505,12 +516,17 @@ export function createGenerationTools(): ToolDefinition[] {
           system: SHOT_PLAN_SYSTEM,
           messages: buildShotPlanMessages({ beats, words, scriptText }),
           temperature: 0.3,
+          maxTokens: 8_000,
         });
-        const built = buildShotPlan(llm.data, beats, scriptText);
+        const coerced = coerceShotPlanDraft(llm.data, beats, scriptText);
+        const built = buildShotPlan(coerced.draft, beats, scriptText, {
+          allowDiversityFallback: true,
+        });
+        const warnings = [...new Set([...coerced.warnings, ...built.warnings])];
         const artifact = shotPlanArtifact(built.shots, {
           beatsRevision: beatsFound.ref.revision,
           wordsRevision: wordsFound.ref.revision,
-          warnings: built.warnings,
+          warnings,
         });
         const ref = await ctx.store.write("shotPlan", artifact, {
           toolCallId: ctx.toolCallId,
@@ -622,7 +638,8 @@ export function createGenerationTools(): ToolDefinition[] {
         key: (input) => `scenePlan|${String(input.expectedRevision)}`,
       },
       permissions: { roles: ["director"] },
-      timeout: { softMs: 40_000, hardMs: 80_000 },
+      // scenePlan 与 shotPlan 同量级；给足结构化输出时间。
+      timeout: { softMs: 180_000, hardMs: 300_000 },
       execute: async (input, ctx) => {
         const [planFound, wordsFound, scriptFound] = await Promise.all([
           latestOrFail(ctx, "shotPlan"),
@@ -644,6 +661,7 @@ export function createGenerationTools(): ToolDefinition[] {
           system: SCENE_PLAN_SYSTEM,
           messages: buildScenePlanMessages({ shots, words, scriptText }),
           temperature: 0.4,
+          maxTokens: 12_000,
         });
         const built = buildScenePlan(llm.data, shots, words, sampleRate, totalSamples, scriptText);
         draft.chapter.shots = specShotsOf(built.records, shots);

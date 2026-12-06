@@ -12,6 +12,7 @@ import {
   MOTION_PRESETS,
   SceneSchema,
   sampleToFrame,
+  spokenText,
   type Scene,
   type SceneLayer,
   type Word,
@@ -31,6 +32,55 @@ import { numbersIn } from "./shotPlan.js";
 const SIZE = { width: 1080, height: 1920 } as const;
 const FPS = 30;
 const ANCHOR_DEADLINE = 0.2;
+
+function normalizedSpoken(text: string): string {
+  return spokenText(text);
+}
+
+function bigramSimilarity(left: string, right: string): number {
+  if (left.length === 0 || right.length === 0) return 0;
+  const grams = (value: string): Set<string> => {
+    const out = new Set<string>();
+    for (let index = 0; index < value.length - 1; index += 1) {
+      out.add(value.slice(index, index + 2));
+    }
+    return out;
+  };
+  const a = grams(left);
+  const b = grams(right);
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  for (const gram of a) if (b.has(gram)) intersection += 1;
+  return intersection / (a.size + b.size - intersection);
+}
+
+/**
+ * 画面文字不能复读字幕。verify.stills 的 caption-duplication 以相似度判定，
+ * 生成器这里主动把“长且与旁白高度重叠”的 text 层降成短 textRole 标签，
+ * 避免 scenePlan.write 第一次产出就被静帧门拒绝。
+ */
+function repairCaptionDuplication(scene: Scene, shot: ShotPlanShot, words: readonly Word[]): void {
+  const narration = normalizedSpoken(
+    words
+      .slice(shot.fromWord, shot.toWord + 1)
+      .map((word) => word.t)
+      .join(""),
+  );
+  if (narration.length < 8) return;
+
+  for (const layer of scene.layers) {
+    if (layer.kind !== "text") continue;
+    const text = normalizedSpoken(layer.text);
+    if (text.length < 8) continue;
+    const duplicate =
+      narration.includes(text) ||
+      text.includes(narration) ||
+      bigramSimilarity(text, narration) >= 0.6;
+    if (duplicate) {
+      layer.text = shot.textRole;
+    }
+  }
+}
 
 function layerKindName(kind: LayerDraft["kind"]): string {
   return kind;
@@ -550,6 +600,8 @@ export function buildSceneForShot(input: BuildSceneInput): Scene {
     ...(draft.ghost ? { ghost: draft.ghost } : {}),
   };
 
+  repairCaptionDuplication(scene, shot, words);
+
   const parsed = SceneSchema.safeParse(scene);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
@@ -682,6 +734,19 @@ export function buildScenePlan(
       scene,
       input: item,
     };
+  });
+
+  // 视觉节奏：配色/背景相同会让 verify.video 的镜头切分只看到 1 个长镜；
+  // 这里按镜头轮换 backdrop，并给每镜一个 flash 入场，保证成片有可检测的硬切。
+  // 最后一镜用更高强度 backdrop，避免暗色主题把结尾 0.5s 亮度压到 25 以下。
+  const BACKDROPS = ["rings", "grid", "bands", "halo"] as const;
+  records.forEach((record, index) => {
+    const variant = BACKDROPS[index % BACKDROPS.length]!;
+    const intensity = index === records.length - 1 ? 1 : 0.78;
+    const backdrop = { variant, intensity };
+    const transitionIn = { preset: "flash" as const };
+    record.scene = { ...record.scene, backdrop, transitionIn };
+    record.input = { ...record.input, backdrop, transitionIn };
   });
 
   const unknown = draft.shots.filter((item) => !shots.some((shot) => shot.id === item.shotId));

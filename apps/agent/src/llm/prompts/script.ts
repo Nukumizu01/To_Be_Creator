@@ -16,6 +16,8 @@ export const SCRIPT_SYSTEM = `你是中文口播稿作者。按大纲逐节写�
 - 数字用中文读法，不要出现阿拉伯数字；不要 emoji。
 - 句子短、标点清楚；每节末尾和全篇最后都要有终止标点。
 - sections 与大纲章节一一对应，顺序一致，sectionId 原样照抄。
+- 总旁白长度按 brief.durationSec × 4 个汉字估算（60 秒约 240 字），最多不超过 1.1 倍；
+  真实 TTS 通常比估算慢，宁可少写，不要超过目标时长。
 
 只输出 JSON：{ "sections": [{ "sectionId": "sec01", "narration": "..." }] }`;
 

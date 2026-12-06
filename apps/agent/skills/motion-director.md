@@ -56,7 +56,7 @@ updatedAt: 2026-12-05
 |---|---|---|
 | `hook` | `hero-statement` / `title-card` | 有数字可 stat；章节开场用 title-card |
 | `claim` | `hero-statement` / `split-compare` | 有对立面用左右对比 |
-| `evidence` | `stat-slam` / `data-chart` | 单数字 stat；≥2 组真实数据才 chart |
+| `evidence` | `stat-slam` / `data-chart` / `hero-statement` / `split-compare` | 有数字用 stat/chart；无数字落到 hero/split，禁止 list-reveal |
 | `mechanism` | `split-compare` / `stat-slam` | `process` 在 M2；M1 用对比/数字降级 |
 | `contrast` | `split-compare` | 两侧必须对等 |
 | `process` | `list-reveal` | **M1 回退**；有顺序/箭头留 M2 `process` |

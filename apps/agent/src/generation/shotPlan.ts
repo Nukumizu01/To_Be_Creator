@@ -19,7 +19,9 @@ import { toolError } from "../director/errors.js";
 export const BEAT_BLOCK_MAP: Record<Beat["beatType"], readonly M1Archetype[]> = {
   hook: ["hero-statement", "title-card"],
   claim: ["hero-statement", "split-compare"],
-  evidence: ["stat-slam", "data-chart"],
+  // 有真实数字才用 stat-slam / data-chart；口播稿没有阿拉伯数字时，
+  // evidence 仍要能落到非统计型视觉，否则整个 beats 链路会被 DATA_UNVERIFIED 卡死。
+  evidence: ["stat-slam", "data-chart", "hero-statement", "split-compare"],
   mechanism: ["split-compare", "stat-slam"],
   contrast: ["split-compare"],
   process: ["list-reveal"],
@@ -30,6 +32,33 @@ export const BEAT_BLOCK_MAP: Record<Beat["beatType"], readonly M1Archetype[]> = 
 export const M1_GENERATION_BLOCKS = Object.values(BEAT_BLOCK_MAP)
   .flat()
   .filter((block, index, all) => all.indexOf(block) === index);
+
+/**
+ * 工具层的多样性回退：严格映射表不变（测试/契约仍按 BEAT_BLOCK_MAP 校验），
+ * 但 shotPlan.write 在“连续同 block >2”时可以从这里换一个可承载同一语义的 block。
+ * 典型场景：连续 3 个 process beat 只有 list-reveal，必须允许 split/hero 降级，
+ * 否则 1 beat = 1 镜与 diversity 规则会形成死锁。
+ */
+const DIVERSITY_FALLBACK: Record<Beat["beatType"], readonly M1Archetype[]> = {
+  hook: ["hero-statement", "title-card", "split-compare"],
+  claim: ["hero-statement", "split-compare", "title-card"],
+  evidence: ["stat-slam", "data-chart", "hero-statement", "split-compare"],
+  mechanism: ["split-compare", "stat-slam", "hero-statement"],
+  contrast: ["split-compare", "hero-statement", "list-reveal"],
+  process: ["list-reveal", "split-compare", "hero-statement"],
+  example: ["hero-statement", "split-compare", "list-reveal"],
+  payoff: ["hero-statement", "title-card", "split-compare"],
+};
+
+export function diversityBlocks(beatType: Beat["beatType"]): readonly M1Archetype[] {
+  const merged = [...BEAT_BLOCK_MAP[beatType], ...DIVERSITY_FALLBACK[beatType]];
+  return merged.filter((block, index) => merged.indexOf(block) === index);
+}
+
+export interface ShotPlanBuildOptions {
+  /** 工具层允许为 diversity 做 block 降级；测试/严格校验默认关闭。 */
+  allowDiversityFallback?: boolean;
+}
 
 const GENERIC_CLAIMS = new Set([
   "展示标题",
@@ -61,9 +90,14 @@ function blockOf(shot: ShotPlanShot): M1Archetype {
   return shot.block;
 }
 
-export function assertShotBlock(shot: ShotPlanShot): void {
+export function assertShotBlock(
+  shot: ShotPlanShot,
+  options: ShotPlanBuildOptions = {},
+): void {
   blockOf(shot);
-  const allowed = BEAT_BLOCK_MAP[shot.beatType];
+  const allowed = options.allowDiversityFallback
+    ? diversityBlocks(shot.beatType)
+    : BEAT_BLOCK_MAP[shot.beatType];
   if (!allowed.includes(shot.block)) {
     throw toolError({
       code: "SHOT_BLOCK_INVALID",
@@ -142,6 +176,7 @@ export function validateShotPlan(
   shots: readonly ShotPlanShot[],
   beats: readonly Beat[],
   scriptText: string,
+  options: ShotPlanBuildOptions = {},
 ): void {
   if (shots.length === 0) {
     throw toolError({
@@ -205,7 +240,7 @@ export function validateShotPlan(
         nextActions: ["shotPlan.write"],
       });
     }
-    assertShotBlock(shot);
+    assertShotBlock(shot, options);
     assertShotContent(shot, scriptText);
   });
 
@@ -234,8 +269,12 @@ export function validateShotPlan(
           path: `shots[${index}].block`,
           expected: "同 block 连续 ≤2",
           actual: `${run} 连`,
-          suggestion: "换一个能承载同一主张的 block",
-          nextActions: ["shotPlan.patch"],
+          suggestion:
+            "交替 block，避免同 block 连续 >2；不要原样重试。shotPlan 尚不存在时先读 beats，再重写 shotPlan。",
+          nextActions: [
+            'artifact.get beats 用 {"slice":{"offset":0,"limit":20}}',
+            "shotPlan.write 重写：交替 block（同 block 连续 ≤2）",
+          ],
         });
       }
     } else {
@@ -252,17 +291,115 @@ export function validateShotPlan(
         path: "shots",
         expected: "≥10 镜至少 3 种 block",
         actual: [...distinct].join(" / "),
-        suggestion: "按 beat 语义分散到 hero / stat / split / list / chart / title",
-        nextActions: ["shotPlan.patch"],
+        suggestion:
+          "按 beat 语义分散到 ≥3 种 block；不要原样重试。shotPlan 尚不存在时先读 beats，再重写 shotPlan。",
+        nextActions: [
+          'artifact.get beats 用 {"slice":{"offset":0,"limit":20}}',
+          "shotPlan.write 重写：交替 block 并覆盖 ≥3 种 block",
+        ],
       });
     }
   }
+}
+
+/**
+ * 工具层确定性修复：只改 block / primaryCarrier / 空话 visualClaim，
+ * 不改 beatId、词区间或镜头数。用于 shotPlan.write，避免 LLM 的
+ * “连续 3 镜同 block”把整条链路卡死；严格契约仍由 validateShotPlan 承担。
+ */
+export function coerceShotPlanDraft(
+  draft: ShotPlanDraft,
+  beats: readonly Beat[],
+  scriptText: string,
+): { draft: ShotPlanDraft; warnings: string[] } {
+  const beatById = new Map(beats.map((beat) => [beat.id, beat]));
+  const numbers = numbersIn(scriptText);
+  const numberGroups = new Set(numbers).size;
+  const warnings: string[] = [];
+
+  const feasibleBlocks = (beat: Beat): readonly M1Archetype[] => {
+    const allowed = diversityBlocks(beat.beatType).filter((block) => {
+      if (block === "stat-slam") return numbers.length > 0;
+      if (block === "data-chart") return numberGroups >= 2;
+      return true;
+    });
+    return allowed.length > 0 ? allowed : diversityBlocks(beat.beatType);
+  };
+
+  const shots: ShotPlanDraft["shots"] = draft.shots.map((item) => {
+    const beat = beatById.get(item.beatId);
+    if (!beat) return { ...item };
+
+    let block = item.block;
+    const feasible = feasibleBlocks(beat);
+    if (!feasible.includes(block)) {
+      const replacement = feasible[0] ?? diversityBlocks(beat.beatType)[0] ?? block;
+      warnings.push(`shot ${item.beatId} block ${block} → ${replacement}（beat=${beat.beatType}）`);
+      block = replacement;
+    }
+
+    let primaryCarrier = item.primaryCarrier;
+    if (primaryCarrier === "text" || primaryCarrier === "image") {
+      warnings.push(`shot ${item.beatId} primaryCarrier ${primaryCarrier} → shape`);
+      primaryCarrier = "shape";
+    }
+
+    let visualClaim = item.visualClaim;
+    if (GENERIC_CLAIMS.has(visualClaim.trim())) {
+      const replacement = beat.keyPhrase.trim() || beat.intent.trim() || visualClaim;
+      warnings.push(`shot ${item.beatId} visualClaim 空话 → ${replacement}`);
+      visualClaim = replacement;
+    }
+
+    return { ...item, block, primaryCarrier, visualClaim };
+  });
+
+  // 连续 3 镜同 block：换一个仍能承载该 beat 的 block。
+  for (let index = 2; index < shots.length; index += 1) {
+    const previous = shots[index - 1]!;
+    const current = shots[index]!;
+    if (current.block !== previous.block || current.block !== shots[index - 2]!.block) continue;
+    const beat = beatById.get(current.beatId);
+    if (!beat) continue;
+    const candidates = feasibleBlocks(beat).filter((block) => block !== current.block);
+    const replacement = candidates.find((block) => block !== previous.block) ?? candidates[0];
+    if (replacement) {
+      warnings.push(`shot ${current.beatId} diversity ${current.block} → ${replacement}`);
+      shots[index] = { ...current, block: replacement };
+    }
+  }
+
+  // ≥10 镜至少 3 种 block。
+  if (shots.length >= 10) {
+    const distinct = new Set(shots.map((shot) => shot.block));
+    for (let index = 0; index < shots.length && distinct.size < 3; index += 1) {
+      const current = shots[index]!;
+      const beat = beatById.get(current.beatId);
+      if (!beat) continue;
+      const candidate = feasibleBlocks(beat).find(
+        (block) =>
+          !distinct.has(block) &&
+          !(index >= 2 && shots[index - 1]!.block === block && shots[index - 2]!.block === block),
+      );
+      if (candidate) {
+        warnings.push(`shot ${current.beatId} block 多样性 ${current.block} → ${candidate}`);
+        shots[index] = { ...current, block: candidate };
+        distinct.add(candidate);
+      }
+    }
+  }
+
+  return {
+    draft: { shots },
+    warnings: [...new Set(warnings)],
+  };
 }
 
 export function buildShotPlan(
   draft: ShotPlanDraft,
   beats: readonly Beat[],
   scriptText: string,
+  options: ShotPlanBuildOptions = {},
 ): { shots: ShotPlanShot[]; warnings: string[] } {
   const warnings: string[] = [];
   const beatById = new Map(beats.map((beat) => [beat.id, beat]));
@@ -317,7 +454,7 @@ export function buildShotPlan(
     warnings.push(`shotPlan 忽略了 ${unknown.length} 个不存在的 beatId`);
   }
 
-  validateShotPlan(shots, beats, scriptText);
+  validateShotPlan(shots, beats, scriptText, options);
   return { shots, warnings };
 }
 
