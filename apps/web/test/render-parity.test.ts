@@ -185,3 +185,37 @@ test("静帧 Issue 带 stage=still，成片 Issue 保持 stage=video", async () 
   assert.ok(still.every((issue) => issue.shotId && issue.evidenceFrame !== undefined));
   assert.ok(ISSUES.some((issue) => issue.stage === "video"));
 });
+
+test("freeform scene：预览保留 Agent 的 region 图层，不再回退 recipe", () => {
+  const spec = buildSpec({ id: "sp_freeform", title: "自由画面", ratio: "9:16", voice: VOICES[0]! });
+  const chapter = spec.chapters[0]!;
+  const shot = chapter.shots[0]!;
+  shot.scene = {
+    archetype: "freeform",
+    layers: [
+      {
+        id: "l01",
+        slot: "free-l01",
+        kind: "text",
+        text: "自由标题",
+        size: "title",
+        region: [0.08, 0.16, 0.84, 0.2],
+        motion: { preset: "fade", atWord: shot.fromWord },
+      },
+      {
+        id: "l02",
+        slot: "free-l02",
+        kind: "shape",
+        shape: "rect",
+        fill: "accent",
+        region: [0.58, 0.42, 0.3, 0.28],
+        motion: { preset: "fade", atWord: shot.fromWord },
+      },
+    ],
+  };
+
+  const preview = buildChapterPreview(spec, chapter);
+  const previewShot = preview.chapter.shots[0]!;
+  assert.equal(previewShot.scene?.archetype, "freeform");
+  assert.deepEqual(previewShot.scene?.layers[1]?.region, [0.58, 0.42, 0.3, 0.28]);
+});

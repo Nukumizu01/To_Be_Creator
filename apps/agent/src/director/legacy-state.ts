@@ -11,6 +11,12 @@ import type { AgentStateType, AgentStateUpdate } from "../state.js";
 export function createLegacyState(partial: Partial<AgentStateType> = {}): AgentStateType {
   return {
     userInput: "",
+    discussion: [],
+    directives: [],
+    discussRounds: 0,
+    startRequested: null,
+    intakeReply: null,
+    scriptPreview: null,
     briefDraft: null,
     briefQuestions: [],
     briefUnresolved: [],

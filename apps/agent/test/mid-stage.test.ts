@@ -15,7 +15,8 @@ import {
   type AgentStateType,
 } from "../src/index.js";
 import { createSynthNode } from "../src/nodes/synth.js";
-import { FakeChatModel, resumeRenderDone } from "./helpers.js";
+import { createScenesNode } from "../src/nodes/scenes.js";
+import { FakeChatModel, resumeRenderDone, startFromDiscuss } from "./helpers.js";
 import { createScenarioModel, SCENARIOS } from "./fixtures/scenarios.js";
 import { createFixtureAlignTool, fixtureWords, makeTempAssetDir } from "./fixtures/spec-fixture.js";
 
@@ -32,7 +33,9 @@ async function runGraph(align: AlignTool, scenarioIndex = 0) {
   const threadId = `mid_${scenario.id}`;
 
   const brief = await agent.run({ threadId, input: scenario.input });
-  assert.equal(brief.interrupt?.kind, "confirm_brief");
+  assert.equal(brief.interrupt?.kind, "discuss");
+  const confirmed = await startFromDiscuss(agent, threadId);
+  assert.equal(confirmed.interrupt?.kind, "confirm_brief");
   const outline = await agent.resume({
     threadId,
     resume: { kind: "brief", approved: true, idempotencyKey: "b" },
@@ -57,12 +60,20 @@ async function runGraph(align: AlignTool, scenarioIndex = 0) {
 }
 
 test("全图跑通：产出 timed VideoSpec，parseSpec 通过，恒等式 1 闭合", async () => {
-  const { result, agent, scenario } = await runGraph(createFixtureAlignTool());
+  const { result, agent, scenario, model } = await runGraph(createFixtureAlignTool());
 
   assert.equal(result.status, "completed");
   assert.equal(result.state.specStatus, "timed");
   assert.equal(result.state.abortReason, null);
   assert.ok(result.spec, "应返回 timed VideoSpec");
+  assert.ok(
+    model.calls.some((call) => call.schemaName === "FreeformSceneDraft"),
+    "每个镜头都必须经过 Agent 画面生成",
+  );
+  assert.ok(
+    model.calls.some((call) => call.schemaName === "ScriptPreview"),
+    "需求确认前必须先生成完整文稿",
+  );
   assert.equal(result.spec!.status, "timed");
   assert.equal(result.spec!.id, result.state.specId);
   assert.ok(result.spec!.id.startsWith("sp_"));
@@ -72,6 +83,20 @@ test("全图跑通：产出 timed VideoSpec，parseSpec 通过，恒等式 1 闭
   assert.equal(chapter.script.text, result.state.script!.text);
   assert.ok(chapter.measurement.words.length > 0);
   assert.ok(chapter.shots.length > 0);
+  assert.ok(
+    chapter.shots.every((shot) => shot.scene),
+    "每个镜头都必须带 Agent 生成的 scene",
+  );
+  assert.ok(
+    chapter.shots.every((shot) => shot.scene!.archetype === "freeform"),
+    "线上画面必须是 freeform，不再走 block 模板",
+  );
+  const layouts = new Set(
+    chapter.shots.map((shot) =>
+      JSON.stringify(shot.scene!.layers.map((layer) => layer.region)),
+    ),
+  );
+  assert.ok(layouts.size >= 2, "不同镜头必须产生不同的自由版式");
   assert.equal(
     sumSegmentSamples(chapter.script.segments),
     chapter.measurement.asset.durationSamples,
@@ -119,6 +144,78 @@ test("validate 失败时 abort，不产出 VideoSpec", async () => {
   assert.match(result.state.abortDetail ?? "", /SEGMENT_WORD_TEXT|IDENTITY|SHOT_/u);
   assert.equal(result.spec, undefined);
   assert.equal(agent.getSpec(result.state.specId!), undefined);
+});
+
+test("scenes 节点：LLM 返回的图层内容会写进 shot.scene", async () => {
+  const model = new FakeChatModel({
+    FreeformSceneDraft: () => ({
+      shots: [
+        {
+          shotId: "sh01",
+          layers: [
+            {
+              region: [0.08, 0.16, 0.84, 0.2],
+              kind: "text",
+              text: "LLM 生成的标题",
+              size: "title",
+              motion: { preset: "fade", atWord: 0 },
+            },
+            {
+              region: [0.58, 0.42, 0.3, 0.28],
+              kind: "shape",
+              shape: "rect",
+              fill: "accent",
+              motion: { preset: "fade", atWord: 0 },
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  const agent = createAgent({
+    model,
+    ledger: new MockLedger({ initialBalance: 1000 }),
+    assetDir: makeTempAssetDir("scenes-llm-"),
+  });
+  const draft = createSpecDraft({
+    id: "sp_scene_llm",
+    title: "雨夜",
+    text: "雨夜",
+    splitSegments: [{ id: "s001", text: "雨夜", pauseKind: "none", pauseAfterMs: 0 }],
+  });
+  draft.chapter.measurement = {
+    asset: { id: `sha256:${"0".repeat(64)}`, uri: "", sampleRate: 32_000, durationSamples: 32_000 },
+    words: [
+      { t: "雨", segId: "s001", startSample: 0, endSample: 16_000 },
+      { t: "夜", segId: "s001", startSample: 16_000, endSample: 32_000 },
+    ],
+  };
+  draft.chapter.shots = [
+    {
+      id: "sh01",
+      fromWord: 0,
+      toWord: 1,
+      recipe: "talking-card",
+      title: "雨夜",
+      startFrame: 0,
+      durationInFrames: 30,
+    },
+  ];
+
+  const update = await createScenesNode(agent.deps)({
+    abortReason: null,
+    specDraft: draft,
+    budget: initialBudget(),
+  } as unknown as AgentStateType);
+
+  const scene = update.specDraft?.chapter.shots?.[0]?.scene;
+  assert.ok(scene, "应写入 scene");
+  assert.equal(scene.archetype, "freeform");
+  assert.equal(model.callsFor("FreeformSceneDraft"), 1);
+  assert.ok(
+    scene.layers.some((layer) => layer.kind === "text" && layer.text === "LLM 生成的标题"),
+    "必须使用 LLM 返回的图层内容，而不是代码兜底",
+  );
 });
 
 test("synth 只请求 dirtySegments，未 dirty 的 PCM 保留", async () => {

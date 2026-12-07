@@ -12,6 +12,7 @@ import {
   ICON_NAMES,
   M1_SCENE_ARCHETYPES,
   MOTION_PRESETS,
+  RegionSchema,
   SCENE_LAYER_KINDS,
   TRANSITION_PRESETS,
   BACKDROP_VARIANTS,
@@ -144,6 +145,66 @@ export const ScenePlanDraftSchema = z.strictObject({
   shots: z.array(SceneShotDraftSchema).min(1).max(120),
 });
 export type ScenePlanDraft = z.infer<typeof ScenePlanDraftSchema>;
+
+/* ------------------------------------------------------------------ *
+ * Freeform Scene（无 block / slot 模板）
+ * ------------------------------------------------------------------ */
+
+export const FreeformLayerDraftSchema = z.strictObject({
+  /** 归一化区域：[x, y, w, h]，0–1；必须显式给出。 */
+  region: RegionSchema,
+  kind: z.enum(["text", "shape", "icon", "chart"]),
+  text: z.string().min(1).max(40).optional(),
+  icon: z.enum(ICON_NAMES).optional(),
+  chart: ChartDraftSchema.optional(),
+  /** 文本样式；不写时由代码给默认值。 */
+  size: z.enum(["hero", "stat", "title", "body", "label"]).optional(),
+  color: z.enum(["fg", "muted", "accent"]).optional(),
+  align: z.enum(["left", "center", "right"]).optional(),
+  weight: z.enum(["regular", "bold", "black"]).optional(),
+  maxLines: z.number().int().min(1).max(4).optional(),
+  /** 形状样式；不写时由代码给默认值。 */
+  shape: z.enum(["rect", "circle", "ring", "line", "triangle", "blob"]).optional(),
+  fill: z.enum(["accent", "surface", "fg", "none"]).optional(),
+  alpha: z.number().min(0).max(1).optional(),
+  stroke: z.enum(["none", "line", "accent"]).optional(),
+  radius: z.enum(["none", "sm", "md", "full"]).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  z: z.number().int().min(0).max(9).optional(),
+  motion: MotionDraftSchema,
+});
+export type FreeformLayerDraft = z.infer<typeof FreeformLayerDraftSchema>;
+
+export const FreeformShotDraftSchema = z.strictObject({
+  shotId: z.string().regex(/^sh\d{2,3}$/, "shotId 必须是 sh01 形式"),
+  label: z.string().min(1).max(24).optional(),
+  ghost: z.string().min(1).max(12).optional(),
+  backdrop: z
+    .strictObject({
+      variant: z.enum(BACKDROP_VARIANTS).optional(),
+      intensity: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
+  camera: z
+    .strictObject({
+      preset: z.enum(CAMERA_PRESETS),
+      intensity: z.enum(["subtle", "normal", "strong"]).optional(),
+    })
+    .optional(),
+  transitionIn: z
+    .strictObject({
+      preset: z.enum(TRANSITION_PRESETS),
+      direction: z.enum(["left", "right", "up", "down"]).optional(),
+    })
+    .optional(),
+  layers: z.array(FreeformLayerDraftSchema).min(2).max(12),
+});
+export type FreeformShotDraft = z.infer<typeof FreeformShotDraftSchema>;
+
+export const FreeformSceneDraftSchema = z.strictObject({
+  shots: z.array(FreeformShotDraftSchema).min(1).max(120),
+});
+export type FreeformSceneDraft = z.infer<typeof FreeformSceneDraftSchema>;
 
 export const ScenePlanPatchSchema = z
   .strictObject({

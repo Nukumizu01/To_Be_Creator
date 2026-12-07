@@ -26,7 +26,7 @@ import {
 } from "@video/render";
 import { toolError } from "../director/errors.js";
 import type { ShotPlanShot, ScenePlanShotRecord, SceneShotDraftInput, LayerDraft } from "./types.js";
-import type { ScenePlanDraft } from "./schemas.js";
+import type { ScenePlanDraft, FreeformShotDraft, FreeformLayerDraft } from "./schemas.js";
 import { numbersIn } from "./shotPlan.js";
 
 const SIZE = { width: 1080, height: 1920 } as const;
@@ -671,6 +671,162 @@ export function buildSceneForShot(input: BuildSceneInput): Scene {
 export interface BuildScenePlanResult {
   records: ScenePlanShotRecord[];
   warnings: string[];
+}
+
+export interface FreeformSceneInput {
+  shot: { id: string; fromWord: number; toWord: number };
+  draft: FreeformShotDraft;
+  words: readonly Word[];
+  shotStartSample: number;
+  shotEndSample: number;
+  sampleRate: number;
+  scriptText: string;
+}
+
+function freeformLayer(
+  draft: FreeformLayerDraft,
+  index: number,
+  shot: { fromWord: number; toWord: number },
+): SceneLayer {
+  const atWord = Math.max(
+    shot.fromWord,
+    Math.min(shot.toWord, draft.motion.atWord ?? shot.fromWord),
+  );
+  const base = {
+    id: `l${String(index + 1).padStart(2, "0")}`,
+    slot: `free-l${String(index + 1).padStart(2, "0")}`,
+    region: draft.region,
+    ...(draft.opacity === undefined ? {} : { opacity: draft.opacity }),
+    ...(draft.z === undefined ? {} : { z: draft.z }),
+    motion: {
+      preset: draft.motion.preset,
+      atWord,
+      ...(draft.motion.emphasis
+        ? {
+            emphasis: {
+              preset: draft.motion.emphasis.preset,
+              atWord: Math.max(
+                shot.fromWord,
+                Math.min(shot.toWord, draft.motion.emphasis.atWord),
+              ),
+            },
+          }
+        : {}),
+    },
+  };
+
+  if (draft.kind === "text") {
+    return {
+      ...base,
+      kind: "text",
+      text: draft.text!,
+      size: draft.size ?? "body",
+      ...(draft.color ? { color: draft.color } : {}),
+      ...(draft.align ? { align: draft.align } : {}),
+      ...(draft.weight ? { weight: draft.weight } : {}),
+      ...(draft.maxLines ? { maxLines: draft.maxLines } : {}),
+    };
+  }
+  if (draft.kind === "shape") {
+    return {
+      ...base,
+      kind: "shape",
+      shape: draft.shape ?? "rect",
+      ...(draft.fill ? { fill: draft.fill } : {}),
+      ...(draft.alpha === undefined ? {} : { alpha: draft.alpha }),
+      ...(draft.stroke ? { stroke: draft.stroke } : {}),
+      ...(draft.radius ? { radius: draft.radius } : {}),
+    };
+  }
+  if (draft.kind === "icon") {
+    return {
+      ...base,
+      kind: "icon",
+      name: draft.icon!,
+      style: "line",
+      strokeWidth: 1.6,
+    };
+  }
+  return { ...base, kind: "chart", chart: draft.chart! };
+}
+
+export function buildFreeformScene(input: FreeformSceneInput): Scene {
+  const { shot, draft, words, shotStartSample, shotEndSample, sampleRate, scriptText } = input;
+  const sourceNumbers = numbersIn(scriptText);
+  for (const layer of draft.layers) {
+    if (layer.kind !== "chart") continue;
+    for (const point of layer.chart?.series ?? []) {
+      if (point.value === 0) continue;
+      if (!sourceNumbers.some((number) => Math.abs(number - point.value) < 1e-9)) {
+        throw toolError({
+          code: "DATA_UNVERIFIED",
+          message: `镜头 ${shot.id} 的图表数值 ${point.value} 不在稿子里`,
+          path: `shots.${shot.id}.scene.layers`,
+          expected: "图表数值必须来自稿子",
+          actual: String(point.value),
+          suggestion: "改成稿子里的真实数字，或删除图表",
+          nextActions: ["scenes.retry"],
+        });
+      }
+    }
+  }
+
+  const scene: Scene = SceneSchema.parse({
+    archetype: "freeform",
+    layers: draft.layers.map((layer, index) => freeformLayer(layer, index, shot)),
+    ...(draft.backdrop ? { backdrop: draft.backdrop } : {}),
+    ...(draft.camera ? { camera: draft.camera } : {}),
+    ...(draft.transitionIn ? { transitionIn: draft.transitionIn } : {}),
+    ...(draft.label ? { label: draft.label } : {}),
+    ...(draft.ghost ? { ghost: draft.ghost } : {}),
+  });
+
+  const physical = physicalScene(
+    scene,
+    { id: shot.id, fromWord: shot.fromWord, toWord: shot.toWord } as ShotPlanShot,
+    words,
+    shotStartSample,
+    shotEndSample,
+    sampleRate,
+  );
+  const check = validateScene(physical.scene as never, {
+    durationInFrames: physical.durationInFrames,
+    words: physical.sceneWords,
+    size: SIZE,
+  });
+  if (!check.ok) {
+    const issue = check.errors[0]!;
+    throw toolError({
+      code: issue.code,
+      message: issue.message,
+      path: `shots.${shot.id}.scene.${issue.path}`,
+      expected: "自由 Scene 通过 schema / 文本溢出 / 锚点校验",
+      actual: issue.code,
+      suggestion: "按错误调整 region 或图层",
+      nextActions: ["scenes.retry"],
+    });
+  }
+
+  const anchorIds = new Set(check.anchor?.anchors ?? []);
+  const anchored = scene.layers.filter((layer) => anchorIds.has(layer.id));
+  if (anchored.length > 0) {
+    const earliest = Math.min(...anchored.map((layer) => layer.motion.atWord ?? shot.fromWord));
+    const offset = Math.max(0, words[earliest]!.startSample - shotStartSample);
+    const total = Math.max(1, shotEndSample - shotStartSample);
+    if (offset / total > ANCHOR_DEADLINE) {
+      throw toolError({
+        code: "SCENE_ANCHOR_LATE",
+        message: `镜头 ${shot.id} 的主视觉在 ${((offset / total) * 100).toFixed(1)}% 才出现（上限 20%）`,
+        path: `shots.${shot.id}.scene.layers`,
+        expected: "主视觉在镜头前 20% 入场",
+        actual: `${((offset / total) * 100).toFixed(1)}%`,
+        suggestion: "把锚点图层的 atWord 提前",
+        nextActions: ["scenes.retry"],
+      });
+    }
+  }
+
+  return scene;
 }
 
 export function buildScenePlan(

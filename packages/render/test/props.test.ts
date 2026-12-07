@@ -70,6 +70,35 @@ test("字越过镜头结尾被拒绝", () => {
   assert.throws(() => validateProps(broken), /越过镜头结尾|重叠/);
 });
 
+test("freeform scene 不再被 M1 block 白名单拦下", () => {
+  const props = structuredClone(base);
+  const shot = props.shots[0]!;
+  shot.scene = {
+    archetype: "freeform",
+    layers: [
+      {
+        id: "l01",
+        slot: "free-l01",
+        kind: "text",
+        text: "自由标题",
+        size: "title",
+        region: [0.08, 0.16, 0.84, 0.18],
+        motion: { preset: "fade", atFrame: 0 },
+      },
+      {
+        id: "l02",
+        slot: "free-l02",
+        kind: "shape",
+        shape: "rect",
+        fill: "accent",
+        region: [0.58, 0.42, 0.3, 0.3],
+        motion: { preset: "fade", atFrame: 0 },
+      },
+    ],
+  };
+  assert.doesNotThrow(() => assertPhysicalProps(props));
+});
+
 test("未知字段被 strictObject 拒绝", () => {
   const extra = structuredClone(base) as Props & { renderHints?: string };
   extra.renderHints = "别塞语义";

@@ -105,6 +105,7 @@ const PORTRAIT: Record<ArchetypeId, SlotTable> = {
   diagram: {},
   "image-focus": {},
   quote: {},
+  freeform: {},
 };
 
 /* ------------------------------------------------------------------ *
@@ -163,6 +164,7 @@ const BACKDROP: Record<ArchetypeId, ArchetypeLayout["backdrop"]> = {
   diagram: "grid",
   "image-focus": "halo",
   quote: "bands",
+  freeform: "halo",
 };
 
 export class LayoutNotImplementedError extends Error {

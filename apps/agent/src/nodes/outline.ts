@@ -71,6 +71,7 @@ export function createOutlineNode(deps: AgentDeps) {
           previousOutline: state.outline,
           edits: state.outlineEdits,
           revision,
+          directives: state.directives,
         }),
         schema: OutlineDraftSchema,
         schemaName: "OutlineDraft",

@@ -116,11 +116,12 @@ export function checkAnchor(
   options: { size?: { width: number; height: number } } = {},
 ): AnchorCheck {
   const size = options.size ?? { width: 1080, height: 1920 };
-  const layout = resolveLayout(scene.archetype, size);
+  const freeform = scene.archetype === "freeform" || scene.layers.every((layer) => layer.region);
+  const layout = freeform ? null : resolveLayout(scene.archetype, size);
   const safeRect = rectFromRegion([SAFE_AREA.x, SAFE_AREA.y, SAFE_AREA.width, SAFE_AREA.height]);
 
   const candidates: AnchorCandidate[] = scene.layers.map((layer) => {
-    const slot = layout.slots[layer.slot];
+    const slot = layout?.slots[layer.slot];
     const region = layer.region ?? slot?.region;
     const rect = region ? rectFromRegion(region) : { x: 0, y: 0, width: 0, height: 0 };
     const clipped = intersectRect(rect, safeRect);

@@ -50,6 +50,7 @@ export function createScriptNode(deps: AgentDeps) {
             outline: state.outline,
             contract,
             feedback,
+            directives: state.directives,
           }),
           schema: ScriptDraftSchema,
           schemaName: "ScriptDraft",

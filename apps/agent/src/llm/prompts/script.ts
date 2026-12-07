@@ -27,6 +27,8 @@ export interface ScriptPromptInput {
   contract: CreativeContract;
   /** 上一次规则检查的定性反馈；不包含数字门槛。 */
   feedback: string | null;
+  /** 聊天框里记录下来的补充要求。 */
+  directives?: string[];
 }
 
 export function buildScriptMessages(input: ScriptPromptInput): ChatMessage[] {
@@ -34,6 +36,10 @@ export function buildScriptMessages(input: ScriptPromptInput): ChatMessage[] {
   parts.push(`Brief：\n${JSON.stringify(input.brief, null, 2)}`);
   parts.push(`大纲：\n${outlineToPrompt(input.outline)}`);
   parts.push(`创作契约：\n${JSON.stringify(input.contract, null, 2)}`);
+
+  if (input.directives && input.directives.length > 0) {
+    parts.push(`用户补充要求（能落实就落实）：\n${input.directives.map((item) => `- ${item}`).join("\n")}`);
+  }
 
   if (input.feedback) {
     parts.push(`上一版没有通过检查：\n${input.feedback}`);

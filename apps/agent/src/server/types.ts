@@ -5,6 +5,7 @@
  */
 
 import type { AgentInterrupt, Resume, TimelineEntry } from "../contracts.js";
+import type { Scene } from "@video/spec";
 import type { VerifyIssue } from "../tools/verify.js";
 
 export type StageId = "understand" | "outline" | "script" | "shots" | "review" | "fix";
@@ -119,6 +120,8 @@ export interface SpecShotView {
   durationInFrames: number;
   renderRecipe: "talking-card" | "keyword";
   degraded: boolean;
+  /** Agent 生成的完整画面；存在时渲染器忽略 renderRecipe。 */
+  scene?: Scene;
 }
 
 export interface SpecChapterView {
@@ -148,12 +151,32 @@ export interface VideoSpecView {
     };
   };
   chapters: SpecChapterView[];
+  /** 整章旁白 wav；预览播放器用它出声。 */
+  audioUrl?: string;
   preview?: { src: string; width: number; height: number };
 }
 
 export interface CritiqueSummaryView {
   score: number | null;
   dimensions: { key: string; label: string; score: number }[];
+}
+
+export interface ThreadRenderView {
+  /** 成片下载地址（带 Content-Disposition）。 */
+  downloadUrl: string;
+  width: number;
+  height: number;
+  fps: number;
+}
+
+export interface TraceEventView {
+  id: string;
+  at: number;
+  kind: "run" | "node" | "llm" | "render";
+  title: string;
+  detail?: string;
+  status: "start" | "ok" | "error";
+  credits?: number;
 }
 
 export interface ThreadSnapshotView {
@@ -169,6 +192,10 @@ export interface ThreadSnapshotView {
   estimates: EstimatesView;
   renderProgress: number;
   savedAt: number;
+  /** Agent 运行过程（节点 / LLM / 渲染事件），最多保留最近若干条。 */
+  trace: TraceEventView[];
+  /** 成片完成后的下载信息；没有成片时为空。 */
+  render?: ThreadRenderView;
   /** M1 运行诊断；前端忽略，E2E 用它判断失败。 */
   lastError?: string;
 }

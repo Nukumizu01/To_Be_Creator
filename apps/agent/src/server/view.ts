@@ -35,7 +35,7 @@ export function stageOfNode(node: string): StageId {
   return STAGE_BY_NODE[node] ?? "understand";
 }
 
-export function toSpecView(spec: VideoSpec, render?: ThreadRecord["render"]): VideoSpecView {
+export function toSpecView(spec: VideoSpec, render?: ThreadRecord["render"], threadId?: string): VideoSpecView {
   const chapter = spec.chapters[0]!;
   const view: VideoSpecView = {
     id: spec.id,
@@ -83,11 +83,15 @@ export function toSpecView(spec: VideoSpec, render?: ThreadRecord["render"]): Vi
           startFrame: shot.startFrame,
           durationInFrames: shot.durationInFrames,
           renderRecipe,
-          degraded: renderRecipe !== shot.recipe,
+          degraded: shot.scene ? false : renderRecipe !== shot.recipe,
+          ...(shot.scene ? { scene: shot.scene } : {}),
         };
       }),
     })),
   };
+  if (threadId && chapter.measurement.asset.uri) {
+    view.audioUrl = `/threads/${encodeURIComponent(threadId)}/audio`;
+  }
   if (render) {
     view.preview = {
       src: `/media/${encodeURIComponent(render.threadId)}/final.mp4`,
@@ -99,7 +103,7 @@ export function toSpecView(spec: VideoSpec, render?: ThreadRecord["render"]): Vi
 }
 
 export function toSnapshot(thread: ThreadRecord): ThreadSnapshotView {
-  const spec = thread.spec ? toSpecView(thread.spec, thread.render) : null;
+  const spec = thread.spec ? toSpecView(thread.spec, thread.render, thread.id) : null;
   return {
     id: thread.id,
     title: thread.title,
@@ -113,6 +117,17 @@ export function toSnapshot(thread: ThreadRecord): ThreadSnapshotView {
     estimates: thread.estimates,
     renderProgress: thread.renderProgress,
     savedAt: thread.updatedAt,
+    trace: thread.trace ?? [],
+    ...(thread.render
+      ? {
+          render: {
+            downloadUrl: `/threads/${encodeURIComponent(thread.id)}/download`,
+            width: thread.render.width,
+            height: thread.render.height,
+            fps: thread.render.fps,
+          },
+        }
+      : {}),
     ...(thread.lastError ? { lastError: thread.lastError } : {}),
   };
 }

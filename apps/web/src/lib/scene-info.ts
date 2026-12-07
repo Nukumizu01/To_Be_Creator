@@ -18,6 +18,7 @@ export const BLOCK_LABEL: Record<Scene["archetype"], string> = {
   "image-focus": "图片主视觉",
   quote: "引用",
   "title-card": "章节卡",
+  freeform: "自由画面",
 };
 
 export function blockLabel(archetype: string | undefined | null): string {

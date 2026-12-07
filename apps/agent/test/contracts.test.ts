@@ -4,11 +4,14 @@ import {
   AgentInterruptSchema,
   BriefResumeSchema,
   ConfirmBriefInterruptSchema,
+  DiscussInterruptSchema,
+  DiscussResumeSchema,
   OutlineResumeSchema,
   RenderResumeSchema,
   ResumeSchema,
   parseAgentInterrupt,
   parseBriefResume,
+  parseDiscussResume,
   parseOutlineResume,
   parseRenderResume,
   type Brief,
@@ -32,6 +35,25 @@ const outline: Outline = {
 };
 
 test("三个 interrupt 载荷都能通过 schema", () => {
+  const discussPayload = DiscussInterruptSchema.parse({
+    kind: "discuss",
+    message: "我先复述一下理解……",
+    questions: [{ field: "duration", question: "多长？", options: ["三十秒", "两分钟"] }],
+    ready: false,
+    round: 1,
+  });
+  assert.equal(discussPayload.kind, "discuss");
+  assert.equal(
+    AgentInterruptSchema.parse({
+      kind: "discuss",
+      message: "要按这个方向开始吗？",
+      questions: [],
+      ready: true,
+      round: 2,
+    }).kind,
+    "discuss",
+  );
+
   const briefPayload = ConfirmBriefInterruptSchema.parse({
     kind: "confirm_brief",
     brief,
@@ -52,6 +74,17 @@ test("三个 interrupt 载荷都能通过 schema", () => {
     progress: 0.4,
   });
   assert.equal(renderPayload.kind, "await_render");
+});
+
+test("discuss resume 只需要 text + idempotencyKey，start 可省略", () => {
+  assert.equal(DiscussResumeSchema.safeParse({ kind: "discuss", text: "好" }).success, false);
+  const parsed = parseDiscussResume({
+    kind: "discuss",
+    text: "开始生成",
+    idempotencyKey: "d1",
+  });
+  assert.equal(parsed.start, false);
+  assert.equal(parsed.text, "开始生成");
 });
 
 test("brief / outline resume 必须带 idempotencyKey", () => {

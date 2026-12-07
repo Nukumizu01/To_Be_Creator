@@ -32,6 +32,7 @@ export const SCENE_ARCHETYPES = [
   "image-focus",
   "quote",
   "title-card",
+  "freeform",
 ] as const;
 
 export type SceneArchetype = (typeof SCENE_ARCHETYPES)[number];
@@ -263,34 +264,54 @@ export type SceneLayer = z.infer<typeof LayerSchema>;
  * Scene
  * ------------------------------------------------------------------ */
 
-export const SceneSchema = z.strictObject({
-  archetype: z.enum(SCENE_ARCHETYPES),
-  layers: z.array(LayerSchema).min(1).max(12),
-  /** 镜头内推拉摇移；不改变帧数，只改变画面取景。 */
-  camera: z
-    .strictObject({
-      preset: z.enum(CAMERA_PRESETS),
-      intensity: z.enum(["subtle", "normal", "strong"]).optional(),
-    })
-    .optional(),
-  /** M1 只做镜头内入场模拟；M2 才是真 bridge（仍不改变总帧数）。 */
-  transitionIn: z
-    .strictObject({
-      preset: z.enum(TRANSITION_PRESETS),
-      direction: z.enum(["left", "right", "up", "down"]).optional(),
-    })
-    .optional(),
-  backdrop: z
-    .strictObject({
-      variant: z.enum(BACKDROP_VARIANTS).optional(),
-      intensity: z.number().min(0).max(1).optional(),
-    })
-    .optional(),
-  /** 角标：章节 / 序号 / 栏目名，纯装饰。 */
-  label: z.string().min(1).max(24).optional(),
-  /** 大字幽灵（如 “01” / “3%”），放背景层。 */
-  ghost: z.string().min(1).max(12).optional(),
-});
+export const SceneSchema = z
+  .strictObject({
+    archetype: z.enum(SCENE_ARCHETYPES),
+    layers: z.array(LayerSchema).min(1).max(12),
+    /** 镜头内推拉摇移；不改变帧数，只改变画面取景。 */
+    camera: z
+      .strictObject({
+        preset: z.enum(CAMERA_PRESETS),
+        intensity: z.enum(["subtle", "normal", "strong"]).optional(),
+      })
+      .optional(),
+    /** M1 只做镜头内入场模拟；M2 才是真 bridge（仍不改变总帧数）。 */
+    transitionIn: z
+      .strictObject({
+        preset: z.enum(TRANSITION_PRESETS),
+        direction: z.enum(["left", "right", "up", "down"]).optional(),
+      })
+      .optional(),
+    backdrop: z
+      .strictObject({
+        variant: z.enum(BACKDROP_VARIANTS).optional(),
+        intensity: z.number().min(0).max(1).optional(),
+      })
+      .optional(),
+    /** 角标：章节 / 序号 / 栏目名，纯装饰。 */
+    label: z.string().min(1).max(24).optional(),
+    /** 大字幽灵（如 “01” / “3%”），放背景层。 */
+    ghost: z.string().min(1).max(12).optional(),
+  })
+  .superRefine((scene, ctx) => {
+    if (scene.archetype !== "freeform") return;
+    scene.layers.forEach((layer, index) => {
+      if (!layer.region) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["layers", index, "region"],
+          message: "freeform scene 的每个图层都必须有 region",
+        });
+      }
+      if (!/^free-/.test(layer.slot)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["layers", index, "slot"],
+          message: "freeform scene 的 slot 必须使用 free- 前缀（不参与版式槽位）",
+        });
+      }
+    });
+  });
 export type Scene = z.infer<typeof SceneSchema>;
 
 /* ------------------------------------------------------------------ *

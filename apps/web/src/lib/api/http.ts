@@ -3,8 +3,8 @@
  *
  * 和 mock 的差别只在传输层；组件永远拿到同一组 ThreadSnapshot / RunResult。
  * 契约来源：
- *  - interrupt：apps/agent contracts.ts（kind = confirm_brief / confirm_outline / await_render）
- *  - resume：brief / outline（render resume 由 worker 签名回调，前端不调）
+ *  - interrupt：apps/agent contracts.ts（kind = discuss / confirm_brief / confirm_outline / await_render）
+ *  - resume：discuss / brief / outline（render resume 由 worker 签名回调，前端不调）
  *  - 计费事件：apps/agent ledger.ts（node 在这里映射成对外的 stage，UI 不出现节点名）
  */
 
@@ -103,6 +103,25 @@ export function normalizeRunResult(result: RunResult): RunResult {
 
 export function createHttpApi(baseUrl: string) {
   const base = baseUrl.replace(/\/$/, "");
+  const absolute = (value: string) => (/^https?:\/\//u.test(value) ? value : `${base}${value}`);
+
+  function normalizeSnapshot(snapshot: ThreadSnapshot): ThreadSnapshot {
+    const next = normalizeThreadSnapshot(snapshot);
+    if (next.spec?.preview) {
+      next.spec = { ...next.spec, preview: { ...next.spec.preview, src: absolute(next.spec.preview.src) } };
+    }
+    if (next.spec?.audioUrl) {
+      next.spec = { ...next.spec, audioUrl: absolute(next.spec.audioUrl) };
+    }
+    if (next.render) {
+      next.render = { ...next.render, downloadUrl: absolute(next.render.downloadUrl) };
+    }
+    return next;
+  }
+
+  function normalizeResult(result: RunResult): RunResult {
+    return { ...result, thread: normalizeSnapshot(result.thread) };
+  }
 
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`${base}${path}`, {
@@ -112,7 +131,15 @@ export function createHttpApi(baseUrl: string) {
     });
     if (!response.ok) {
       const text = await response.text().catch(() => "");
-      throw new Error(`接口 ${path} 失败（${response.status}）${text ? `：${text}` : ""}`);
+      // 服务端错误统一是 { error: { code, message } }；直接把 message 抛给 UI。
+      let detail = text;
+      try {
+        const parsed = JSON.parse(text) as { error?: { message?: string } };
+        detail = parsed.error?.message ?? text;
+      } catch {
+        // 非 JSON（网关/代理错误页）就原样带出来。
+      }
+      throw new Error(`接口 ${path} 失败（${response.status}）${detail ? `：${detail}` : ""}`);
     }
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
@@ -142,6 +169,9 @@ export function createHttpApi(baseUrl: string) {
     },
     async listProjects(): Promise<ProjectSummary[]> {
       return request<ProjectSummary[]>("/projects");
+    },
+    async deleteProject(threadId: string): Promise<void> {
+      await request<void>(thread(threadId), { method: "DELETE" });
     },
     async listAssets(): Promise<Asset[]> {
       return request<Asset[]>("/assets");
@@ -174,21 +204,26 @@ export function createHttpApi(baseUrl: string) {
       await request<void>(`/assets/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
     async getThread(threadId: string): Promise<ThreadSnapshot> {
-      return normalizeThreadSnapshot(await request<ThreadSnapshot>(thread(threadId)));
+      return normalizeSnapshot(await request<ThreadSnapshot>(thread(threadId)));
     },
     async createThread(input: string): Promise<RunResult> {
-      return normalizeRunResult(await request<RunResult>("/threads", { method: "POST", body: JSON.stringify({ input }) }));
+      return normalizeResult(await request<RunResult>("/threads", { method: "POST", body: JSON.stringify({ input }) }));
     },
     async resume(threadId: string, resume: Resume): Promise<RunResult> {
-      return normalizeRunResult(
+      return normalizeResult(
         await request<RunResult>(`${thread(threadId)}/resume`, { method: "POST", body: JSON.stringify({ resume }) }),
       );
     },
+    async chat(threadId: string, text: string): Promise<RunResult> {
+      return normalizeResult(
+        await request<RunResult>(`${thread(threadId)}/chat`, { method: "POST", body: JSON.stringify({ text }) }),
+      );
+    },
     async confirmRender(threadId: string): Promise<RunResult> {
-      return normalizeRunResult(await request<RunResult>(`${thread(threadId)}/render/confirm`, { method: "POST" }));
+      return normalizeResult(await request<RunResult>(`${thread(threadId)}/render/confirm`, { method: "POST" }));
     },
     async requestFix(threadId: string, prompt: string, issueId?: string): Promise<RunResult> {
-      return normalizeRunResult(
+      return normalizeResult(
         await request<RunResult>(`${thread(threadId)}/fix`, {
           method: "POST",
           body: JSON.stringify({ prompt, issueId }),
@@ -206,5 +241,5 @@ export type HttpApi = ReturnType<typeof createHttpApi>;
 export function isInterrupt(value: unknown): value is AgentInterrupt {
   if (typeof value !== "object" || value === null) return false;
   const kind = (value as { kind?: unknown }).kind;
-  return kind === "confirm_brief" || kind === "confirm_outline" || kind === "await_render";
+  return kind === "discuss" || kind === "confirm_brief" || kind === "confirm_outline" || kind === "await_render";
 }

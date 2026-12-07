@@ -147,3 +147,44 @@ export function buildScenePlanMessages(input: {
     },
   ];
 }
+
+export const FREEFORM_SCENE_SYSTEM = `你是中文口播视频的画面设计师。你要为每个镜头自由设计画面，不使用任何固定版式或槽位模板。
+
+每镜输出：
+- shotId：从输入复制。
+- label / ghost：可选角标与背景大字，纯装饰。
+- backdrop / camera / transitionIn：可选，只用已注册预设。
+- layers：2–12 个图层。每层必须写：
+  - region：[x, y, w, h]，归一化 0–1；必须落在安全区内，不要互相完全遮挡。
+  - kind：text / shape / icon / chart。
+  - text 层写 text、size、可选 color/align/weight/maxLines。
+  - shape 层写 shape，可选 fill/alpha/stroke/radius。
+  - icon 层写 icon。
+  - chart 层写 chart 数据。
+  - motion：写 preset、可选 atWord、可选 emphasis。
+
+硬规则：
+1. 每镜至少一个非文字层；纯文字镜头不合格。
+2. 主视觉锚点必须在前 20% 入场；atWord 必须落在本镜词区间内。
+3. 画面文字不是字幕：不要复读整句口播；只放关键词/标签/结论/对比。
+4. 图表数字必须来自稿子；没有来源不要画图。
+5. 禁止写 id、slot、archetype、帧、毫秒、easing；这些由代码写。
+6. 不同镜头要有明显的构图差异，不要所有镜头都用同一种位置关系。`;
+
+export function buildFreeformSceneMessages(input: {
+  shots: ReadonlyArray<{ id: string; fromWord: number; toWord: number; title?: string }>;
+  words: ReadonlyArray<{ t: string }>;
+  scriptText: string;
+}): Array<{ role: "user"; content: string }> {
+  return [
+    {
+      role: "user",
+      content: [
+        `稿子：\n${input.scriptText}`,
+        `词流：\n${wordIndex(input.words)}`,
+        `镜头清单（JSON）：\n${JSON.stringify(input.shots)}`,
+        "为每个镜头自由设计画面。只输出 JSON：{ shots: [{ shotId, layers: [...] }] }。",
+      ].join("\n\n"),
+    },
+  ];
+}

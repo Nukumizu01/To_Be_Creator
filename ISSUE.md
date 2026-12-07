@@ -400,3 +400,22 @@ web 已按 verify 的 `Issue` 镜像 `stage: "still" | "video"`、`rule?`、`lay
   若要严格逐帧比对，建议 render 提供**子集字体**或 web 按需加载。
 - web 的 Spec 投影只有 `theme.logo.name`，没有 `assetId → src` 解析；
   预览暂不画 logo。真实接口若给 `logo.src`，`ShotScene` 可直接支持。
+
+### WEB-6. 跨目录：resume 防呆（apps/agent + apps/web，已实现）
+
+**现象**：图停在大纲确认时，收到迟到的「确认需求」（`kind:"brief"`）resume，
+`confirmOutline` 的 `parseOutlineResume` 直接 abort（`INVALID_RESUME`），
+且 `resumeThread` 在 abort 后仍把卡片标成 approved，会话彻底无法继续。
+
+**改动（本 Agent 已落地，两个目录一起改）**：
+
+- `apps/agent/src/runtime.ts` 新增 `pendingInterrupt()`：从 checkpointer 的
+  `StateSnapshot.tasks[].interrupts[]` 读图真实停在哪一步，不信 UI 消息。
+- `apps/agent/src/server.ts` 新增 `assertResumeStep()`：resume.kind 与当前
+  interrupt 不匹配时返回 409 `STALE_RESUME` / `NO_PENDING`，不进入图；
+  幂等缓存命中仍然优先返回旧结果。
+- 图 abort 时不再把待确认消息标成 approved（避免「已确认」假象）。
+- `apps/web/src/lib/api/http.ts` 非 2xx 时读服务端 `error.message`；
+  `apps/web/src/pages/AgentPage.tsx` 的 `resume()` 增加 in-flight 防重复。
+
+**影响面**：只影响错误路径；正常 resume 行为、幂等语义不变。

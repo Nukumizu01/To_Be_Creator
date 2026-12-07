@@ -17,6 +17,20 @@ import {
 import type { VideoSpec } from "@video/spec";
 
 /**
+ * 新图首轮会停在 discuss；测试用这句 resume 明确「开始生成」，进入 confirm_brief。
+ */
+export async function startFromDiscuss(
+  agent: AgentRuntime,
+  threadId: string,
+  text = "开始生成",
+): Promise<AgentRunResult> {
+  return agent.resume({
+    threadId,
+    resume: { kind: "discuss", text, start: true, idempotencyKey: `${threadId}_discuss_start` },
+  });
+}
+
+/**
  * 新图在 validate 后会停在 await_render；测试用空 mp4 路径 + 从 Spec 派生的
  * timeline 直接 resume，避免每个测试重复写这段。
  */

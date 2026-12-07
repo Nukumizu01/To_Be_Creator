@@ -7,22 +7,24 @@
  *  - 余额不足时停在原地：草稿、消息、已确认内容全部保留
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type {
   Asset,
   ChatMessage,
   PipelineSettings,
   Resume,
   ThreadSnapshot,
+  TraceEvent,
   VerifyIssue,
   VoiceProfile,
 } from "../lib/contracts";
 import { api } from "../lib/api";
-import { formatCredits, formatFrames, formatRelative, formatTokens } from "../lib/format";
+import { formatCredits, formatFrames, formatRelative, formatTokens, idempotencyKey } from "../lib/format";
 import { refreshMe, useMe } from "../lib/meStore";
+import { isAffirmative, wantsStart } from "../lib/intent";
 import { toast } from "../lib/toast";
 import type { BlockedState } from "../components/ConfirmCards";
-import { ConfirmCard, CostLine } from "../components/ConfirmCards";
+import { ConfirmCard, CostLine, RechargeGate } from "../components/ConfirmCards";
 import { Icon, BrandMark } from "../components/Icon";
 import { Player, timecode, totalFramesOf } from "../components/Player";
 import { EvidenceFrame, IssueList, TimelineInspector } from "../components/TimelineInspector";
@@ -58,8 +60,25 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
   const [voices, setVoices] = useState<VoiceProfile[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [idea, setIdea] = useState("");
+  const [pendingStart, setPendingStart] = useState<string | null>(null);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(true);
+  const [traceOpen, setTraceOpen] = useState(true);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const { me } = useMe();
+
+  /**
+   * 轮询/请求返回的快照可能比本地刚拿到的旧（典型：确认后长耗时节点结束时，
+   * 一个在途轮询把“仍待确认”的旧快照盖回来）。同一会话只接受更新的 savedAt，
+   * 避免用户看到旧卡片后又点了一次，发出与当前中断不匹配的 resume。
+   */
+  const applySnapshot = useCallback((next: ThreadSnapshot) => {
+    setSnapshot((current) => {
+      if (!current || current.id !== next.id) return next;
+      return next.savedAt < current.savedAt ? current : next;
+    });
+  }, []);
 
   /* ---------------- 加载 ---------------- */
   useEffect(() => {
@@ -89,7 +108,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
     void api
       .getThread(threadId)
       .then((next) => {
-        if (alive) setSnapshot(next);
+        if (alive) applySnapshot(next);
       })
       .catch((cause: unknown) => {
         if (alive) setError(cause instanceof Error ? cause.message : "会话不存在");
@@ -97,20 +116,29 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
     return () => {
       alive = false;
     };
-  }, [threadId]);
+  }, [threadId, applySnapshot]);
 
   /* 渲染中轮询（真实接口这里换成 SSE/WebSocket，页面代码不变） */
+  const isRendering = snapshot?.status === "rendering" && !snapshot.render;
   useEffect(() => {
-    if (!threadId || !snapshot) return;
-    if (snapshot.status !== "rendering" || snapshot.spec) return;
+    if (!threadId || !isRendering) return;
     const timer = setInterval(() => {
       void api.getThread(threadId).then((next) => {
-        setSnapshot(next);
+        applySnapshot(next);
         void refreshMe();
       });
     }, 700);
     return () => clearInterval(timer);
-  }, [threadId, snapshot]);
+  }, [threadId, isRendering, applySnapshot]);
+
+  /* 运行过程：busy 时轮询快照，服务端每完成一个节点就更新 trace。 */
+  useEffect(() => {
+    if (!threadId || !busy) return;
+    const timer = setInterval(() => {
+      void api.getThread(threadId).then((next) => applySnapshot(next)).catch(() => undefined);
+    }, 800);
+    return () => clearInterval(timer);
+  }, [threadId, busy, applySnapshot]);
 
   /* 新消息自动滚到底 */
   const messageCount = snapshot?.messages.length ?? 0;
@@ -129,7 +157,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
 
   const applyResult = useCallback(
     (result: Awaited<ReturnType<typeof api.resume>>, resume?: Resume) => {
-      setSnapshot(result.thread);
+      applySnapshot(result.thread);
       void refreshMe();
       if (result.status === "insufficient") {
         setBlocked({ required: result.required ?? 0, balance: result.balance ?? 0 });
@@ -143,28 +171,56 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
         setPlaying(false);
       }
     },
-    [],
+    [applySnapshot],
   );
+
+  /** 先把用户这句话画进对话流，服务端返回后再用真实快照替换。 */
+  const pushLocalUserMessage = useCallback((text: string) => {
+    setSnapshot((current) =>
+      current
+        ? {
+            ...current,
+            messages: [
+              ...current.messages,
+              {
+                id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                role: "me",
+                text,
+                at: Date.now(),
+              },
+            ],
+          }
+        : current,
+    );
+  }, []);
 
   const start = async () => {
     const text = idea.trim();
+    if (busy) return;
     if (!text) {
       toast("先写一句话，哪怕只有半句");
       return;
     }
+    setIdea("");
+    setPendingStart(text);
     setBusy(true);
     setError(null);
     try {
       const result = await api.createThread(text);
       if (result.status === "insufficient") {
+        setPendingStart(null);
+        setIdea(text);
         setBlocked({ required: result.required ?? 0, balance: result.balance ?? 0 });
         toast(result.message ?? "积分不足");
         return;
       }
-      setSnapshot(result.thread);
+      applySnapshot(result.thread);
+      setPendingStart(null);
       onNavigate(`#/agent/${result.thread.id}`);
       await refreshMe();
     } catch (cause) {
+      setPendingStart(null);
+      setIdea(text);
       setError(cause instanceof Error ? cause.message : "创建失败");
     } finally {
       setBusy(false);
@@ -172,7 +228,8 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
   };
 
   const resume = async (next: Resume) => {
-    if (!threadId) return;
+    // 防重复提交：连点两下会让第二份 resume 落到下一步骤上。
+    if (!threadId || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -183,6 +240,12 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
     } finally {
       setBusy(false);
     }
+  };
+
+  /** 卡片里的讨论回复也先画进对话流，再发请求。 */
+  const handleResume = (next: Resume) => {
+    if (next.kind === "discuss") pushLocalUserMessage(next.text);
+    void resume(next);
   };
 
   const recharge = async () => {
@@ -212,7 +275,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
     setBusy(true);
     try {
       const result = await api.confirmRender(threadId);
-      setSnapshot(result.thread);
+      applySnapshot(result.thread);
       toast("已确认成片，保存到项目");
     } finally {
       setBusy(false);
@@ -224,7 +287,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
     setBusy(true);
     try {
       const result = await api.requestFix(threadId, prompt, issueId);
-      setSnapshot(result.thread);
+      applySnapshot(result.thread);
       toast(result.message ?? "已提交修改");
     } finally {
       setBusy(false);
@@ -233,9 +296,69 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
 
   const sendFollowUp = async () => {
     const text = idea.trim();
-    if (!text || !threadId) return;
+    if (!text || !threadId || busy) return;
     setIdea("");
-    await fix(text);
+    pushLocalUserMessage(text);
+    // 只认最后一个待确认点：旧卡片即使因为快照延迟还留在列表里，也不能再被当成当前步骤。
+    const pendingInterrupt = snapshot
+      ? [...snapshot.messages]
+          .reverse()
+          .find((message) => message.interrupt && message.interruptState === "pending")?.interrupt
+      : undefined;
+
+    // 讨论阶段：聊天框就是主入口。
+    if (pendingInterrupt?.kind === "discuss") {
+      await resume({
+        kind: "discuss",
+        text,
+        start: wantsStart(text),
+        idempotencyKey: idempotencyKey("discuss"),
+      });
+      return;
+    }
+
+    // 成片阶段：聊天框说「确认」等价于确认成片。
+    if (pendingInterrupt?.kind === "await_render" && (wantsStart(text) || isAffirmative(text))) {
+      await confirmRender();
+      return;
+    }
+
+    // 在卡片上等确认时，聊天框说「确认 / 开始」也等价于点确认。
+    if (pendingInterrupt && (wantsStart(text) || isAffirmative(text))) {
+      if (pendingInterrupt.kind === "confirm_brief") {
+        await resume({ kind: "brief", approved: true, idempotencyKey: idempotencyKey("brief") });
+      } else if (pendingInterrupt.kind === "confirm_outline") {
+        await resume({ kind: "outline", approved: true, idempotencyKey: idempotencyKey("outline") });
+      }
+      return;
+    }
+
+    // 其余待确认状态：聊天框仍可补充，后端记下并给出下一步提示。
+    if (pendingInterrupt) {
+      setBusy(true);
+      try {
+        const result = await api.chat(threadId, text);
+        applyResult(result);
+        toast(result.message ?? "已收到补充");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "发送失败");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    // 没有待确认点时：成片/渲染阶段也走普通对话，不把每句话都当“定点修复”。
+    setBusy(true);
+    try {
+      const result = await api.chat(threadId, text);
+      applyResult(result);
+      toast(result.message ?? "已收到");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "发送失败");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const pickIssue = (issue: VerifyIssue) => {
@@ -264,10 +387,47 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
     setAssets((current) => current.filter((asset) => asset.id !== id));
   };
 
+  const downloadCover = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) {
+      toast("视频还没加载好，稍后再试");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      toast("封面导出失败");
+      return;
+    }
+    try {
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    } catch {
+      toast("封面导出失败：浏览器阻止了跨域画面读取");
+      return;
+    }
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        toast("封面导出失败");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${snapshot?.title ?? "cover"}-封面.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    }, "image/png");
+  };
+
   const spec = snapshot?.spec ?? null;
   const degradedShots = spec ? spec.chapters.flatMap((chapter) => chapter.shots).filter((shot) => shot.degraded) : [];
   const totalFrames = spec ? totalFramesOf(spec) : 0;
-  const pending = snapshot?.messages.find((message) => message.interrupt && message.interruptState === "pending") ?? null;
+  const hasResult = Boolean(snapshot && (snapshot.render || snapshot.status === "done"));
+  const pending = snapshot
+    ? [...snapshot.messages].reverse().find((message) => message.interrupt && message.interruptState === "pending") ?? null
+    : null;
   const hasPending = pending !== null;
   const draftIdea = snapshot?.brief?.topic ?? "";
 
@@ -300,18 +460,28 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
       }
       flush
     >
-      <div className="agent">
+      <div className={`agent${sideOpen ? " side-open" : ""}`}>
         <section className="agent-main">
           <header className="thread-head">
             <div className="thread-head-in">
               <div style={{ minWidth: 0 }}>
                 <h2 className="display">{snapshot?.title ?? "新的一段"}</h2>
                 <p className="faint">
-                  {snapshot ? `第 ${snapshot.spec?.revision ?? 1} 版 · ${snapshot.brief?.durationSec ?? 60} 秒 · ${settings?.ratio ?? "9:16"}` : "说出想法，我来拆"}
+                  {snapshot
+                    ? snapshot.brief
+                      ? `第 ${snapshot.spec?.revision ?? 1} 版 · ${snapshot.brief.durationSec} 秒 · ${settings?.ratio ?? "9:16"}`
+                      : "还在对齐需求"
+                    : "说出想法，我来拆"}
                 </p>
               </div>
               <span className="spacer" />
               {api.mode === "mock" ? <span className="tag">Mock 接口</span> : <span className="tag mint dot">已连真实接口</span>}
+              {snapshot?.status === "rendering" ? (
+                <span className="tag amber num">渲染 {Math.round(snapshot.renderProgress * 100)}%</span>
+              ) : null}
+              <button className="btn btn-glass btn-sm" onClick={() => setSideOpen((open) => !open)}>
+                <Icon name="settings" size={16} /> {sideOpen ? "收起工作台" : "工作台"}
+              </button>
               <button
                 className="btn btn-glass btn-sm"
                 onClick={() => {
@@ -331,7 +501,18 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
               </div>
 
               {!snapshot ? (
-                <StartCard idea={idea} setIdea={setIdea} onStart={start} busy={busy} error={error} blocked={blocked} onRecharge={recharge} />
+                <>
+                  {pendingStart ? (
+                    <div className="msg me">
+                      <div className="bubble">{pendingStart}</div>
+                    </div>
+                  ) : null}
+                  {!busy && !pendingStart ? (
+                    <p className="faint" style={{ textAlign: "center", fontSize: "var(--fs-sm)" }}>
+                      在下方输入一句话开始，我会先和你把需求聊清楚。
+                    </p>
+                  ) : null}
+                </>
               ) : null}
 
               {snapshot?.messages.map((message) => (
@@ -342,7 +523,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
                   busy={busy}
                   blocked={pending?.id === message.id ? blocked : null}
                   onRecharge={recharge}
-                  onResume={resume}
+                  onResume={handleResume}
                   onConfirm={confirmRender}
                   onFix={fix}
                   onPickIssue={pickIssue}
@@ -384,6 +565,35 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
           </div>
 
           <div className="dock">
+            {blocked && !hasPending ? (
+              <div style={{ maxWidth: "var(--thread-w)", margin: "0 auto var(--sp-3)" }}>
+                <RechargeGate blocked={blocked} onRecharge={recharge} />
+              </div>
+            ) : null}
+            {snapshot?.trace && snapshot.trace.length > 0 ? (
+              <TracePanel
+                events={snapshot.trace}
+                busy={busy}
+                open={traceOpen}
+                onToggle={() => setTraceOpen((open) => !open)}
+              />
+            ) : null}
+            {snapshot && hasResult ? (
+              <ResultDock
+                snapshot={snapshot}
+                frame={frame}
+                playing={playing}
+                onFrame={setFrame}
+                onPlaying={setPlaying}
+                selectedShot={selectedShot}
+                onSelectShot={setSelectedShot}
+                logoName={assets.find((asset) => asset.kind === "logo")?.name ?? null}
+                videoRef={videoRef}
+                open={resultOpen}
+                onToggle={() => setResultOpen((open) => !open)}
+                onDownloadCover={downloadCover}
+              />
+            ) : null}
             <div className="composer glass dock-box">
               <textarea
                 rows={1}
@@ -391,31 +601,33 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
                   !snapshot
                     ? "例如：雨夜的小镇车站，一个女孩等一封迟到的信"
                     : hasPending
-                      ? "先在卡片上确认或修改，再继续对话"
+                      ? pending?.interrupt?.kind === "discuss"
+                        ? "继续聊，说清楚后我会问你是否开始"
+                        : "可以补充说明，或直接说「确认」继续"
                       : snapshot.status === "done"
                         ? "还想改哪里？说一句，只重渲相关的镜头"
                         : "可以补充要求，例如：第二镜再慢一点"
                 }
                 value={idea}
-                disabled={hasPending}
                 onChange={(event) => setIdea(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
+                    if (busy) return;
                     if (!snapshot) void start();
-                    else if (!hasPending) void sendFollowUp();
+                    else void sendFollowUp();
                   }
                 }}
               />
               <div className="composer-bar">
                 <div className="row gap-s">
-                  {snapshot
+                  {snapshot?.spec
                     ? [
                         { label: "让这一镜再慢一点", text: "这一镜慢一点，停留久一些" },
                         { label: "字幕断成两行", text: "这一镜字幕太长，断成两行" },
                         { label: "换一个更暖的配色", text: "把主色换得暖一点" },
                       ].map((item) => (
-                        <button key={item.label} className="chip" disabled={hasPending} onClick={() => setIdea(item.text)}>
+                        <button key={item.label} className="chip" onClick={() => setIdea(item.text)}>
                           {item.label}
                         </button>
                       ))
@@ -431,7 +643,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
                 <button
                   className="send"
                   aria-label={snapshot ? "发送" : "开始创作"}
-                  disabled={busy || hasPending || !idea.trim()}
+                  disabled={busy || !idea.trim()}
                   onClick={() => (snapshot ? void sendFollowUp() : void start())}
                 >
                   <Icon name={snapshot ? "up" : "spark"} size={20} stroke={2} />
@@ -441,10 +653,15 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
           </div>
         </section>
 
+        {sideOpen ? (
         <aside className="agent-side">
           <div className="side-head">
             <h3 className="display">工作台</h3>
             <span className="tag violet dot">{api.mode === "mock" ? "Mock" : "Live"}</span>
+            <span className="spacer" />
+            <button className="mini-link" onClick={() => setSideOpen(false)} aria-label="收起工作台">
+              收起
+            </button>
           </div>
           <p className="side-lead">画幅、音色与素材会同步给后面的流程。</p>
 
@@ -640,6 +857,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
             </>
           ) : null}
         </aside>
+        ) : null}
       </div>
     </Shell>
   );
@@ -825,86 +1043,214 @@ function MessageRow({
 }
 
 /* ------------------------------------------------------------------ *
- * 起始卡
+ * 运行过程
  * ------------------------------------------------------------------ */
 
-function StartCard({
-  idea,
-  setIdea,
-  onStart,
+function TracePanel({
+  events,
   busy,
-  error,
-  blocked,
-  onRecharge,
+  open,
+  onToggle,
 }: {
-  idea: string;
-  setIdea: (value: string) => void;
-  onStart: () => Promise<void>;
+  events: TraceEvent[];
   busy: boolean;
-  error: string | null;
-  blocked: BlockedState | null;
-  onRecharge: () => void;
+  open: boolean;
+  onToggle: () => void;
 }) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const element = listRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [events.length, open]);
+
   return (
-    <section className="confirm" aria-label="开始创作">
-      <header className="confirm-head">
-        <span className="confirm-step">
-          <BrandMark size={16} />
-        </span>
-        <div>
-          <h3>一句话，拍成一部短片</h3>
-          <p className="faint">写下想法，我来拆需求、列大纲、写旁白、排分镜，再出半分辨率预览。</p>
-        </div>
-      </header>
-      <div className="confirm-body">
-        <div className="field">
-          <label htmlFor="idea">你的想法</label>
-          <textarea
-            id="idea"
-            className="input"
-            rows={3}
-            value={idea}
-            onChange={(event) => setIdea(event.target.value)}
-            placeholder="例如：雨夜的小镇车站，一个女孩等一封迟到的信。六十秒，克制一点。"
-          />
-          <span className="hint">时长 15–600 秒；不确定的地方我会问你，最多三个问题。</span>
-        </div>
-        {blocked ? (
-          <div className="gate" role="alert">
-            <span className="gate-ico">
-              <Icon name="warn" size={22} />
-            </span>
-            <div>
-              <b>积分不足</b>
-              <p>
-                需要 {formatCredits(blocked.required)} 积分，当前余额 {formatCredits(blocked.balance)}。想法已经留在输入框里。
-              </p>
-            </div>
-            <div className="gate-actions">
-              <button className="btn btn-violet btn-sm" onClick={onRecharge}>
-                充值后继续
-              </button>
-            </div>
-          </div>
-        ) : null}
-        {error ? <div className="banner-inline">{error}</div> : null}
-      </div>
-      <footer className="confirm-foot">
-        <span className="confirm-note">确认后先理解需求，再进第一个确认点。</span>
+    <section className="trace-dock" aria-label="运行过程">
+      <header className="trace-head">
+        <span className={`trace-dot ${busy ? "is-live" : ""}`} />
+        <b>运行过程</b>
+        <span className="tag num">{events.length}</span>
+        {busy ? <span className="tag amber dot">进行中</span> : null}
         <span className="spacer" />
-        <button className="btn btn-violet" onClick={() => void onStart()} disabled={busy || !idea.trim()}>
-          开始创作
+        <button className="mini-link" onClick={onToggle}>
+          {open ? "收起" : "展开"}
         </button>
-      </footer>
+      </header>
+      {open ? (
+        <div className="trace-list" ref={listRef}>
+          {events.slice(-60).map((event) => (
+            <div key={event.id} className={`trace-item is-${event.status}`}>
+              <span className="trace-time num">
+                {new Date(event.at).toLocaleTimeString("zh-CN", { hour12: false })}
+              </span>
+              <span className="trace-kind">
+                {event.kind === "llm"
+                  ? "LLM"
+                  : event.kind === "render"
+                    ? "渲染"
+                    : event.kind === "run"
+                      ? "流程"
+                      : "步骤"}
+              </span>
+              <b>{event.title}</b>
+              {event.detail ? <span className="trace-detail">{event.detail}</span> : null}
+              {event.credits ? (
+                <span className="trace-credits">{formatCredits(event.credits)} 积分</span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
+
+/* ------------------------------------------------------------------ *
+ * 成片展示：独立的播放窗口 + 下载
+ * ------------------------------------------------------------------ */
+
+function ResultDock({
+  snapshot,
+  frame,
+  playing,
+  onFrame,
+  onPlaying,
+  selectedShot,
+  onSelectShot,
+  logoName,
+  videoRef,
+  open,
+  onToggle,
+  onDownloadCover,
+}: {
+  snapshot: ThreadSnapshot;
+  frame: number;
+  playing: boolean;
+  onFrame: (frame: number) => void;
+  onPlaying: (playing: boolean) => void;
+  selectedShot: string | null;
+  onSelectShot: (shotId: string) => void;
+  logoName: string | null;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  open: boolean;
+  onToggle: () => void;
+  onDownloadCover: () => void;
+}) {
+  const preview = snapshot.spec?.preview ?? null;
+  const downloadUrl = snapshot.render?.downloadUrl ?? null;
+  const total = snapshot.spec ? totalFramesOf(snapshot.spec) : 0;
+  const [downloading, setDownloading] = useState(false);
+
+  const downloadVideo = async () => {
+    if (!downloadUrl) return;
+    setDownloading(true);
+    try {
+      const response = await fetch(downloadUrl, { credentials: "include" });
+      if (!response.ok) throw new Error(`下载失败（${response.status}）`);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${snapshot.title || snapshot.id}.mp4`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      toast("已开始下载成片");
+    } catch (cause) {
+      toast(cause instanceof Error ? cause.message : "下载失败");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <section className="result-dock" aria-label="成片">
+      <header className="result-dock-head">
+        <span className="tag mint dot">成片</span>
+        <b>视频已生成</b>
+        {snapshot.spec ? (
+          <>
+            <span className="tag num">{total} 帧</span>
+            <span className="tag num">
+              {snapshot.spec.size.width}×{snapshot.spec.size.height}
+            </span>
+          </>
+        ) : null}
+        <span className="spacer" />
+        <button className="mini-link" onClick={onToggle}>
+          {open ? "收起" : "展开"}
+        </button>
+      </header>
+
+      {open ? (
+        <div className="result-dock-body">
+          <div className="result-video">
+            {preview?.src ? (
+              <video
+                ref={videoRef}
+                src={preview.src}
+                controls
+                crossOrigin="anonymous"
+                playsInline
+                preload="metadata"
+              />
+            ) : snapshot.spec ? (
+              <Player
+                spec={snapshot.spec}
+                frame={Math.min(frame, Math.max(0, total - 1))}
+                playing={playing}
+                onFrame={onFrame}
+                onPlaying={onPlaying}
+                selectedShotId={selectedShot}
+                onSelectShot={onSelectShot}
+                logoName={logoName}
+              />
+            ) : null}
+          </div>
+
+          <div className="result-dock-info">
+            <div className="row gap-s" style={{ flexWrap: "wrap" }}>
+              <span className="tag">时长 {snapshot.spec ? timecode(total, snapshot.spec.size.fps) : "—"}</span>
+              <span className="tag num">{snapshot.spec?.size?.fps ?? 30} fps</span>
+            </div>
+            <div className="row gap-s" style={{ flexWrap: "wrap" }}>
+              {downloadUrl ? (
+                <button className="btn btn-violet btn-sm" onClick={() => void downloadVideo()} disabled={downloading}>
+                  <Icon name="download" size={16} /> {downloading ? "下载中…" : "下载成片"}
+                </button>
+              ) : (
+                <button
+                  className="btn btn-line btn-sm"
+                  disabled
+                  title={api.mode === "mock" ? "Mock 模式不产生真实视频文件" : "成片文件还没就绪"}
+                >
+                  <Icon name="download" size={16} /> 下载成片
+                </button>
+              )}
+              <button className="btn btn-line btn-sm" onClick={onDownloadCover} disabled={!preview?.src}>
+                <Icon name="download" size={16} /> 下载封面
+              </button>
+            </div>
+            <p className="faint" style={{ fontSize: "var(--fs-xs)" }}>
+              {api.mode === "mock"
+                ? "Mock 模式展示预览播放器；连接真实接口后可下载 mp4，封面从视频首帧截取。"
+                : "下载为最终 mp4；封面从视频首帧截取为 PNG。"}
+            </p>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 通用工具
+ * ------------------------------------------------------------------ */
 
 export { STAGE_LABEL, formatFrames };
 
 function collapseLabel(interrupt: ChatMessage["interrupt"], state: ChatMessage["interruptState"]): string {
   if (!interrupt) return "";
   if (state === "revised") return "已按你的修改重排";
+  if (interrupt.kind === "discuss") return "已记录你的回复";
   if (interrupt.kind === "confirm_brief") return "需求已确认";
   if (interrupt.kind === "confirm_outline") return "大纲已确认";
   return "成片已确认";

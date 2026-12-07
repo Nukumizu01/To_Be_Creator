@@ -173,3 +173,41 @@ test("M1 不注册 process：校验直接失败，不退化成任何 block", () 
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((issue) => issue.code === "SCENE_BLOCK_NOT_IMPLEMENTED"));
 });
+
+test("freeform scene：不需要 block/slot，region 直接通过校验", () => {
+  const base = {
+    archetype: "freeform" as const,
+    layers: [
+      {
+        id: "l01",
+        slot: "free-l01",
+        kind: "text" as const,
+        text: "自由标题",
+        size: "title" as const,
+        region: [0.08, 0.16, 0.84, 0.2],
+        motion: { preset: "fade" as const, atFrame: 0 },
+      },
+      {
+        id: "l02",
+        slot: "free-l02",
+        kind: "shape" as const,
+        shape: "rect" as const,
+        fill: "accent" as const,
+        region: [0.58, 0.42, 0.3, 0.28],
+        motion: { preset: "fade" as const, atFrame: 0 },
+      },
+    ],
+  };
+  const result = validateScene(base as never, {
+    durationInFrames: 90,
+    size: { width: 1080, height: 1920 },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+
+  const missing = validateScene(
+    { ...base, layers: [{ ...base.layers[0], region: undefined }] } as never,
+    { durationInFrames: 90, size: { width: 1080, height: 1920 } },
+  );
+  assert.equal(missing.ok, false);
+  assert.ok(missing.errors.some((issue) => issue.code === "SCENE_REGION_MISSING"));
+});

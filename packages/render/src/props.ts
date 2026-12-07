@@ -143,9 +143,12 @@ export function validateProps(input: unknown): Props {
 
     if (shot.scene !== undefined) {
       const scene = shot.scene as Scene;
-      if (!(M1_SCENE_ARCHETYPES as readonly string[]).includes(scene.archetype)) {
+      if (
+        scene.archetype !== "freeform" &&
+        !(M1_SCENE_ARCHETYPES as readonly string[]).includes(scene.archetype)
+      ) {
         throw new PropsError(
-          `M1 不渲染 block ${scene.archetype}；M1 只有 ${M1_SCENE_ARCHETYPES.join(" / ")}`,
+          `M1 不渲染 block ${scene.archetype}；M1 只有 ${M1_SCENE_ARCHETYPES.join(" / ")} 或 freeform`,
           `${at}.scene.archetype`,
         );
       }

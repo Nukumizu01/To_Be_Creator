@@ -111,6 +111,32 @@ export function Player({
     return () => cancelAnimationFrame(handle);
   }, [playing, fps, total]);
 
+  /* 预览音频：外部 <audio> 跟随播放头，避免改 render 的静态资源假设。 */
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const target = frame / fps;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : target;
+    if (playing) {
+      if (Math.abs(audio.currentTime - target) > 0.35) {
+        try {
+          audio.currentTime = Math.min(Math.max(0, target), duration);
+        } catch {
+          // 元数据未加载完成时忽略这次 seek
+        }
+      }
+      if (audio.paused) void audio.play().catch(() => undefined);
+    } else {
+      audio.pause();
+      try {
+        audio.currentTime = Math.min(Math.max(0, target), duration);
+      } catch {
+        // 同上
+      }
+    }
+  }, [playing, frame, fps, spec.audioUrl]);
+
   const sample = Math.round((frame * sampleRate) / fps);
   const activeWord = useMemo(() => {
     if (!scoped) return -1;
@@ -140,6 +166,9 @@ export function Player({
 
   return (
     <section className="player" aria-label="预览播放器">
+      {spec.audioUrl ? (
+        <audio ref={audioRef} src={spec.audioUrl} preload="auto" style={{ display: "none" }} />
+      ) : null}
       <div className="player-stage-wrap">
         <div className={`player-stage ${spec.size.height > spec.size.width ? "is-portrait" : ""}`}>
           <div className={`frame ${spec.size.height > spec.size.width ? "r916" : "r169"}`}>

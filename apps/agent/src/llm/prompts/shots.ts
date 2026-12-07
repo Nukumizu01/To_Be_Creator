@@ -26,6 +26,8 @@ export interface ShotsPromptInput {
   outline: Outline;
   script: Script;
   words: readonly Word[];
+  /** 聊天框里记录下来的补充要求（例如“第二镜慢一点”）。 */
+  directives?: string[];
 }
 
 export function buildShotsMessages(input: ShotsPromptInput): ChatMessage[] {
@@ -35,7 +37,10 @@ export function buildShotsMessages(input: ShotsPromptInput): ChatMessage[] {
     `大纲：\n${outlineToPrompt(input.outline)}`,
     `口播稿：\n${input.script.text}`,
     `词流（章内绝对下标）：\n${wordIndex}`,
-    "请输出完整分镜，覆盖全部词；只输出 JSON。",
   ];
+  if (input.directives && input.directives.length > 0) {
+    parts.push(`用户补充要求（必须落实到分镜）：\n${input.directives.map((item) => `- ${item}`).join("\n")}`);
+  }
+  parts.push("请输出完整分镜，覆盖全部词；只输出 JSON。");
   return [{ role: "user", content: parts.join("\n\n") }];
 }

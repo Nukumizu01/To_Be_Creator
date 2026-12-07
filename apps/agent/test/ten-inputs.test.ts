@@ -4,7 +4,7 @@ import { parseSpec } from "@video/spec";
 import { MockLedger, checkScript, createAgent } from "../src/index.js";
 import { createScenarioModel, SCENARIOS } from "./fixtures/scenarios.js";
 import { createFixtureAlignTool, makeTempAssetDir } from "./fixtures/spec-fixture.js";
-import { resumeRenderDone } from "./helpers.js";
+import { resumeRenderDone, startFromDiscuss } from "./helpers.js";
 
 interface Row {
   id: string;
@@ -39,14 +39,20 @@ test("10 条不同输入：平均提问 ≤2.5，稿件全部通过五条规则"
     const threadId = `ten_${scenario.id}`;
 
     const first = await agent.run({ threadId, input: scenario.input });
-    assert.equal(first.status, "interrupt", `${scenario.id}: 应停在 brief 确认`);
-    if (first.interrupt?.kind !== "confirm_brief") {
-      throw new Error(`${scenario.id}: 第一个 interrupt 不是 confirm_brief`);
+    assert.equal(first.status, "interrupt", `${scenario.id}: 首轮应停在讨论`);
+    if (first.interrupt?.kind !== "discuss") {
+      throw new Error(`${scenario.id}: 第一个 interrupt 不是 discuss`);
     }
 
-    const questions = first.interrupt.questions.length;
+    const brief = await startFromDiscuss(agent, threadId);
+    assert.equal(brief.status, "interrupt", `${scenario.id}: 应停在 brief 确认`);
+    if (brief.interrupt?.kind !== "confirm_brief") {
+      throw new Error(`${scenario.id}: 讨论后不是 confirm_brief`);
+    }
+
+    const questions = brief.interrupt.questions.length;
     assert.ok(questions <= 3, `${scenario.id}: 提问数超过 3`);
-    assert.deepEqual(first.state.briefDraft, scenario.brief, `${scenario.id}: brief 默认值不符`);
+    assert.deepEqual(brief.state.briefDraft, scenario.brief, `${scenario.id}: brief 默认值不符`);
 
     const afterBrief = await agent.resume({
       threadId,

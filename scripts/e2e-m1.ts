@@ -197,6 +197,13 @@ async function main(): Promise<void> {
 
     while (result.interrupt) {
       const kind = result.interrupt.kind;
+      if (kind === "discuss") {
+        result = await postJson<RunResult>(`${apiBase}/threads/${threadId}/resume`, {
+          resume: { kind: "discuss", text: "开始生成", start: true, idempotencyKey: `${runId}_discuss` },
+        });
+        console.log(`[e2e] discussion confirmed → ${result.interrupt?.kind ?? result.status}`);
+        continue;
+      }
       if (kind === "confirm_brief") {
         result = await postJson<RunResult>(`${apiBase}/threads/${threadId}/resume`, {
           resume: { kind: "brief", approved: true, idempotencyKey: `${runId}_brief` },

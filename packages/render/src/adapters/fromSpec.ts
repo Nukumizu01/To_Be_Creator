@@ -113,7 +113,10 @@ export function sceneToProps(
   words: Chapter["measurement"]["words"],
   options: { fps: number; sampleRate: number; assets: AssetResolver },
 ): Scene {
-  if (!(M1_SCENE_ARCHETYPES as readonly string[]).includes(scene.archetype)) {
+  if (
+    scene.archetype !== "freeform" &&
+    !(M1_SCENE_ARCHETYPES as readonly string[]).includes(scene.archetype)
+  ) {
     throw new SceneBlockNotImplementedError(shot.id, scene.archetype);
   }
 

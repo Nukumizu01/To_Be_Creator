@@ -50,19 +50,27 @@ function expectRejected(input: unknown): string[] {
   return result.error.issues.map((issue) => issue.code);
 }
 
-test("scene：10 个 block 都在 schema 枚举里，M1 6 个 + M2 4 个不重不漏", () => {
-  assert.equal(SCENE_ARCHETYPES.length, 10);
+test("scene：10 个 block + freeform 都在 schema 枚举里，M1 6 个 + M2 4 个不重不漏", () => {
+  assert.equal(SCENE_ARCHETYPES.length, 11);
   assert.deepEqual(
-    [...M1_SCENE_ARCHETYPES, ...M2_SCENE_ARCHETYPES].sort(),
+    [...M1_SCENE_ARCHETYPES, ...M2_SCENE_ARCHETYPES, "freeform"].sort(),
     [...SCENE_ARCHETYPES].sort(),
   );
-  assert.equal(new Set([...M1_SCENE_ARCHETYPES, ...M2_SCENE_ARCHETYPES]).size, 10);
+  assert.equal(new Set([...M1_SCENE_ARCHETYPES, ...M2_SCENE_ARCHETYPES, "freeform"]).size, 11);
 });
 
-test("scene：10 个 archetype 都能通过结构校验（未实现 block 也可以先进 schema）", () => {
+test("scene：所有 archetype 都能通过结构校验（freeform 使用 region 图层）", () => {
   for (const archetype of SCENE_ARCHETYPES) {
     const raw = cloneRawSceneSpec();
-    shotsOf(raw)[0]!.scene!.archetype = archetype;
+    const scene = shotsOf(raw)[0]!.scene!;
+    scene.archetype = archetype;
+    if (archetype === "freeform") {
+      scene.layers = scene.layers.map((layer, index) => ({
+        ...layer,
+        slot: `free-l${String(index + 1).padStart(2, "0")}`,
+        region: [0.08, 0.16, 0.84, 0.2],
+      }));
+    }
     assert.equal(safeParseSpec(raw).success, true, `${archetype} 应通过结构校验`);
   }
 });

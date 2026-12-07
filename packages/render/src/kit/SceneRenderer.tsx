@@ -20,10 +20,11 @@ export const SceneRenderer: React.FC<{
   size: SizeProps;
 }> = ({ shot, scene, tokens, size }) => {
   const frame = useCurrentFrame();
-  const layout = resolveLayout(scene.archetype, size);
+  const freeform = scene.archetype === "freeform" || scene.layers.every((layer) => layer.region);
+  const layout = freeform ? null : resolveLayout(scene.archetype, size);
   const entry = transitionEntry(scene.transitionIn, frame, shot.durationInFrames);
   const camera = cameraTransform(scene, frame, shot.durationInFrames, size);
-  const backdrop = scene.backdrop?.variant ?? layout.backdrop;
+  const backdrop = scene.backdrop?.variant ?? layout?.backdrop ?? "rings";
   const intensity = scene.backdrop?.intensity ?? 0.7;
 
   const layers = [...scene.layers].sort((a, b) => layerZ(a) - layerZ(b));
@@ -59,14 +60,15 @@ export const SceneRenderer: React.FC<{
         }}
       >
         {layers.map((layer) => {
-          const slot = layout.slots[layer.slot];
-          if (!slot) {
-            throw new Error(`SCENE_SLOT_MISSING: ${scene.archetype} 没有槽位 ${layer.slot}`);
+          const slot = layout?.slots[layer.slot];
+          const region = layer.region ?? slot?.region;
+          if (!region) {
+            throw new Error(`SCENE_REGION_MISSING: ${scene.archetype} 图层 ${layer.id} 没有 region 或槽位`);
           }
           return (
             <LayerView
               key={layer.id}
-              layer={{ ...layer, region: layer.region ?? slot.region }}
+              layer={{ ...layer, region }}
               tokens={tokens}
               size={size}
               frame={frame}

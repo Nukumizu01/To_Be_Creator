@@ -30,6 +30,7 @@ export interface WebApi {
   setBalanceDemo(credits: number): Promise<Me>;
   listUsage(): Promise<UsageEventView[]>;
   listProjects(): Promise<ProjectSummary[]>;
+  deleteProject(threadId: string): Promise<void>;
   listAssets(): Promise<Asset[]>;
   listVoices(): Promise<VoiceProfile[]>;
   uploadAsset(input: {
@@ -47,6 +48,7 @@ export interface WebApi {
   getThread(threadId: string): Promise<ThreadSnapshot>;
   createThread(input: string): Promise<RunResult>;
   resume(threadId: string, resume: Resume): Promise<RunResult>;
+  chat(threadId: string, text: string): Promise<RunResult>;
   confirmRender(threadId: string): Promise<RunResult>;
   requestFix(threadId: string, prompt: string, issueId?: string): Promise<RunResult>;
   applySeed(seed: string): void;
@@ -62,6 +64,7 @@ function wrapMock(): WebApi {
     setBalanceDemo: (credits) => mockApi.setBalanceDemo(credits),
     listUsage: async () => mockApi.listUsage(),
     listProjects: async () => mockApi.listProjects(),
+    deleteProject: (threadId) => mockApi.deleteProject(threadId),
     listAssets: async () => mockApi.listAssets(),
     listVoices: async () => mockApi.listVoices(),
     uploadAsset: (input) => mockApi.uploadAsset(input),
@@ -69,6 +72,7 @@ function wrapMock(): WebApi {
     getThread: async (threadId) => mockApi.getThread(threadId),
     createThread: (input) => mockApi.createThread(input),
     resume: (threadId, resume) => mockApi.resume(threadId, resume),
+    chat: (threadId, text) => mockApi.chat(threadId, text),
     confirmRender: (threadId) => mockApi.confirmRender(threadId),
     requestFix: (threadId, prompt, issueId) => mockApi.requestFix(threadId, prompt, issueId),
     applySeed: (seed) => mockApi.applySeed(seed),

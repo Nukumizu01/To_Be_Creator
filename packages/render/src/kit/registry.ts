@@ -370,16 +370,17 @@ const TEXT_BASE: Record<"hero" | "stat" | "title" | "body" | "label", (minSide: 
 
 function checkTextOverflow(
   scene: Scene,
-  layout: ReturnType<typeof resolveLayout>,
+  layout: ReturnType<typeof resolveLayout> | null,
   size: { width: number; height: number },
 ): SceneIssue[] {
   const tokens = resolveTheme(M1_STORYBOARD_THEME, size);
   const issues: SceneIssue[] = [];
   scene.layers.forEach((layer, index) => {
     if (layer.kind !== "text") return;
-    const slot = layout.slots[layer.slot];
-    if (!slot) return;
-    const rect = regionPx(layer.region ?? slot.region, size);
+    const slot = layout?.slots[layer.slot];
+    const region = layer.region ?? slot?.region;
+    if (!region) return;
+    const rect = regionPx(region, size);
     const base = TEXT_BASE[layer.size](tokens.minSide, size.height);
     const maxLines =
       layer.maxLines ?? (layer.size === "hero" ? 3 : layer.size === "stat" ? 1 : 2);
@@ -417,8 +418,9 @@ export function validateScene(
   const errors: SceneIssue[] = [];
   const warnings: string[] = [];
   const size = options.size ?? { width: 1080, height: 1920 };
+  const freeform = scene.archetype === "freeform";
 
-  if (!(KIT_BLOCK_IDS as readonly string[]).includes(scene.archetype)) {
+  if (!freeform && !(KIT_BLOCK_IDS as readonly string[]).includes(scene.archetype)) {
     errors.push({
       code: "SCENE_BLOCK_NOT_IMPLEMENTED",
       path: "scene.archetype",
@@ -433,45 +435,55 @@ export function validateScene(
   }
 
   let layout: ReturnType<typeof resolveLayout> | null = null;
-  try {
-    layout = resolveLayout(scene.archetype, size);
-  } catch (error) {
-    if (error instanceof LayoutNotImplementedError) {
-      errors.push({ code: error.code, path: "scene.archetype", message: error.message });
-    } else {
-      throw error;
+  if (!freeform) {
+    try {
+      layout = resolveLayout(scene.archetype, size);
+    } catch (error) {
+      if (error instanceof LayoutNotImplementedError) {
+        errors.push({ code: error.code, path: "scene.archetype", message: error.message });
+      } else {
+        throw error;
+      }
     }
+    if (!layout) return { ok: false, errors, warnings, anchor: null };
   }
-  if (!layout) return { ok: false, errors, warnings, anchor: null };
 
   const used = new Set<string>();
   scene.layers.forEach((layer, index) => {
     const path = `scene.layers[${index}]`;
-    const slot = layout!.slots[layer.slot];
-    if (!slot) {
+    if (layout) {
+      const slot = layout.slots[layer.slot];
+      if (!slot) {
+        errors.push({
+          code: "SCENE_SLOT_MISSING",
+          path: `${path}.slot`,
+          message: `版式 ${scene.archetype} 没有槽位 ${layer.slot}`,
+        });
+        return;
+      }
+      if (!slot.accepts.includes(layer.kind)) {
+        errors.push({
+          code: "SCENE_SLOT_KIND",
+          path: `${path}.kind`,
+          message: `槽位 ${layer.slot} 不接受 ${layer.kind}`,
+        });
+      }
+      // 槽位默认唯一；带 region 覆盖的装饰层允许叠放（设计里的「微调」）。
+      if (used.has(layer.slot) && !layer.region) {
+        errors.push({
+          code: "SCENE_SLOT_DUPLICATE",
+          path: `${path}.slot`,
+          message: `槽位 ${layer.slot} 被多个图层占用`,
+        });
+      }
+      used.add(layer.slot);
+    } else if (!layer.region) {
       errors.push({
-        code: "SCENE_SLOT_MISSING",
-        path: `${path}.slot`,
-        message: `版式 ${scene.archetype} 没有槽位 ${layer.slot}`,
-      });
-      return;
-    }
-    if (!slot.accepts.includes(layer.kind)) {
-      errors.push({
-        code: "SCENE_SLOT_KIND",
-        path: `${path}.kind`,
-        message: `槽位 ${layer.slot} 不接受 ${layer.kind}`,
+        code: "SCENE_REGION_MISSING",
+        path: `${path}.region`,
+        message: "freeform scene 的图层必须有 region",
       });
     }
-    // 槽位默认唯一；带 region 覆盖的装饰层允许叠放（设计里的「微调」）。
-    if (used.has(layer.slot) && !layer.region) {
-      errors.push({
-        code: "SCENE_SLOT_DUPLICATE",
-        path: `${path}.slot`,
-        message: `槽位 ${layer.slot} 被多个图层占用`,
-      });
-    }
-    used.add(layer.slot);
 
     const at = layer.motion.atFrame ?? 0;
     if (at >= options.durationInFrames) {
@@ -497,13 +509,15 @@ export function validateScene(
     }
   });
 
-  for (const [name, slot] of Object.entries(layout.slots)) {
-    if (slot.required && !used.has(name)) {
-      errors.push({
-        code: "SCENE_REQUIRED_SLOT",
-        path: `scene.layers`,
-        message: `版式 ${scene.archetype} 缺少必有槽位 ${name}`,
-      });
+  if (layout) {
+    for (const [name, slot] of Object.entries(layout.slots)) {
+      if (slot.required && !used.has(name)) {
+        errors.push({
+          code: "SCENE_REQUIRED_SLOT",
+          path: `scene.layers`,
+          message: `版式 ${scene.archetype} 缺少必有槽位 ${name}`,
+        });
+      }
     }
   }
 

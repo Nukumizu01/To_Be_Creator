@@ -60,6 +60,13 @@ export const BriefPatchSchema = z.strictObject({
 });
 export type BriefPatch = z.infer<typeof BriefPatchSchema>;
 
+/** 需求确认前的完整文稿预览；只是给人看的文本，不直接进 Spec。 */
+export const ScriptPreviewSchema = z.strictObject({
+  title: z.string().min(1).max(80),
+  text: z.string().min(20).max(6_000),
+});
+export type ScriptPreview = z.infer<typeof ScriptPreviewSchema>;
+
 /**
  * intake 的结构化输出。
  *
@@ -79,6 +86,8 @@ export const IntakeOutputSchema = z
     audience: z.string().min(1).nullable(),
     missing: z.array(BriefFieldSchema).max(4),
     questions: z.array(QuestionSchema).max(AGENT_LIMITS.maxIntakeQuestions),
+    /** 模型对用户这句话的自然语言回应；不承诺开始生成。 */
+    reply: z.string().min(1).max(300).optional(),
   })
   .superRefine((value, ctx) => {
     const derived: BriefField[] = [];

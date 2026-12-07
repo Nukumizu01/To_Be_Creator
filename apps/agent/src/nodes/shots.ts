@@ -45,6 +45,7 @@ export function createShotsNode(deps: AgentDeps) {
           outline: state.outline,
           script: state.script,
           words: measurement.words,
+          directives: state.directives,
         }),
         schema: ShotDraftListSchema,
         schemaName: "ShotDraftList",

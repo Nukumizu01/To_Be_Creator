@@ -13,8 +13,20 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { createAgent, type AgentRuntime, type AgentRunResult } from "./runtime.js";
-import { ResumeSchema, type AgentInterrupt, type Resume } from "./contracts.js";
+import { pathToFileURL } from "node:url";
+import { createAgent, type AgentRuntime, type AgentRunResult, type RuntimeTraceEvent } from "./runtime.js";
+import { ResumeSchema, type AgentInterrupt, type BriefResume, type OutlineResume, type Resume } from "./contracts.js";
+import { wantsStart } from "./lib/intent.js";
+import {
+  BRIEF_PATCH_SYSTEM,
+  BriefPatchReplySchema,
+  OUTLINE_PATCH_SYSTEM,
+  OutlinePatchReplySchema,
+  buildBriefPatchMessages,
+  buildOutlinePatchMessages,
+} from "./lib/chatPatch.js";
+import { callStructured } from "./llm/structured.js";
+import { makeLlmCallBudget } from "./budgets.js";
 import type { VideoSpec } from "@video/spec";
 import { MockLedger, InsufficientCreditsError, type Ledger } from "./ledger/ledger.js";
 import {
@@ -32,6 +44,7 @@ import type {
   PipelineSettingsView,
   RunResultView,
   ThreadSnapshotView,
+  TraceEventView,
   VoiceProfileView,
 } from "./server/types.js";
 
@@ -41,7 +54,37 @@ const CALLBACK_TOKEN = process.env["WORKER_CALLBACK_TOKEN"] ?? "m1-local-worker"
 const M1_DEMO = process.env["AGENT_M1_DEMO"] !== "0";
 const LOW_WATER_MARK = 200;
 
-interface Ctx {
+const TRACE_LABEL: Record<string, string> = {
+  intake: "抽取需求字段",
+  discuss: "需求讨论",
+  previewScript: "生成完整文稿",
+  scriptPreview: "生成完整文稿",
+  confirmBrief: "需求确认点",
+  writeOutline: "生成大纲",
+  confirmOutline: "大纲确认点",
+  writeScript: "生成旁白",
+  split: "切句",
+  synth: "语音合成（TTS）",
+  concat: "拼接音频",
+  align: "强制对齐（WhisperX）",
+  shots: "生成分镜",
+  scenes: "Agent 生成自由画面",
+  resolve: "计算帧号",
+  validate: "Spec 校验",
+  render: "加入渲染队列",
+  chat_patch: "对话修改需求",
+};
+
+const TRACE_DETAIL: Record<string, string> = {
+  synth: "TTS 工具",
+  concat: "PCM 拼接",
+  align: "align 工具",
+  scenes: "LLM 自由 Scene",
+  validate: "parseSpec",
+  render: "worker 队列",
+};
+
+export interface Ctx {
   runtime: AgentRuntime;
   ledger: MockLedger;
   store: ThreadStore;
@@ -62,19 +105,50 @@ function aiTextFor(result: AgentRunResult): string {
   if (result.status === "aborted") {
     return `这一步没有完成：${result.state.abortDetail ?? result.state.abortReason ?? "未知错误"}`;
   }
-  const kind = result.interrupt?.kind;
-  if (kind === "confirm_brief") return "我先复述需求。确认后再写大纲。";
-  if (kind === "confirm_outline") return "大纲写好了，可以逐节改，也可以直接确认。";
-  if (kind === "await_render") return "旁白、对齐和分镜都完成了，正在出片。渲染完我会带回评审结论。";
+  const interrupt = result.interrupt;
+  if (interrupt?.kind === "discuss") return interrupt.message;
+  if (interrupt?.kind === "confirm_brief") {
+    if (interrupt.scriptPreview) {
+      return `先给你看一版完整文稿。确认需求后，我再按这个方向排大纲：\n\n${interrupt.scriptPreview}`;
+    }
+    return "需求我理解清楚了，确认一下就可以继续。";
+  }
+  if (interrupt?.kind === "confirm_outline") return "大纲写好了，可以逐节改，也可以直接确认。";
+  if (interrupt?.kind === "await_render") return "旁白、对齐和分镜都完成了，正在出片。渲染完我会带回评审结论。";
   return "成片已经完成。";
 }
 
-function applyRunResult(ctx: Ctx, thread: ThreadRecord, result: AgentRunResult, events: UsageLike[]): void {
+function applyRunResult(
+  ctx: Ctx,
+  thread: ThreadRecord,
+  result: AgentRunResult,
+  events: UsageLike[],
+  textOverride?: string,
+): void {
   const state = result.state;
+  for (const event of events) {
+    appendTrace(ctx, thread, {
+      kind: "llm",
+      title: `LLM · ${stageTitle(event.node)}`,
+      detail: `${event.model} · ${event.tokensIn}/${event.tokensOut} tokens`,
+      status: "ok",
+      credits: event.credits,
+    });
+  }
   thread.status = result.interrupt?.kind === "await_render" ? "rendering" : thread.status;
+  if (result.interrupt?.kind === "await_render") {
+    thread.renderJobId = result.interrupt.jobId;
+  } else if (state.renderJobId) {
+    thread.renderJobId = state.renderJobId;
+  }
   if (state.renderStatus === "done") {
     thread.status = "rendering";
     thread.renderProgress = 1;
+  }
+  if (state.renderStatus === "failed") {
+    // 失败后不要一直挂在 “rendering” 让前端无限轮询；错误在 lastError 里。
+    thread.status = "draft";
+    delete thread.renderJobId;
   }
   if (state.renderMp4) {
     const spec = result.spec ?? thread.spec;
@@ -103,10 +177,24 @@ function applyRunResult(ctx: Ctx, thread: ThreadRecord, result: AgentRunResult, 
     delete thread.lastError;
   }
 
+  if (result.interrupt?.kind === "await_render") {
+    appendTrace(ctx, thread, {
+      kind: "render",
+      title: "渲染任务已入队",
+      detail: `job ${result.interrupt.jobId}`,
+      status: "start",
+    });
+  }
+  appendTrace(ctx, thread, {
+    kind: "run",
+    title: result.status === "aborted" ? "本轮失败" : result.interrupt ? "等待你的确认" : "本轮完成",
+    status: result.status === "aborted" ? "error" : "ok",
+  });
+
   const message: ChatMessageView = {
     id: messageId(),
     role: "ai",
-    text: aiTextFor(result),
+    text: textOverride ?? aiTextFor(result),
     at: Date.now(),
     ...(events.length > 0 ? { usage: messageUsage(events) } : {}),
     ...(result.interrupt
@@ -122,6 +210,8 @@ interface UsageLike {
   tokensIn: number;
   tokensOut: number;
   credits: number;
+  node: string;
+  model: string;
 }
 
 function takeUsage(ledger: MockLedger, before: number): UsageLike[] {
@@ -129,12 +219,52 @@ function takeUsage(ledger: MockLedger, before: number): UsageLike[] {
     tokensIn: event.tokensIn,
     tokensOut: event.tokensOut,
     credits: event.credits,
+    node: event.node,
+    model: event.model,
   }));
+}
+
+function appendTrace(
+  ctx: Ctx,
+  thread: ThreadRecord,
+  event: Omit<TraceEventView, "id" | "at">,
+): void {
+  const item: TraceEventView = {
+    id: `tr_${createHash("sha256").update(`${Date.now()}:${Math.random()}`).digest("hex").slice(0, 10)}`,
+    at: Date.now(),
+    ...event,
+  };
+  thread.trace = [...(thread.trace ?? []), item].slice(-120);
+  ctx.store.put(thread);
+  broadcast(ctx, thread.id);
+}
+
+function traceCallback(ctx: Ctx, thread: ThreadRecord) {
+  return (event: RuntimeTraceEvent): void => {
+    appendTrace(ctx, thread, {
+      kind: "node",
+      title: TRACE_LABEL[event.node] ?? event.node,
+      status: "ok",
+      ...(TRACE_DETAIL[event.node] ? { detail: TRACE_DETAIL[event.node] } : {}),
+    });
+  };
+}
+
+function stageTitle(node: string): string {
+  return TRACE_LABEL[node] ?? node;
+}
+
+function syncRenderProgress(ctx: Ctx, thread: ThreadRecord): void {
+  if (!thread.renderJobId) return;
+  const job = ctx.jobs.get(thread.renderJobId);
+  if (!job) return;
+  thread.renderProgress = Math.max(0, Math.min(1, job.progress));
 }
 
 function broadcast(ctx: Ctx, threadId: string): void {
   const thread = ctx.store.get(threadId);
   if (!thread) return;
+  syncRenderProgress(ctx, thread);
   const payload = `event: snapshot\ndata: ${JSON.stringify(toSnapshot(thread))}\n\n`;
   for (const res of ctx.subscribers.get(threadId) ?? []) {
     res.write(payload);
@@ -222,12 +352,21 @@ function titleFromInput(input: string): string {
   return trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed || "未命名项目";
 }
 
+function sanitizeFileName(name: string): string {
+  return name.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, "_").replace(/\s+/gu, " ").trim().slice(0, 60);
+}
+
 async function runIntake(ctx: Ctx, thread: ThreadRecord, input: string): Promise<RunResultView> {
   thread.messages.push({ id: messageId(), role: "me", text: input, at: Date.now() });
   const before = ctx.ledger.listEvents().length;
   let result: AgentRunResult;
   try {
-    result = await ctx.runtime.run({ threadId: thread.id, input });
+    appendTrace(ctx, thread, { kind: "run", title: "开始理解需求", status: "start" });
+    result = await ctx.runtime.run({
+      threadId: thread.id,
+      input,
+      onTrace: traceCallback(ctx, thread),
+    });
   } catch (error) {
     return insufficientOrThrow(ctx, thread, error);
   }
@@ -248,6 +387,176 @@ function insufficientOrThrow(ctx: Ctx, thread: ThreadRecord, error: unknown): Ru
   };
 }
 
+/**
+ * 聊天框自由文本 → patch → 现有 resume 通道。
+ *
+ * 只在 confirm_brief / confirm_outline 挂起时调用；返回 null 表示这句话
+ * 没有可应用的结构化修改，调用方回退到普通聊天记录。
+ */
+/** 同一轮里两次不同修改也必须拿到不同幂等键，不能用 text.length 近似。 */
+function chatResumeKey(prefix: "brief" | "outline", turns: number, text: string): string {
+  const digest = createHash("sha256").update(text).digest("hex").slice(0, 16);
+  return `chat_${prefix}_${turns}_${digest}`;
+}
+
+async function chatPatchResume(
+  ctx: Ctx,
+  thread: ThreadRecord,
+  text: string,
+  pending: ChatMessageView,
+): Promise<{ resume: BriefResume | OutlineResume; reply: string } | null> {
+  const interrupt = pending.interrupt;
+  if (!interrupt) return null;
+  const state = await ctx.runtime.getState(thread.id);
+  const deps = ctx.runtime.deps;
+  // chat patch 在图外调用，不经过节点回写 state.budget；用账本里已发生的 patch 次数补齐预算。
+  const patchCalls = ctx.ledger
+    .listEvents()
+    .filter((event) => event.threadId === thread.id && event.node === "chat_patch").length;
+  const common = {
+    model: deps.model,
+    ledger: ctx.ledger,
+    threadId: thread.id,
+    node: "chat_patch",
+    round: state.budget.turns,
+    budget: makeLlmCallBudget({ ...state.budget, llmCalls: state.budget.llmCalls + patchCalls }),
+    temperature: 0.2,
+    ...(deps.creditPricing ? { creditPricing: deps.creditPricing } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+  };
+
+  if (interrupt.kind === "confirm_brief" && state.briefDraft) {
+    const out = await callStructured({
+      ...common,
+      system: BRIEF_PATCH_SYSTEM,
+      messages: buildBriefPatchMessages(state.briefDraft, text),
+      schema: BriefPatchReplySchema,
+      schemaName: "BriefPatchReply",
+    });
+    const patch = out.data.patch;
+    if (
+      patch.topic === undefined &&
+      patch.durationSec === undefined &&
+      patch.tone === undefined &&
+      patch.audience === undefined
+    ) {
+      // 字段层面改不了的意见（例如“第二镜慢一点”）记成 directive，带到后续分镜。
+      return {
+        resume: {
+          kind: "brief",
+          approved: false,
+          edits: patch,
+          notes: [text],
+          idempotencyKey: chatResumeKey("brief", state.budget.turns, text),
+        },
+        reply: out.data.reply,
+      };
+    }
+    return {
+      resume: {
+        kind: "brief",
+        approved: false,
+        edits: patch,
+        idempotencyKey: chatResumeKey("brief", state.budget.turns, text),
+      },
+      reply: out.data.reply,
+    };
+  }
+
+  if (interrupt.kind === "confirm_outline" && state.outline) {
+    const out = await callStructured({
+      ...common,
+      system: OUTLINE_PATCH_SYSTEM,
+      messages: buildOutlinePatchMessages(state.outline, text),
+      schema: OutlinePatchReplySchema,
+      schemaName: "OutlinePatchReply",
+    });
+    const patch = out.data.patch;
+    const hasPatch =
+      patch.instruction !== undefined || patch.title !== undefined || (patch.sections?.length ?? 0) > 0;
+    if (!hasPatch) {
+      return {
+        resume: {
+          kind: "outline",
+          approved: false,
+          edits: { instruction: "结合用户补充重新审视大纲" },
+          notes: [text],
+          idempotencyKey: chatResumeKey("outline", state.budget.turns, text),
+        },
+        reply: out.data.reply,
+      };
+    }
+    return {
+      resume: {
+        kind: "outline",
+        approved: false,
+        edits: patch,
+        notes: [text],
+        idempotencyKey: chatResumeKey("outline", state.budget.turns, text),
+      },
+      reply: out.data.reply,
+    };
+  }
+
+  return null;
+}
+
+/* ------------------------------------------------------------------ *
+ * resume 防呆：只接受「图当前停住的那一步」
+ * ------------------------------------------------------------------ */
+
+/** interrupt.kind → 唯一合法的 resume.kind；await_render 只接受 worker 回调。 */
+const RESUME_KIND_BY_INTERRUPT: Record<AgentInterrupt["kind"], Resume["kind"] | null> = {
+  discuss: "discuss",
+  confirm_brief: "brief",
+  confirm_outline: "outline",
+  await_render: null,
+};
+
+const INTERRUPT_LABEL: Record<AgentInterrupt["kind"], string> = {
+  discuss: "讨论",
+  confirm_brief: "需求确认",
+  confirm_outline: "大纲确认",
+  await_render: "成片确认",
+};
+
+const RESUME_LABEL: Record<Resume["kind"], string> = {
+  discuss: "讨论",
+  brief: "需求确认",
+  outline: "大纲确认",
+  render: "渲染回调",
+};
+
+class ResumeGuardError extends Error {
+  readonly code: "STALE_RESUME" | "NO_PENDING";
+
+  constructor(code: "STALE_RESUME" | "NO_PENDING", message: string) {
+    super(message);
+    this.name = "ResumeGuardError";
+    this.code = code;
+  }
+}
+
+/**
+ * 迟到的 / 重复的 / 别的步骤的 resume 一律挡在图外。
+ * 直接塞进图会被节点当成“本步的回复”而 abort（INVALID_RESUME），整条会话报废。
+ */
+async function assertResumeStep(ctx: Ctx, thread: ThreadRecord, resume: Resume): Promise<void> {
+  const pending = await ctx.runtime.pendingInterrupt(thread.id).catch(() => null);
+  if (!pending) {
+    throw new ResumeGuardError(
+      "NO_PENDING",
+      "这条会话没有在等确认的步骤（可能已结束或已中断）；请新建项目重做。",
+    );
+  }
+  if (RESUME_KIND_BY_INTERRUPT[pending.kind] !== resume.kind) {
+    throw new ResumeGuardError(
+      "STALE_RESUME",
+      `当前在等「${INTERRUPT_LABEL[pending.kind]}」，收到的是「${RESUME_LABEL[resume.kind]}」。页面可能不是最新的，刷新后再试一次。`,
+    );
+  }
+}
+
 async function resumeThread(ctx: Ctx, thread: ThreadRecord, resume: Resume): Promise<RunResultView> {
   if (resume.kind === "render") {
     throw new Error("render resume 只能由 worker callback 触发");
@@ -260,17 +569,34 @@ async function resumeThread(ctx: Ctx, thread: ThreadRecord, resume: Resume): Pro
       thread: toSnapshot(thread),
     };
   }
-
-  ctx.store.markPendingApproved(thread);
-  const before = ctx.ledger.listEvents().length;
+  // 余额不足重试走 `continue`：checkpoint 停在失败节点之前，此时没有 interrupt 可校验。
   const recovering = thread.lastError?.startsWith("积分不足") === true;
+  // 幂等缓存命中在前：重复提交仍返回同一结果；只有真正的新 resume 才校验步骤。
+  if (!recovering) await assertResumeStep(ctx, thread, resume);
+
+  // 讨论回复是用户原话，必须进消息流，否则界面上只剩 Agent 在说话。
+  if (resume.kind === "discuss") {
+    thread.messages.push({ id: messageId(), role: "me", text: resume.text, at: Date.now() });
+  }
+  // 只有真正拿到结果后才把旧确认点折叠；失败/余额不足时保留，用户还能重试。
+  const pendingBefore = thread.messages.filter((message) => message.interruptState === "pending");
+  const before = ctx.ledger.listEvents().length;
   let result: AgentRunResult;
   try {
+    appendTrace(ctx, thread, { kind: "run", title: "继续处理", status: "start" });
     result = recovering
-      ? await ctx.runtime.continue(thread.id)
-      : await ctx.runtime.resume({ threadId: thread.id, resume });
+      ? await ctx.runtime.continue(thread.id, traceCallback(ctx, thread))
+      : await ctx.runtime.resume({
+          threadId: thread.id,
+          resume,
+          onTrace: traceCallback(ctx, thread),
+        });
   } catch (error) {
     return insufficientOrThrow(ctx, thread, error);
+  }
+  // 只有真正推进了图才折叠旧确认点；abort 不算确认，否则 UI 会显示“已确认”假象。
+  if (result.status !== "aborted") {
+    for (const message of pendingBefore) message.interruptState = "approved";
   }
   applyRunResult(ctx, thread, result, takeUsage(ctx.ledger, before));
   thread.resumeCache[key] = {
@@ -397,6 +723,7 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     if (!thread) return;
 
     if (method === "GET") {
+      syncRenderProgress(ctx, thread);
       if (req.headers.accept?.includes("text/event-stream")) {
         res.writeHead(200, {
           "content-type": "text/event-stream; charset=utf-8",
@@ -416,6 +743,14 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
       json(res, 200, toSnapshot(thread));
       return;
     }
+
+    if (method === "DELETE") {
+      if (rejectIfRendering(ctx, res)) return;
+      ctx.store.remove(id);
+      ctx.subscribers.delete(id);
+      json(res, 200, { ok: true, id });
+      return;
+    }
   }
 
   const resumeMatch = /^\/threads\/([^/]+)\/resume$/u.exec(pathname);
@@ -433,8 +768,101 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     try {
       json(res, 200, await resumeThread(ctx, thread, resume));
     } catch (error) {
+      if (error instanceof ResumeGuardError) {
+        return fail(res, 409, error.code, error.message);
+      }
       fail(res, 409, "RESUME_FAILED", error instanceof Error ? error.message : String(error));
     }
+    return;
+  }
+
+  const chatMatch = /^\/threads\/([^/]+)\/chat$/u.exec(pathname);
+  if (method === "POST" && chatMatch) {
+    const thread = threadOr404(ctx, res, decodeURIComponent(chatMatch[1]!));
+    if (!thread) return;
+    const body = (await parseBody(req)) as { text?: unknown };
+    if (typeof body.text !== "string" || !body.text.trim()) {
+      return fail(res, 400, "TEXT_REQUIRED", "text 不能为空");
+    }
+    const text = body.text.trim();
+    const pending = [...thread.messages].reverse().find((message) => message.interruptState === "pending");
+
+    // 讨论阶段：聊天框就是主入口，直接续跑图。
+    if (pending?.interrupt?.kind === "discuss") {
+      try {
+        const result = await resumeThread(ctx, thread, {
+          kind: "discuss",
+          text,
+          start: wantsStart(text),
+          idempotencyKey: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        });
+        json(res, 200, result);
+      } catch (error) {
+        fail(res, 409, "CHAT_FAILED", error instanceof Error ? error.message : String(error));
+      }
+      return;
+    }
+
+    // 确认阶段：把自由文本转成 patch，走现有 resume 通道应用。
+    if (
+      pending &&
+      (pending.interrupt?.kind === "confirm_brief" || pending.interrupt?.kind === "confirm_outline")
+    ) {
+      const before = ctx.ledger.listEvents().length;
+      const pendingBefore = thread.messages.filter((message) => message.interruptState === "pending");
+      let pushedUser = false;
+      try {
+        const patched = await chatPatchResume(ctx, thread, text, pending);
+        if (patched) {
+          // 消息里的 interrupt 可能滞后于图；进图前再核一次当前步骤。
+          await assertResumeStep(ctx, thread, patched.resume);
+          thread.messages.push({ id: messageId(), role: "me", text, at: Date.now() });
+          pushedUser = true;
+          const result = await ctx.runtime.resume({
+            threadId: thread.id,
+            resume: patched.resume,
+            onTrace: traceCallback(ctx, thread),
+          });
+          if (result.status !== "aborted") {
+            for (const message of pendingBefore) message.interruptState = "approved";
+          }
+          applyRunResult(
+            ctx,
+            thread,
+            result,
+            takeUsage(ctx.ledger, before),
+            result.status === "aborted" ? undefined : patched.reply,
+          );
+          json(res, 200, resultView(thread, result));
+          return;
+        }
+      } catch (error) {
+        if (error instanceof ResumeGuardError) {
+          return fail(res, 409, error.code, error.message);
+        }
+        if (error instanceof InsufficientCreditsError) {
+          json(res, 200, insufficientOrThrow(ctx, thread, error));
+          return;
+        }
+        // patch 失败就退回普通聊天记录，不让输入丢掉。
+      }
+      if (!pushedUser) {
+        thread.messages.push({ id: messageId(), role: "me", text, at: Date.now() });
+      }
+    } else {
+      thread.messages.push({ id: messageId(), role: "me", text, at: Date.now() });
+    }
+
+    const reply =
+      pending?.interrupt?.kind === "await_render"
+        ? "成片还在渲染，等它出来我会把评审结论一起给你。"
+        : pending
+          ? "收到补充。当前在确认阶段，你可以在卡片里直接改，或者说「确认」让我继续。"
+          : "当前没有待确认的步骤。要改这一版，点成片区的「指出问题」；想新做一条，就新建项目。";
+    thread.messages.push({ id: messageId(), role: "ai", text: reply, at: Date.now() });
+    ctx.store.put(thread);
+    broadcast(ctx, thread.id);
+    json(res, 200, { status: "completed", message: reply, thread: toSnapshot(thread) } satisfies RunResultView);
     return;
   }
 
@@ -481,7 +909,12 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     try {
       const resume = ResumeSchema.parse(body.resume);
       const before = ctx.ledger.listEvents().length;
-      const result = await ctx.runtime.resumeRender({ threadId: thread.id, resume });
+      appendTrace(ctx, thread, { kind: "run", title: "渲染回调处理", status: "start" });
+      const result = await ctx.runtime.resumeRender({
+        threadId: thread.id,
+        resume,
+        onTrace: traceCallback(ctx, thread),
+      });
       applyRunResult(ctx, thread, result, takeUsage(ctx.ledger, before));
       thread.resumeCache[key] = {
         status: result.status,
@@ -516,6 +949,41 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     return;
   }
 
+  const audioMatch = /^\/threads\/([^/]+)\/audio$/u.exec(pathname);
+  if (method === "GET" && audioMatch) {
+    const thread = ctx.store.get(decodeURIComponent(audioMatch[1]!));
+    const uri = thread?.spec?.chapters[0]?.measurement?.asset?.uri;
+    if (!uri) return fail(res, 404, "AUDIO_NOT_FOUND", "还没有可播放的旁白音频");
+    const file = path.resolve(uri);
+    const stat = await import("node:fs/promises").then((fs) => fs.stat(file).catch(() => null));
+    if (!stat) return fail(res, 404, "AUDIO_NOT_FOUND", "旁白音频文件不存在");
+    const { createReadStream } = await import("node:fs");
+    res.writeHead(200, {
+      "content-type": "audio/wav",
+      "content-length": stat.size,
+    });
+    createReadStream(file).pipe(res);
+    return;
+  }
+
+  const downloadMatch = /^\/threads\/([^/]+)\/download$/u.exec(pathname);
+  if (method === "GET" && downloadMatch) {
+    const thread = ctx.store.get(decodeURIComponent(downloadMatch[1]!));
+    if (!thread?.render) return fail(res, 404, "RENDER_NOT_FOUND", "还没有可下载的成片");
+    const file = path.resolve(thread.render.mp4);
+    const stat = await import("node:fs/promises").then((fs) => fs.stat(file).catch(() => null));
+    if (!stat) return fail(res, 404, "MEDIA_NOT_FOUND", "成片文件不存在");
+    const { createReadStream } = await import("node:fs");
+    const baseName = sanitizeFileName(thread.title) || thread.id;
+    res.writeHead(200, {
+      "content-type": "video/mp4",
+      "content-length": stat.size,
+      "content-disposition": `attachment; filename="video.mp4"; filename*=UTF-8''${encodeURIComponent(baseName)}.mp4`,
+    });
+    createReadStream(file).pipe(res);
+    return;
+  }
+
   const mediaMatch = /^\/media\/([^/]+)\/([^/]+)$/u.exec(pathname);
   if (method === "GET" && mediaMatch) {
     const thread = ctx.store.get(decodeURIComponent(mediaMatch[1]!));
@@ -540,27 +1008,38 @@ function parseResumeForLog(resume: unknown): string {
   return String((resume as { kind?: unknown }).kind ?? "unknown");
 }
 
-async function main(): Promise<void> {
-  const ledger = new MockLedger({ initialBalance: Number(process.env["AGENT_CREDITS"] ?? 10_000) });
-  const runtime = createAgent({
-    ledger: ledger as Ledger,
-    m1Demo: M1_DEMO,
-    renderScale: Number(process.env["AGENT_RENDER_SCALE"] ?? 1),
-    tools: {
-      tts: new RuntimeTtsTool(),
-      align: new HttpAlignTool(),
-      render: new QueueRenderTool(),
-      verify: new RuntimeVerifyTool(),
-      goodVido: new FakeCreativeBriefTool(),
-    },
-  });
+export interface AgentServerOptions {
+  runtime?: AgentRuntime;
+  ledger?: MockLedger;
+  store?: ThreadStore;
+  jobs?: JobStore;
+  settings?: PipelineSettingsView;
+}
+
+/** 创建 HTTP 服务（不做 listen）；测试/脚本可注入 runtime、ledger 与存储。 */
+export function createAgentHttpServer(options: AgentServerOptions = {}) {
+  const ledger = options.ledger ?? new MockLedger({ initialBalance: Number(process.env["AGENT_CREDITS"] ?? 10_000) });
+  const runtime =
+    options.runtime ??
+    createAgent({
+      ledger: ledger as Ledger,
+      m1Demo: M1_DEMO,
+      renderScale: Number(process.env["AGENT_RENDER_SCALE"] ?? 1),
+      tools: {
+        tts: new RuntimeTtsTool(),
+        align: new HttpAlignTool(),
+        render: new QueueRenderTool(),
+        verify: new RuntimeVerifyTool(),
+        goodVido: new FakeCreativeBriefTool(),
+      },
+    });
 
   const ctx: Ctx = {
     runtime,
     ledger,
-    store: new ThreadStore(),
-    jobs: openJobStore(process.env["WORKER_DB"]),
-    settings: { ratio: "9:16", resolution: "1080p", fps: 30, voiceProfileId: "vp_firefly" },
+    store: options.store ?? new ThreadStore(),
+    jobs: options.jobs ?? openJobStore(process.env["WORKER_DB"]),
+    settings: options.settings ?? { ratio: "9:16", resolution: "1080p", fps: 30, voiceProfileId: "vp_firefly" },
     subscribers: new Map(),
   };
 
@@ -576,12 +1055,20 @@ async function main(): Promise<void> {
     });
   });
 
+  return { server, ctx };
+}
+
+async function main(): Promise<void> {
+  const { server, ctx } = createAgentHttpServer();
   server.listen(PORT, HOST, () => {
-    console.log(`[api] http://${HOST}:${PORT} · m1Demo=${M1_DEMO} · credits=${ledger.getBalance()}`);
+    console.log(`[api] http://${HOST}:${PORT} · m1Demo=${M1_DEMO} · credits=${ctx.ledger.getBalance()}`);
   });
 }
 
-await main();
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(path.resolve(entry)).href) {
+  await main();
+}
 
 export type { ThreadSnapshotView, AgentInterrupt };
 export { parseResumeForLog };

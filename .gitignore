@@ -33,3 +33,5 @@ coverage/
 # M1 运行时产物 / job 表（本机，不入库）
 out/
 .data/
+
+TODOlist.md

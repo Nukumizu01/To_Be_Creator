@@ -25,6 +25,8 @@ export interface OutlinePromptInput {
   previousOutline: Outline | null;
   edits: OutlinePatch | null;
   revision: number;
+  /** 聊天框里记录下来的补充要求（例如“第二镜慢一点”）。 */
+  directives?: string[];
 }
 
 export function buildOutlineMessages(input: OutlinePromptInput): ChatMessage[] {
@@ -32,6 +34,10 @@ export function buildOutlineMessages(input: OutlinePromptInput): ChatMessage[] {
   parts.push(`Brief：\n${JSON.stringify(input.brief, null, 2)}`);
   parts.push(`创作契约：\n${JSON.stringify(input.contract, null, 2)}`);
   parts.push(`这是第 ${input.revision} 次生成大纲。`);
+
+  if (input.directives && input.directives.length > 0) {
+    parts.push(`用户补充要求（能落实就落实，不要忽略）：\n${input.directives.map((item) => `- ${item}`).join("\n")}`);
+  }
 
   if (input.previousOutline) {
     parts.push(`上一版大纲：\n${JSON.stringify(input.previousOutline, null, 2)}`);

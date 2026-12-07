@@ -53,14 +53,17 @@ export interface Outline {
  * ------------------------------------------------------------------ */
 
 export type AgentInterrupt =
-  | { kind: "confirm_brief"; brief: Brief; questions: Question[] }
+  | { kind: "discuss"; message: string; questions: Question[]; ready: boolean; round: number }
+  | { kind: "confirm_brief"; brief: Brief; questions: Question[]; scriptPreview?: string }
   | { kind: "confirm_outline"; outline: Outline; editableSections: SectionId[] }
   | { kind: "await_render"; jobId: string; progress: number };
 
-export type ConfirmCardKind = "brief" | "outline" | "render";
+export type CardKind = "discuss" | "brief" | "outline" | "render";
 
-export function cardKindOf(interrupt: AgentInterrupt): ConfirmCardKind {
+export function cardKindOf(interrupt: AgentInterrupt): CardKind {
   switch (interrupt.kind) {
+    case "discuss":
+      return "discuss";
     case "confirm_brief":
       return "brief";
     case "confirm_outline":
@@ -103,6 +106,14 @@ export type BriefResume = {
   kind: "brief";
   approved: boolean;
   edits?: BriefEdits;
+  notes?: string[];
+  idempotencyKey: string;
+};
+
+export type DiscussResume = {
+  kind: "discuss";
+  text: string;
+  start: boolean;
   idempotencyKey: string;
 };
 
@@ -110,6 +121,7 @@ export type OutlineResume = {
   kind: "outline";
   approved: boolean;
   edits?: OutlineEdits;
+  notes?: string[];
   idempotencyKey: string;
 };
 
@@ -122,7 +134,7 @@ export type RenderResume = {
   error?: string;
 };
 
-export type Resume = BriefResume | OutlineResume | RenderResume;
+export type Resume = DiscussResume | BriefResume | OutlineResume | RenderResume;
 
 /* ------------------------------------------------------------------ *
  * Spec（预览/检视只读投影；Recipe 与 packages/spec 一致，共 4 值）
@@ -233,6 +245,8 @@ export interface VideoSpecView {
   sampleRate: number;
   theme: SpecTheme;
   chapters: SpecChapter[];
+  /** 整章旁白 wav；预览播放器用它出声。 */
+  audioUrl?: string;
   /** 预览资产（0.5 分辨率）；mock 阶段为空，改用合成舞台。 */
   preview?: { src: string; width: number; height: number };
 }
@@ -416,6 +430,16 @@ export interface Estimates {
   breakdown: { label: string; credits: number }[];
 }
 
+export interface TraceEvent {
+  id: string;
+  at: number;
+  kind: "run" | "node" | "llm" | "render";
+  title: string;
+  detail?: string;
+  status: "start" | "ok" | "error";
+  credits?: number;
+}
+
 export interface ThreadSnapshot {
   id: string;
   title: string;
@@ -431,6 +455,10 @@ export interface ThreadSnapshot {
   estimates: Estimates;
   renderProgress: number;
   savedAt: number;
+  /** Agent 运行过程；真实接口返回，mock 可省略。 */
+  trace?: TraceEvent[];
+  /** 成片完成后可下载；mock 模式没有真实文件。 */
+  render?: { downloadUrl: string; width: number; height: number; fps: number };
 }
 
 export interface ProjectSummary {

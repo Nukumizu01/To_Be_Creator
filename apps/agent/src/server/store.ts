@@ -11,7 +11,14 @@ import type { AgentInterrupt, Resume } from "../contracts.js";
 import type { Brief, Outline } from "../schemas.js";
 import type { VideoSpec } from "@video/spec";
 import type { VerifyIssue } from "../tools/verify.js";
-import type { ChatMessageView, CritiqueSummaryView, EstimatesView, RunResultView, StageId } from "./types.js";
+import type {
+  ChatMessageView,
+  CritiqueSummaryView,
+  EstimatesView,
+  RunResultView,
+  StageId,
+  TraceEventView,
+} from "./types.js";
 
 export interface ThreadRender {
   threadId: string;
@@ -46,6 +53,10 @@ export interface ThreadRecord {
   critique: CritiqueSummaryView | null;
   estimates: EstimatesView;
   renderProgress: number;
+  /** 当前渲染 job；进度从 job 表实时同步。 */
+  renderJobId?: string;
+  /** UI 运行过程。 */
+  trace: TraceEventView[];
   render?: ThreadRender;
   resumeCache: Record<string, CachedResume>;
   lastStage: StageId;
@@ -91,6 +102,12 @@ export class ThreadStore {
     this.save();
   }
 
+  remove(id: string): boolean {
+    const removed = this.threads.delete(id);
+    if (removed) this.save();
+    return removed;
+  }
+
   save(): void {
     mkdirSync(dirname(this.file), { recursive: true });
     const body: StoreFile = { version: 1, threads: this.all().reverse() };
@@ -128,6 +145,7 @@ export function newThread(id: string, title: string): ThreadRecord {
     critique: null,
     estimates: { next: 0, nextLabel: "", breakdown: [] },
     renderProgress: 0,
+    trace: [],
     resumeCache: {},
     lastStage: "understand",
   };
