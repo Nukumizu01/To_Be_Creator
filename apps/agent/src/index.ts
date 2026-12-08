@@ -244,3 +244,12 @@ export {
   type BatchProgress,
   type BatchRunResult,
 } from "./lib/batch.js";
+export {
+  applyTimelineCommands,
+  TimelineError,
+  type TimelineCommand,
+  type TimelineEditOptions,
+  type TimelineEditResult,
+  type TimelineErrorCode,
+  type TimelineShotUpdate,
+} from "./lib/timeline.js";

@@ -42,6 +42,7 @@ import {
 import { ThreadStore, newThread, resumeCacheKey, type ThreadRecord } from "./server/store.js";
 import { meView, messageUsage, toProject, toSnapshot, toUsageView } from "./server/view.js";
 import { applySpecPatch, SpecPatchHttpError } from "./server/specPatch.js";
+import { applyTimelineCommands, TimelineError } from "./lib/timeline.js";
 import { runDirectorServer, type DirectorServerConfig } from "./director/index.js";
 import { resolveRuntimeMode, type RuntimeMode } from "./director/fallback.js";
 import {
@@ -919,6 +920,45 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
         return fail(res, error.status, error.code, error.message);
       }
       fail(res, 500, "SPEC_PATCH_FAILED", error instanceof Error ? error.message : String(error));
+    }
+    return;
+  }
+
+  const timelineMatch = /^\/threads\/([^/]+)\/timeline$/u.exec(pathname);
+  if (method === "PATCH" && timelineMatch) {
+    if (rejectIfRendering(ctx, res)) return;
+    const thread = threadOr404(ctx, res, decodeURIComponent(timelineMatch[1]!));
+    if (!thread) return;
+    if (!thread.spec) return fail(res, 409, "SPEC_NOT_READY", "当前会话还没有 timed Spec");
+    const body = (await parseBody(req)) as { commands?: unknown; expectRevision?: unknown };
+    if (!Array.isArray(body.commands)) {
+      return fail(res, 400, "TIMELINE_COMMANDS_REQUIRED", "commands 必须是数组");
+    }
+    try {
+      const edited = applyTimelineCommands(
+        thread.spec,
+        body.commands as Parameters<typeof applyTimelineCommands>[1],
+        {
+          ...(typeof body.expectRevision === "number"
+            ? { expectRevision: body.expectRevision }
+            : {}),
+        },
+      );
+      thread.spec = edited.spec;
+      thread.updatedAt = Date.now();
+      ctx.store.put(thread);
+      broadcast(ctx, thread.id);
+      json(res, 200, {
+        revision: edited.revision,
+        changedShots: edited.changedShots,
+        spec: toSnapshot(thread).spec,
+        needsRender: true,
+      });
+    } catch (error) {
+      if (error instanceof TimelineError) {
+        return fail(res, error.status, error.code, error.message);
+      }
+      fail(res, 500, "TIMELINE_EDIT_FAILED", error instanceof Error ? error.message : String(error));
     }
     return;
   }
