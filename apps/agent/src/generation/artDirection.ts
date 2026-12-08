@@ -135,8 +135,7 @@ export function applyArtDirectionToTheme(theme: Theme, direction: ArtDirection):
     palette: [direction.palette.bg[1], direction.palette.ink, direction.palette.accent],
     caption: {
       ...theme.caption,
-      maxCharsPerLine: 14,
-      maxLines: 2,
+      // 单行字幕是全局默认；风格只负责样式，不再把行数写回 2。
       style: "plain",
     },
     motion: `${direction.mood}-slow`,

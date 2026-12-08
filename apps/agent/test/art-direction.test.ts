@@ -25,6 +25,7 @@ test("ArtDirection：主题映射只写 Spec 已有字段，字幕改 plain", ()
   ]);
   assert.equal(theme.caption.style, "plain");
   assert.equal(theme.caption.maxCharsPerLine, 14);
+  assert.equal(theme.caption.maxLines, 1);
   assert.equal(theme.motion, "void-spotlight-slow");
 });
 
