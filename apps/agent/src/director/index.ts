@@ -41,6 +41,23 @@ export type {
   CreateDirectorRuntimeOptions,
 } from "./runtime.js";
 export { SkillRegistry } from "./skills.js";
+export {
+  GOLDEN_TASK_VERSION,
+  GOLDEN_VOLATILE_ARTIFACTS,
+  RecordingPlanner,
+  buildGoldenTask,
+  replayGoldenTask,
+  saveGoldenTask,
+  loadGoldenTask,
+  type GoldenArtifact,
+  type GoldenExpected,
+  type GoldenTask,
+  type GoldenTraceStep,
+  type ReplayGoldenOptions,
+  type ReplayGoldenResult,
+  type BuildGoldenTaskInput,
+  type GoldenRuntimeFactory,
+} from "./golden.js";
 export type {
   LoadedSkill,
   SkillIndexEntry,
