@@ -231,3 +231,5 @@ export {
   type VerifyTool,
   type VoiceProfileRef,
 } from "./tools/index.js";
+
+export { fixStillIssues } from "./lib/stillFixer.js";

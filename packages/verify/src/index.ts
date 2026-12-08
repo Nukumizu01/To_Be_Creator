@@ -12,6 +12,12 @@ export { verifyVideo, DEFAULT_OPTIONS, type VerifyOptions } from "./pipeline";
 export { buildShotsFromSpec } from "./chapters";
 export { verifyStills, verifyStillsAsync } from "./stills/gate";
 export {
+  runStillGateLoop,
+  type StillLoopOptions,
+  type StillLoopResult,
+  type StillLoopStep,
+} from "./stills/loop";
+export {
   DEFAULT_STILL_RULE_OPTIONS,
   archetypeRepeatRule,
   captionDuplicationRule,
