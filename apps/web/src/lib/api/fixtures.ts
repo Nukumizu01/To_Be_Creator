@@ -373,7 +373,7 @@ export function buildSpec(options: {
       palette: [...PALETTES.rainNeon],
       font: "Noto Serif SC",
       ...(options.logo ? { logo: options.logo } : {}),
-      caption: { maxCharsPerLine: 14, maxLines: 2, safeBottomPx: 120, style: "brand" },
+      caption: { maxCharsPerLine: 14, maxLines: 1, safeBottomPx: 120, style: "brand" },
     },
     chapters: [chapter],
     preview: {

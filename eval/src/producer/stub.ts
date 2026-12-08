@@ -273,7 +273,7 @@ export function produceStub(caseItem: GoldenCase): ProducedArtifact {
         placement: "outro",
         opacity: 0.9,
       },
-      caption: { maxCharsPerLine: 12, maxLines: 2, safeBottomPx: 240, style: "brand" },
+      caption: { maxCharsPerLine: 12, maxLines: 1, safeBottomPx: 240, style: "brand" },
       motion: "subtle",
     },
     audio: { bgm: null, targetLufs: -14 },

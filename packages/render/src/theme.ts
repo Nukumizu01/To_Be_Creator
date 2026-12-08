@@ -58,6 +58,12 @@ export function luminance(hex: string): number {
 
 export interface CaptionTokens {
   fontSize: number;
+  /** 单行字号上限（短边 3.6%）。 */
+  baseFontSize: number;
+  /** 单行字号下限（短边 3%）；到下限仍放不下才分页。 */
+  minFontSize: number;
+  /** 单页可容纳的字宽单位；用于「先缩字号、再分页」。 */
+  maxUnitsPerPage: number;
   lineHeight: number;
   bottom: number;
   maxWidth: number;
@@ -120,9 +126,9 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
   const captionMaxWidth = size.width - safeX * 2;
   const maxChars = Math.max(4, theme.caption.maxCharsPerLine);
   // 参考片的字幕是「安静的一行白字」，不是占满屏幕的大字卡片。
-  // 以短边 3.6% 为基准（1080 档约 39px），再按「一行 N 个字」做横向上限。
-  // 旧实现按画面高度 6.2% 算，1080×1920 下约 77px，视觉上会压过主体。
-  const captionFont = Math.max(
+  // 单行策略（P0-5）：先按短边 3.6% 给基准字号，长句优先缩字号；
+  // 缩到短边 3% 仍放不下才分页。
+  const baseCaptionFont = Math.max(
     28,
     Math.min(
       44,
@@ -130,6 +136,14 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
       Math.floor(captionMaxWidth / (maxChars * 1.02)),
     ),
   );
+  const minCaptionFont = Math.min(
+    baseCaptionFont,
+    Math.max(24, Math.round(minSide * 0.03)),
+  );
+  const widthUnits = Math.floor(captionMaxWidth / (minCaptionFont * 1.02));
+  // 单页最多放到基准字数的 2 倍，避免 16:9 上出现铺满整行的长句。
+  const captionMaxUnits = Math.max(maxChars, Math.min(widthUnits, maxChars * 2));
+  const captionFont = baseCaptionFont;
 
   return {
     colors: {
@@ -165,6 +179,9 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
     logoHeight: Math.round(minSide * 0.048),
     caption: {
       fontSize: captionFont,
+      baseFontSize: baseCaptionFont,
+      minFontSize: minCaptionFont,
+      maxUnitsPerPage: captionMaxUnits,
       lineHeight: 1.32,
       bottom: captionBottom,
       maxWidth: captionMaxWidth,

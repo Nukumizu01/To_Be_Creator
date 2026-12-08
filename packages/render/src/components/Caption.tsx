@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { beatFrames, ramp } from "../anim";
-import { activeWordIndex, layoutCaption, pageForFrame } from "../text/caption";
+import { activeWordIndex, fitCaptionFont, layoutCaption, pageForFrame } from "../text/caption";
 import { buildPhraseGroups, inGroup, phraseGroupAt } from "../text/highlight";
 import type { Word } from "../types";
 import type { ThemeTokens } from "../theme";
@@ -25,12 +25,21 @@ export const Caption: React.FC<{
       layoutCaption(words, {
         maxCharsPerLine: caption.maxCharsPerLine,
         maxLines: caption.maxLines,
+        maxUnitsPerPage: caption.maxUnitsPerPage,
       }),
-    [words, caption.maxCharsPerLine, caption.maxLines],
+    [words, caption.maxCharsPerLine, caption.maxLines, caption.maxUnitsPerPage],
   );
 
   const pageIndex = layout.pages.length > 0 ? pageForFrame(words, layout, frame) : -1;
   const page = pageIndex >= 0 ? layout.pages[pageIndex] : undefined;
+  const pageFontSize = page
+    ? fitCaptionFont(
+        Math.max(...page.lines.map((line) => line.units)),
+        caption.maxWidth,
+        caption.baseFontSize,
+        caption.minFontSize,
+      )
+    : caption.fontSize;
   const active = activeWordIndex(words, frame);
   const mode = caption.highlight;
 
@@ -84,7 +93,7 @@ export const Caption: React.FC<{
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: Math.round(caption.fontSize * 0.08),
+            gap: Math.round(pageFontSize * 0.08),
           }}
         >
           {page.lines.map((line, li) => (
@@ -96,7 +105,7 @@ export const Caption: React.FC<{
                 alignItems: "baseline",
                 whiteSpace: "pre",
                 fontFamily: tokens.fontFamily,
-                fontSize: caption.fontSize,
+                fontSize: pageFontSize,
                 lineHeight: caption.lineHeight,
                 fontWeight: branded ? 600 : 500,
                 letterSpacing: branded ? "0.02em" : "0em",

@@ -7,7 +7,7 @@ export const defaultTheme: ThemeProps = {
   font: "Noto Sans SC",
   caption: {
     maxCharsPerLine: 14,
-    maxLines: 2,
+    maxLines: 1,
     safeBottomPx: 240,
     style: "plain",
   },

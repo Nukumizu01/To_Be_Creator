@@ -288,7 +288,7 @@ export function buildReferenceFilm(options?: { size?: SizeProps }): Props {
 const PARCHMENT_THEME: ThemeProps = {
   palette: ["#E9DCC0", "#1D2B53", "#B3321F"],
   font: "Noto Serif SC",
-  caption: { maxCharsPerLine: 14, maxLines: 2, safeBottomPx: 260, style: "plain", highlight: "phrase" },
+  caption: { maxCharsPerLine: 14, maxLines: 1, safeBottomPx: 260, style: "plain", highlight: "phrase" },
   motion: "reference-parchment",
 };
 
@@ -332,7 +332,7 @@ const PARCHMENT: Template[] = [
 const DUSK_THEME: ThemeProps = {
   palette: ["#2A1520", "#F6E8CC", "#E0723A"],
   font: "Noto Serif SC",
-  caption: { maxCharsPerLine: 14, maxLines: 2, safeBottomPx: 260, style: "plain", highlight: "phrase" },
+  caption: { maxCharsPerLine: 14, maxLines: 1, safeBottomPx: 260, style: "plain", highlight: "phrase" },
   motion: "reference-chronicle",
 };
 
