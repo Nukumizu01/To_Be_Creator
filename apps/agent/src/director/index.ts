@@ -72,6 +72,18 @@ export {
   type SkillVariantSpec,
 } from "./skill-ab.js";
 export {
+  SUB_AGENTS,
+  SUB_AGENT_IDS,
+  SubAgentContractError,
+  assertSubAgentContracts,
+  subAgentForArtifact,
+  validateSubAgents,
+  type SubAgentContractCode,
+  type SubAgentId,
+  type SubAgentSpec,
+  type SubAgentValidationOptions,
+} from "./subagents.js";
+export {
   CHAPTER_PARALLEL_CONCURRENCY,
   mergeChapterBudgets,
   mergeChapterSpecs,
@@ -111,6 +123,7 @@ export {
   createMemoryTools,
   createPhase1Registry,
   createReadTools,
+  createSubAgentTools,
   createWriteTools,
   phase1ToolNames,
   type BeatsToolName,

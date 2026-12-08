@@ -17,6 +17,7 @@ import { createGenerationTools } from "./generation.js";
 import { createInteractTools } from "./interact.js";
 import { createMemoryTools } from "./memory.js";
 import { createReadTools, type ReadToolOptions } from "./read.js";
+import { createSubAgentTools } from "./subagents.js";
 import { createWriteTools } from "./write.js";
 
 export interface CreatePhase1ToolsOptions extends ReadToolOptions {
@@ -34,6 +35,7 @@ const READ_TOOL_NAMES = [
   "skill.list",
   "skill.read",
   "memory.read",
+  "subagent.list",
 ] as const;
 
 const TAIL_TOOL_NAMES = [
@@ -95,6 +97,7 @@ export function createPhase1Registry(options: CreatePhase1ToolsOptions): ToolReg
     ...createComputeTools({ generation }),
     ...createInteractTools(),
     ...createMemoryTools(),
+    ...createSubAgentTools(),
   ]);
 
   // 名称清单是契约的一部分：注册结果与 phase1ToolNames 必须一致。
@@ -108,4 +111,4 @@ export function createPhase1Registry(options: CreatePhase1ToolsOptions): ToolReg
 }
 
 export type { ProjectSnapshot };
-export { createReadTools, createWriteTools, createComputeTools, createInteractTools, createGenerationTools, createMemoryTools };
+export { createReadTools, createWriteTools, createComputeTools, createInteractTools, createGenerationTools, createMemoryTools, createSubAgentTools };
