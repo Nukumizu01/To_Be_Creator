@@ -18,9 +18,13 @@ const request = {
   schemaName: "UnitOutput",
 };
 
-function completion(content: string, usage = { prompt_tokens: 100, completion_tokens: 20 }) {
+function completion(
+  content: string,
+  usage = { prompt_tokens: 100, completion_tokens: 20 },
+  finishReason?: string,
+) {
   return {
-    choices: [{ message: { content } }],
+    choices: [{ message: { content }, ...(finishReason ? { finish_reason: finishReason } : {}) }],
     usage,
   };
 }
@@ -103,6 +107,35 @@ test("非 JSON 内容和 schema 不匹配都会抛出可重试错误", async () 
     fetchImpl: (async () => response(completion('{"value":"x"}'))) as unknown as typeof fetch,
   });
   await assert.rejects(() => badSchema.complete(request), StructuredOutputError);
+});
+
+test("finish_reason=length 时错误信息指出 max_tokens 截断，并带 reasoning_content 线索", async () => {
+  const model = new OpenAICompatibleChatModel({
+    baseUrl: "http://localhost:1234/v1",
+    model: "unit-model",
+    fetchImpl: (async () =>
+      response({
+        choices: [
+          {
+            message: { content: "", reasoning_content: "先分析镜头，再决定图层……" },
+            finish_reason: "length",
+          },
+        ],
+        usage: { prompt_tokens: 2943, completion_tokens: 4096 },
+      })) as unknown as typeof fetch,
+  });
+
+  await assert.rejects(
+    () => model.complete({ ...request, maxTokens: 4096 }),
+    (error: unknown) => {
+      assert.ok(error instanceof LlmOutputError);
+      assert.match(error.message, /模型返回空内容/u);
+      assert.match(error.message, /finish_reason=length/u);
+      assert.match(error.message, /max_tokens=4096/u);
+      assert.match(error.message, /reasoning_content=/u);
+      return true;
+    },
+  );
 });
 
 test("环境变量未配置时返回 null；配置后返回实例", () => {

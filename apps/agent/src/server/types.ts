@@ -84,7 +84,7 @@ export interface ChatMessageView {
   at: number;
   usage?: MessageUsageView;
   interrupt?: AgentInterrupt;
-  interruptState?: "pending" | "approved" | "revised" | "dismissed";
+  interruptState?: "pending" | "approved" | "revised" | "expired" | "dismissed";
   blocked?: { resume: Resume; required: number };
 }
 

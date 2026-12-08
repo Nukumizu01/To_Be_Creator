@@ -418,7 +418,7 @@ export interface ChatMessage {
   usage?: MessageUsage;
   /** 这条消息产生的确认点；用户处理后就地折叠，不再消失。 */
   interrupt?: AgentInterrupt;
-  interruptState?: "pending" | "approved" | "revised" | "dismissed";
+  interruptState?: "pending" | "approved" | "revised" | "expired" | "dismissed";
   /** 余额不足时挂起的动作，充值后可原地续跑。 */
   blocked?: { resume: Resume; required: number };
 }

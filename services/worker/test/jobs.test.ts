@@ -1,6 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { JobStore } from "../src/jobs.ts";
+import { tmpdir } from "node:os";
+import { isAbsolute, resolve } from "node:path";
+import { JobStore, defaultJobDbFile } from "../src/jobs.ts";
+
+test("默认 job 表路径锚定仓库根，不随 cwd 漂移", () => {
+  const saved = process.env["WORKER_DB"];
+  const originalCwd = process.cwd();
+  delete process.env["WORKER_DB"];
+  try {
+    const before = defaultJobDbFile();
+    assert.ok(isAbsolute(before), "默认路径必须是绝对路径");
+    assert.equal(
+      before,
+      resolve(originalCwd, "..", "..", ".data/worker/jobs.db"),
+      "默认落在仓库根 .data/worker/jobs.db",
+    );
+
+    process.chdir(tmpdir());
+    assert.equal(defaultJobDbFile(), before, "换 cwd 不能换 job 表");
+  } finally {
+    process.chdir(originalCwd);
+    if (saved === undefined) delete process.env["WORKER_DB"];
+    else process.env["WORKER_DB"] = saved;
+  }
+});
 
 test("enqueue 按 dedupeKey 去重", () => {
   const store = new JobStore(":memory:");

@@ -50,6 +50,8 @@ export function createShotsNode(deps: AgentDeps) {
         schema: ShotDraftListSchema,
         schemaName: "ShotDraftList",
         temperature: 0.4,
+        // 90s 视频的分镜 JSON 可能超过默认 4096；撞上限会被截断成非法 JSON。
+        maxTokens: 8192,
         ...(deps.creditPricing ? { creditPricing: deps.creditPricing } : {}),
         ...(deps.now ? { now: deps.now } : {}),
       });

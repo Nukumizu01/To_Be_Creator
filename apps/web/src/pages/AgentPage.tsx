@@ -1249,6 +1249,7 @@ export { STAGE_LABEL, formatFrames };
 
 function collapseLabel(interrupt: ChatMessage["interrupt"], state: ChatMessage["interruptState"]): string {
   if (!interrupt) return "";
+  if (state === "expired") return "这一轮没有完成，确认已失效";
   if (state === "revised") return "已按你的修改重排";
   if (interrupt.kind === "discuss") return "已记录你的回复";
   if (interrupt.kind === "confirm_brief") return "需求已确认";

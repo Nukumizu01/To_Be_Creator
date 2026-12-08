@@ -123,8 +123,12 @@ interface OpenAIResponse {
   choices?: Array<{
     message?: {
       content?: unknown;
+      /** 推理模型可能把预算花在这里，content 仍为空。 */
+      reasoning_content?: unknown;
       refusal?: string | null;
     };
+    /** length 表示输出被 max_tokens 截断。 */
+    finish_reason?: string | null;
   }>;
   usage?: {
     prompt_tokens?: number;
@@ -293,7 +297,8 @@ export class OpenAICompatibleChatModel implements ChatModel {
     }
 
     const payload = (await response.json()) as OpenAIResponse;
-    const message = payload.choices?.[0]?.message;
+    const choice = payload.choices?.[0];
+    const message = choice?.message;
     if (message?.refusal) {
       throw new LlmOutputError(`模型拒绝生成：${message.refusal}`, message.refusal, {
         in: 0,
@@ -310,7 +315,17 @@ export class OpenAICompatibleChatModel implements ChatModel {
       parsedJson = tryParseJson(raw);
     } catch (error) {
       if (error instanceof LlmOutputError) {
-        throw new LlmOutputError(error.message, raw, usage);
+        const hints: string[] = [];
+        if (choice?.finish_reason) hints.push(`finish_reason=${choice.finish_reason}`);
+        if (choice?.finish_reason === "length") {
+          hints.push(`已用满 max_tokens=${request.maxTokens ?? this.config.maxTokens}`);
+        }
+        const reasoning = contentToText(message?.reasoning_content);
+        if (reasoning.trim().length > 0 && raw.trim().length === 0) {
+          hints.push(`reasoning_content=${reasoning.length} 字符`);
+        }
+        const suffix = hints.length > 0 ? `（${hints.join("，")}）` : "";
+        throw new LlmOutputError(`${error.message}${suffix}`, raw, usage);
       }
       throw error;
     }

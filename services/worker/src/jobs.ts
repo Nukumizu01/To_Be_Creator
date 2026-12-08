@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 
 export type JobStatus = "queued" | "rendering" | "encoding" | "done" | "failed";
 export type JobKind = "render";
@@ -59,8 +60,16 @@ export interface JobResult {
 export const DEFAULT_JOB_TIMEOUT_MS = 15 * 60 * 1000;
 export const DEFAULT_MAX_ATTEMPTS = 3;
 
+/**
+ * 仓库根：src/ 下是 ../../..，编译到 dist/ 后同样是 ../../..。
+ *
+ * 默认路径必须与 cwd 无关：API 从 apps/agent 启动、worker 从 services/worker 启动，
+ * 用相对路径会各自生成一份 jobs.db，worker 永远看不到 API 入队的任务。
+ */
+const WORKSPACE_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+
 export function defaultJobDbFile(): string {
-  return process.env["WORKER_DB"] ?? resolve(".data/worker/jobs.db");
+  return process.env["WORKER_DB"] ?? resolve(WORKSPACE_ROOT, ".data/worker/jobs.db");
 }
 
 function openDb(file: string): DatabaseSync {

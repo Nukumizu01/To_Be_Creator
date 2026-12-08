@@ -173,6 +173,11 @@ function applyRunResult(
   thread.lastStage = result.interrupt?.kind === "await_render" ? "review" : "understand";
   if (result.status === "aborted") {
     thread.lastError = result.state.abortDetail ?? result.state.abortReason ?? "运行失败";
+    // 本轮已中断：旧确认卡不能继续显示成「待确认」。
+    // 图已经结束（没有 checkpoint 可 resume），再点确认只会得到 409 NO_PENDING。
+    for (const message of thread.messages) {
+      if (message.interruptState === "pending") message.interruptState = "expired";
+    }
   } else {
     delete thread.lastError;
   }

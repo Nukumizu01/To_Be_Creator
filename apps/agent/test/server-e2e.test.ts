@@ -34,6 +34,99 @@ async function request<T>(
   };
 }
 
+test("场景失败 abort 后：确认卡标为 expired，再点确认得到 NO_PENDING 而不是假 pending", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vv-server-abort-"));
+  const scenario = SCENARIOS[0]!;
+  const model = new FakeChatModel({
+    ...scenarioHandlers(scenario),
+    // 连续纯文字：schema 重试 + 节点重画都修不好，最终 abort。
+    FreeformSceneDraft: () => ({
+      shots: [
+        {
+          shotId: "sh01",
+          layers: [
+            {
+              region: [0.08, 0.16, 0.84, 0.2],
+              kind: "text",
+              text: "纯文字",
+              size: "title",
+              motion: { preset: "fade" },
+            },
+            {
+              region: [0.08, 0.44, 0.84, 0.2],
+              kind: "text",
+              text: "没有锚点",
+              size: "body",
+              motion: { preset: "fade" },
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  const ledger = new MockLedger({ initialBalance: 10_000 });
+  const runtime = createAgent({
+    model,
+    ledger,
+    tools: { align: createFixtureAlignTool() },
+    assetDir: makeTempAssetDir("server-abort-"),
+  });
+  const store = new ThreadStore(path.join(dir, "threads.json"));
+  const jobs = openJobStore(path.join(dir, "jobs.db"));
+  const { server } = createAgentHttpServer({ runtime, ledger, store, jobs });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const created = await request<{ thread: { id: string } }>(base, "POST", "/threads", {
+      input: scenario.input,
+    });
+    const threadId = created.data.thread.id;
+    await request(base, "POST", `/threads/${threadId}/resume`, {
+      resume: { kind: "discuss", text: "开始生成", start: true, idempotencyKey: "a1" },
+    });
+    await request(base, "POST", `/threads/${threadId}/resume`, {
+      resume: { kind: "brief", approved: true, idempotencyKey: "a2" },
+    });
+    const aborted = await request<{ status: string; message?: string }>(
+      base,
+      "POST",
+      `/threads/${threadId}/resume`,
+      { resume: { kind: "outline", approved: true, idempotencyKey: "a3" } },
+    );
+    assert.equal(aborted.data.status, "aborted");
+    assert.match(aborted.data.message ?? "", /纯文字|画面/u);
+
+    const snapshot = await request<{
+      lastError?: string;
+      messages: Array<{ interrupt?: { kind: string }; interruptState?: string }>;
+    }>(base, "GET", `/threads/${threadId}`);
+    assert.match(snapshot.data.lastError ?? "", /纯文字|画面/u);
+    assert.equal(
+      snapshot.data.messages.filter((message) => message.interruptState === "pending").length,
+      0,
+      "abort 后不能留下可点击的 pending 卡",
+    );
+    assert.equal(
+      snapshot.data.messages.filter((message) => message.interruptState === "expired").length,
+      1,
+      "被中断的确认卡要标为 expired",
+    );
+
+    const retry = await request<{ error?: { code?: string } }>(
+      base,
+      "POST",
+      `/threads/${threadId}/resume`,
+      { resume: { kind: "outline", approved: true, idempotencyKey: "a4" } },
+    );
+    assert.equal(retry.status, 409);
+    assert.equal(retry.data.error?.code, "NO_PENDING");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("真实 HTTP 服务：讨论 → 聊天 patch → 确认 → 成片 → 下载 mp4", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "vv-server-e2e-"));
   const scenario = SCENARIOS[0]!;

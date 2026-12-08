@@ -81,7 +81,16 @@ export class ThreadStore {
     if (existsSync(this.file)) {
       try {
         const parsed = JSON.parse(readFileSync(this.file, "utf8")) as StoreFile;
-        for (const thread of parsed.threads ?? []) this.threads.set(thread.id, thread);
+        for (const thread of parsed.threads ?? []) {
+          // 旧版本在 abort 时没有折叠确认卡：带 lastError 的会话不应再有 pending，
+          // 否则前端会显示一张点了必然 409 的卡。
+          if (thread.lastError) {
+            for (const message of thread.messages) {
+              if (message.interruptState === "pending") message.interruptState = "expired";
+            }
+          }
+          this.threads.set(thread.id, thread);
+        }
       } catch {
         // 坏文件不阻塞启动；下一次 save 会覆盖。
       }
