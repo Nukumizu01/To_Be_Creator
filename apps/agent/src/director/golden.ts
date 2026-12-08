@@ -157,6 +157,8 @@ export interface ReplayGoldenOptions {
   storeRoot: string;
   ports?: DirectorPorts;
   limits?: Partial<DirectorLimits>;
+  /** skill 变体目录；缺省用仓库内置 skills。 */
+  skillsDir?: string;
   now?: () => number;
 }
 
@@ -184,6 +186,7 @@ export async function replayGoldenTask(
     planner: new ScriptedPlanner(task.decisions),
     projectId: task.projectId ?? "golden",
     runId: task.runId,
+    ...(options.skillsDir ? { skillsDir: options.skillsDir } : {}),
     ...(options.ports ? { ports: options.ports } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
     ...(options.now ? { now: options.now } : {}),

@@ -58,6 +58,19 @@ export {
   type BuildGoldenTaskInput,
   type GoldenRuntimeFactory,
 } from "./golden.js";
+export {
+  formatSkillABReport,
+  materializeSkillVariants,
+  rankSkillABVariants,
+  runSkillAB,
+  type MaterializedSkillVariant,
+  type SkillABFailure,
+  type SkillABOptions,
+  type SkillABReport,
+  type SkillABSkill,
+  type SkillABVariantReport,
+  type SkillVariantSpec,
+} from "./skill-ab.js";
 export type {
   LoadedSkill,
   SkillIndexEntry,
