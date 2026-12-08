@@ -20,6 +20,8 @@ export interface LiveProducerOptions {
   ttsBaseUrl?: string;
   alignBaseUrl?: string;
   readyTimeoutMs?: number;
+  /** 单条 case 的最大尝试次数（含首次）；默认 3。 */
+  retryAttempts?: number;
 }
 
 export class LiveProducerNotReadyError extends Error {
@@ -148,7 +150,37 @@ function usageOf(messages: RunResult["thread"]["messages"]): ProducedArtifact["u
   return usage.tokensIn + usage.tokensOut > 0 ? usage : null;
 }
 
+/**
+ * 瞬时的 provider / 网络错误可以整条 case 重跑；内容校验失败等确定性错误不重试。
+ * 典型：opencode-go 偶发 `fetch failed`、连接重置、5xx/429。
+ */
+export function isTransientProducerError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|UND_ERR|network error|HTTP 429|HTTP 50[234]/iu.test(
+    text,
+  );
+}
+
+export const LIVE_MAX_ATTEMPTS = 3;
+
 export async function produceLive(
+  caseItem: GoldenCase,
+  options: LiveProducerOptions = {},
+): Promise<ProducedArtifact> {
+  const attempts = Math.max(1, options.retryAttempts ?? LIVE_MAX_ATTEMPTS);
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await produceOnce(caseItem, options);
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 >= attempts || !isTransientProducerError(error)) throw error;
+    }
+  }
+  throw lastError;
+}
+
+async function produceOnce(
   caseItem: GoldenCase,
   options: LiveProducerOptions = {},
 ): Promise<ProducedArtifact> {

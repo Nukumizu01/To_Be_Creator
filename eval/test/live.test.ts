@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadGoldenSet } from "../src/cases.js";
-import { assertLiveReady, produceLive } from "../src/producer/live.js";
+import { assertLiveReady, isTransientProducerError, produceLive } from "../src/producer/live.js";
 import { resolveProducer } from "../src/producer/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -133,5 +133,26 @@ test("produceLiveï¼šé€šè¿‡ API é©±åŠ¨ discussâ†’briefâ†’outlineâ†’await_render å
     assert.ok(artifact.notes.some((note) => note.includes("thread=th_live")));
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("live producer£ºË²Ê± provider/ÍøÂç´íÎó¿ÉÖØÊÔ£¬ÄÚÈÝ´íÎó²»ÖØÊÔ", () => {
+  for (const message of [
+    "fetch failed",
+    "read ECONNRESET",
+    "connect ETIMEDOUT 1.2.3.4:443",
+    "socket hang up",
+    "HTTP 503 Service Unavailable",
+    "HTTP 429 rate limit",
+  ]) {
+    assert.equal(isTransientProducerError(new Error(message)), true, message);
+  }
+  for (const message of [
+    'SCENE_TEXT_ONLY: ¾µÍ· sh04 Ö»ÓÐ text Í¼²ã',
+    'DATA_UNVERIFIED: Í¼±íÊýÖµ 100 ²»ÔÚ¸å×ÓÀï',
+    "Agent ÔËÐÐÊ§°Ü",
+    "HTTP 400 bad request",
+  ]) {
+    assert.equal(isTransientProducerError(new Error(message)), false, message);
   }
 });
