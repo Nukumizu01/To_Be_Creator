@@ -682,7 +682,7 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
           {tab === "settings" ? (
             <>
               <div className="preview-zone">
-                <div className={`frame plain preview ${settings?.ratio === "9:16" ? "r916" : "r169"}`} style={{ width: settings?.ratio === "9:16" ? 116 : 206 }}>
+                <div className={`frame plain preview ${settings?.ratio === "9:16" ? "r916" : settings?.ratio === "1:1" ? "r11" : "r169"}`} style={{ width: settings?.ratio === "9:16" ? 116 : settings?.ratio === "1:1" ? 116 : 206 }}>
                   {sidePreview && sidePhysicalShot ? (
                     <SceneStill
                       shot={sidePhysicalShot}
@@ -731,11 +731,12 @@ export function AgentPage({ threadId, onNavigate }: { threadId: string | null; o
                   <label>画幅</label>
                   <b>{settings?.ratio ?? "9:16"}</b>
                 </div>
-                <div className="ratios two">
+                <div className="ratios three">
                   {(
                     [
                       { value: "9:16", w: 9, h: 16, label: "竖屏" },
                       { value: "16:9", w: 16, h: 9, label: "横屏" },
+                      { value: "1:1", w: 1, h: 1, label: "方形" },
                     ] as const
                   ).map((ratio) => (
                     <button

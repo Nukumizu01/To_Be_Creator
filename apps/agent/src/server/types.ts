@@ -59,7 +59,7 @@ export interface VoiceProfileView {
 }
 
 export interface PipelineSettingsView {
-  ratio: "16:9" | "9:16";
+  ratio: "16:9" | "9:16" | "1:1";
   resolution: "1080p";
   fps: 30;
   voiceProfileId: string;
@@ -170,6 +170,10 @@ export interface CritiqueSummaryView {
 export interface ThreadRenderView {
   /** 成片下载地址（带 Content-Disposition）。 */
   downloadUrl: string;
+  /** 封面（从成片抽帧）。 */
+  coverUrl?: string;
+  /** 字幕 SRT（从 Spec 词流派生）。 */
+  srtUrl?: string;
   width: number;
   height: number;
   fps: number;

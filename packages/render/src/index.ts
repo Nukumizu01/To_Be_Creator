@@ -17,6 +17,7 @@ export {
 } from "./assets";
 export { validateProps, assertPhysicalProps, findForbiddenKeys, PropsError } from "./props";
 export { contentHash, canonicalJson, sha256 } from "./canonical";
+export { toSrt, extractCoverFrame, type SrtOptions, type CoverFrameOptions } from "./export";
 export { resolveTheme, type ThemeTokens } from "./theme";
 export { fitText, wrapUnits, textUnits } from "./text/fit";
 export { layoutCaption, activeWordIndex, pageForFrame } from "./text/caption";

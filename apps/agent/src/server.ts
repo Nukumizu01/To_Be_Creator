@@ -12,7 +12,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createAgent, type AgentRuntime, type AgentRunResult, type RuntimeTraceEvent } from "./runtime.js";
@@ -30,6 +30,7 @@ import { callStructured } from "./llm/structured.js";
 import { makeLlmCallBudget } from "./budgets.js";
 import { sizeForRatio } from "./spec/draft.js";
 import type { VideoSpec } from "@video/spec";
+import { extractCoverFrame, toSrt } from "@video/render";
 import { MockLedger, InsufficientCreditsError, type Ledger } from "./ledger/ledger.js";
 import {
   HttpAlignTool,
@@ -824,7 +825,9 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     const body = (await parseBody(req)) as Partial<PipelineSettingsView>;
     ctx.settings = {
       ...ctx.settings,
-      ...(body.ratio === "16:9" || body.ratio === "9:16" ? { ratio: body.ratio } : {}),
+      ...(body.ratio === "16:9" || body.ratio === "9:16" || body.ratio === "1:1"
+        ? { ratio: body.ratio }
+        : {}),
       ...(typeof body.voiceProfileId === "string" ? { voiceProfileId: body.voiceProfileId } : {}),
     };
     json(res, 200, ctx.settings);
@@ -1154,6 +1157,44 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
       "content-disposition": `attachment; filename="video.mp4"; filename*=UTF-8''${encodeURIComponent(baseName)}.mp4`,
     });
     createReadStream(file).pipe(res);
+    return;
+  }
+
+  const coverMatch = /^\/threads\/([^/]+)\/cover$/u.exec(pathname);
+  if (method === "GET" && coverMatch) {
+    const thread = ctx.store.get(decodeURIComponent(coverMatch[1]!));
+    if (!thread?.render) return fail(res, 404, "RENDER_NOT_FOUND", "还没有可导出的成片");
+    const video = path.resolve(thread.render.mp4);
+    if (!existsSync(video)) return fail(res, 404, "MEDIA_NOT_FOUND", "成片文件不存在");
+    const coverFile = path.join(path.dirname(video), "cover.png");
+    if (!existsSync(coverFile)) {
+      try {
+        await extractCoverFrame({ video, output: coverFile });
+      } catch (error) {
+        return fail(res, 500, "COVER_FAILED", error instanceof Error ? error.message : String(error));
+      }
+    }
+    const bytes = readFileSync(coverFile);
+    res.writeHead(200, {
+      "content-type": "image/png",
+      "content-length": bytes.byteLength,
+      "cache-control": "public, max-age=86400",
+    });
+    res.end(bytes);
+    return;
+  }
+
+  const srtMatch = /^\/threads\/([^/]+)\/srt$/u.exec(pathname);
+  if (method === "GET" && srtMatch) {
+    const thread = ctx.store.get(decodeURIComponent(srtMatch[1]!));
+    if (!thread?.spec) return fail(res, 404, "SPEC_NOT_FOUND", "还没有可导出字幕的 Spec");
+    const srt = toSrt(thread.spec);
+    const baseName = sanitizeFileName(thread.title) || thread.id;
+    res.writeHead(200, {
+      "content-type": "application/x-subrip; charset=utf-8",
+      "content-disposition": `attachment; filename="subtitles.srt"; filename*=UTF-8''${encodeURIComponent(baseName)}.srt`,
+    });
+    res.end(srt);
     return;
   }
 

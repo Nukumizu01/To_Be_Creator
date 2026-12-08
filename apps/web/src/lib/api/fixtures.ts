@@ -353,14 +353,22 @@ export const PALETTES = {
 export function buildSpec(options: {
   id: string;
   title: string;
-  ratio: "16:9" | "9:16";
+  ratio: "16:9" | "9:16" | "1:1";
   voice: VoiceProfile;
   logo?: { name: string; placement: "intro" | "outro" | "watermark"; opacity: number };
 }): VideoSpecView {
   const size =
     options.ratio === "9:16"
       ? { width: 1080, height: 1920, fps: FPS }
-      : { width: 1920, height: 1080, fps: FPS };
+      : options.ratio === "1:1"
+        ? { width: 1080, height: 1080, fps: FPS }
+        : { width: 1920, height: 1080, fps: FPS };
+  const previewSize =
+    options.ratio === "9:16"
+      ? { width: 540, height: 960 }
+      : options.ratio === "1:1"
+        ? { width: 540, height: 540 }
+        : { width: 960, height: 540 };
   const chapter = buildChapter(size, options.voice);
   return {
     id: options.id,
@@ -378,8 +386,7 @@ export function buildSpec(options: {
     chapters: [chapter],
     preview: {
       src: "",
-      width: options.ratio === "9:16" ? 540 : 960,
-      height: options.ratio === "9:16" ? 960 : 540,
+      ...previewSize,
     },
   };
 }

@@ -420,6 +420,7 @@
 .ticks { display: flex; justify-content: space-between; font-size: var(--fs-2xs); color: var(--ink-3); margin-top: var(--sp-15); }
 .ratios { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
 .ratios.two { grid-template-columns: repeat(2, 1fr); }
+.ratios.three { grid-template-columns: repeat(3, 1fr); }
 .ratio {
   height: 84px; border-radius: var(--r-lg); border: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface-solid) 85%, transparent);

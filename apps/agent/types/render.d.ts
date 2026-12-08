@@ -209,6 +209,13 @@ declare module "@video/render" {
   export function runProject(options: RunOptions): Promise<RunResult>;
 
   export function contentHash(value: unknown): string;
+  export function toSrt(spec: unknown, options?: { chapterIndex?: number; maxCharsPerLine?: number }): string;
+  export function extractCoverFrame(options: {
+    video: string;
+    output: string;
+    atMs?: number;
+    signal?: AbortSignal;
+  }): Promise<string>;
 }
 
 declare module "@video/render/m1-demo" {

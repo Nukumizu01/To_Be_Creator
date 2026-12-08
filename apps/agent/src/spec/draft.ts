@@ -100,10 +100,10 @@ export interface CreateSpecDraftInput {
 }
 
 /** 画幅 → 物理尺寸（1080p 档）。 */
-export function sizeForRatio(ratio: "9:16" | "16:9"): Size {
-  return ratio === "16:9"
-    ? { width: 1920, height: 1080, fps: 30 }
-    : { width: 1080, height: 1920, fps: 30 };
+export function sizeForRatio(ratio: "9:16" | "16:9" | "1:1"): Size {
+  if (ratio === "16:9") return { width: 1920, height: 1080, fps: 30 };
+  if (ratio === "1:1") return { width: 1080, height: 1080, fps: 30 };
+  return { width: 1080, height: 1920, fps: 30 };
 }
 
 export function createSpecDraft(input: CreateSpecDraftInput): SpecDraft {

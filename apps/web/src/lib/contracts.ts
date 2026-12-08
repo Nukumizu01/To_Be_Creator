@@ -383,7 +383,7 @@ export interface Asset {
  * 设置（design §14 + §7.1 音色）
  * ------------------------------------------------------------------ */
 
-export type Ratio = "16:9" | "9:16";
+export type Ratio = "16:9" | "9:16" | "1:1";
 
 export interface VoiceProfile {
   id: string;
@@ -458,7 +458,14 @@ export interface ThreadSnapshot {
   /** Agent 运行过程；真实接口返回，mock 可省略。 */
   trace?: TraceEvent[];
   /** 成片完成后可下载；mock 模式没有真实文件。 */
-  render?: { downloadUrl: string; width: number; height: number; fps: number };
+  render?: {
+    downloadUrl: string;
+    coverUrl?: string;
+    srtUrl?: string;
+    width: number;
+    height: number;
+    fps: number;
+  };
 }
 
 export interface ProjectSummary {

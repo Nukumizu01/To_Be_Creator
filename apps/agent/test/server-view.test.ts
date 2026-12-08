@@ -46,6 +46,8 @@ test("成片完成后快照带下载地址，前端不需要知道本地路径",
 
   assert.deepEqual(snapshot.render, {
     downloadUrl: "/threads/th_demo01/download",
+    coverUrl: "/threads/th_demo01/cover",
+    srtUrl: "/threads/th_demo01/srt",
     width: 1080,
     height: 1920,
     fps: 30,
