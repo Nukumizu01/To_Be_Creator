@@ -38,6 +38,12 @@ export interface AssetView {
   bytes: number;
   mimeType: string;
   authorized: boolean;
+  /** 资产授权元数据（Phase 1-6）。 */
+  license?: {
+    type: "user-owned" | "cc0" | "cc-by" | "licensed";
+    source?: string;
+    attribution?: string;
+  };
   usage?: "reference" | "illustration";
   placement?: "intro" | "outro" | "watermark";
   previewUrl?: string;

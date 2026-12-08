@@ -8,12 +8,15 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { probe, runProject, specToProps, type AssetResolver } from "@video/render";
+import { copyAssetIntoPublic } from "./assets.js";
 import type { VideoSpec } from "@video/spec";
 import type { JobResult, JobRow } from "./jobs.js";
 
 export interface RenderJobOptions {
   outRoot?: string;
   cacheDir?: string;
+  /** 与 Agent 共享的资产库目录；缺省读 AGENT_ASSET_DIR。 */
+  assetDir?: string;
   log?: (message: string) => void;
   onProgress?: (status: "rendering" | "encoding", progress: number) => void;
 }
@@ -67,7 +70,13 @@ export async function renderJob(
     if (assetId === chapter.measurement.asset.id) {
       return { src: "assets/voice.wav", file: voiceTarget };
     }
-    throw new Error(`worker 没有 assetId ${assetId} 的素材映射（M1 只支持人声）`);
+    const assetDir =
+      options.assetDir ?? process.env["AGENT_ASSET_DIR"] ?? path.join(process.cwd(), ".data", "assets");
+    const asset = copyAssetIntoPublic(assetDir, assetId, assetsDir);
+    if (asset) return asset;
+    throw new Error(
+      `worker 没有 assetId ${assetId} 的素材映射（人声 / AGENT_ASSET_DIR=${assetDir}）`,
+    );
   };
 
   const props = specToProps(spec, chapter, { assets });

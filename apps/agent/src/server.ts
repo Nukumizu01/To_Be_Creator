@@ -12,6 +12,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createAgent, type AgentRuntime, type AgentRunResult, type RuntimeTraceEvent } from "./runtime.js";
@@ -40,8 +41,16 @@ import {
 import { ThreadStore, newThread, resumeCacheKey, type ThreadRecord } from "./server/store.js";
 import { meView, messageUsage, toProject, toSnapshot, toUsageView } from "./server/view.js";
 import { applySpecPatch, SpecPatchHttpError } from "./server/specPatch.js";
+import {
+  AssetError,
+  AssetStore,
+  type Asset,
+  type AssetKind,
+  type AssetLicense,
+} from "./assets/index.js";
 import { openJobStore, type JobStore } from "@video/worker/jobs";
 import type {
+  AssetView,
   ChatMessageView,
   PipelineSettingsView,
   RunResultView,
@@ -91,6 +100,7 @@ export interface Ctx {
   ledger: MockLedger;
   store: ThreadStore;
   jobs: JobStore;
+  assets: AssetStore;
   settings: PipelineSettingsView;
   subscribers: Map<string, Set<ServerResponse>>;
 }
@@ -343,6 +353,22 @@ function applyCors(req: IncomingMessage, res: ServerResponse): void {
 
 function fail(res: ServerResponse, status: number, code: string, message: string): void {
   json(res, status, { error: { code, message } });
+}
+
+function toAssetView(asset: Asset): AssetView {
+  return {
+    id: asset.id,
+    kind: asset.kind,
+    name: asset.name,
+    bytes: asset.bytes,
+    mimeType: asset.mimeType,
+    authorized: asset.authorized,
+    license: { ...asset.license },
+    ...(asset.kind !== "bgm"
+      ? { previewUrl: `/assets/${encodeURIComponent(asset.id)}/file` }
+      : {}),
+    createdAt: asset.createdAt,
+  };
 }
 
 function threadOr404(ctx: Ctx, res: ServerResponse, id: string): ThreadRecord | null {
@@ -662,7 +688,50 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     return;
   }
   if (method === "GET" && pathname === "/assets") {
-    json(res, 200, []);
+    json(res, 200, ctx.assets.list().map(toAssetView));
+    return;
+  }
+  if (method === "POST" && pathname === "/assets") {
+    const body = (await parseBody(req)) as {
+      file?: unknown;
+      kind?: unknown;
+      license?: unknown;
+      name?: unknown;
+    };
+    if (typeof body.file !== "string" || !body.file.trim()) {
+      return fail(res, 400, "ASSET_FILE_REQUIRED", "file 不能为空");
+    }
+    try {
+      const result = ctx.assets.register({
+        file: body.file,
+        kind: body.kind as AssetKind,
+        license: body.license as AssetLicense,
+        ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+      });
+      json(res, 201, { asset: toAssetView(result.asset), deduped: result.deduped });
+    } catch (error) {
+      if (error instanceof AssetError) return fail(res, 400, error.code, error.message);
+      throw error;
+    }
+    return;
+  }
+  const assetFileMatch = /^\/assets\/([^/]+)\/file$/u.exec(pathname);
+  if (method === "GET" && assetFileMatch) {
+    const id = decodeURIComponent(assetFileMatch[1]!);
+    const asset = ctx.assets.get(id);
+    if (!asset) return fail(res, 404, "ASSET_NOT_FOUND", `没有登记 assetId ${id}`);
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(asset.file);
+    } catch {
+      return fail(res, 404, "ASSET_FILE_MISSING", `资产文件不存在：${asset.file}`);
+    }
+    res.writeHead(200, {
+      "content-type": asset.mimeType,
+      "content-length": bytes.byteLength,
+      "cache-control": "public, max-age=31536000, immutable",
+    });
+    res.end(bytes);
     return;
   }
   if (method === "GET" && pathname === "/voices") {
@@ -1046,6 +1115,7 @@ export interface AgentServerOptions {
   ledger?: MockLedger;
   store?: ThreadStore;
   jobs?: JobStore;
+  assets?: AssetStore;
   settings?: PipelineSettingsView;
 }
 
@@ -1080,6 +1150,11 @@ export function createAgentHttpServer(options: AgentServerOptions = {}) {
     ledger,
     store: options.store ?? new ThreadStore(),
     jobs: options.jobs ?? openJobStore(process.env["WORKER_DB"]),
+    assets:
+      options.assets ??
+      new AssetStore({
+        dir: process.env["AGENT_ASSET_DIR"] ?? path.join(process.cwd(), ".data", "assets"),
+      }),
     settings,
     subscribers: new Map(),
   };

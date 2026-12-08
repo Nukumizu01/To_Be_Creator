@@ -185,6 +185,7 @@ pnpm e2e:m1
 | `AGENT_TTS_BASE_URL` / `AGENT_TTS_PROFILE` / `AGENT_TTS_CACHE` | `:9880` / `firefly` / `D:\cache\vibe-video\tts` | TTS runtime |
 | `AGENT_ALIGN_BASE_URL` | `http://127.0.0.1:8787` | align sidecar |
 | `AGENT_RENDER_SCALE` | `1` | 正式 1；预览 0.5 |
+| `AGENT_ASSET_DIR` | `<cwd>/.data/assets` | 本地资产库（图片/BGM/Logo）；API 与 worker 必须指向同一目录 |
 | `WORKER_DB` | `<repo>/.data/worker/jobs.db` | API 与 worker 共用的 job 表；默认锚定仓库根，不随 cwd 漂移 |
 | `WORKER_JOB_TIMEOUT_MS` | `900000` | 单次渲染硬超时；到点 kill 后重试 |
 | `WORKER_POLL_MS` | `1000` | 空队列轮询间隔 |
