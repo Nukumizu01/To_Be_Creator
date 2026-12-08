@@ -371,6 +371,7 @@ function toAssetView(asset: Asset): AssetView {
     mimeType: asset.mimeType,
     authorized: asset.authorized,
     license: { ...asset.license },
+    ...(asset.provenance ? { provenance: { ...asset.provenance } } : {}),
     ...(asset.kind !== "bgm"
       ? { previewUrl: `/assets/${encodeURIComponent(asset.id)}/file` }
       : {}),

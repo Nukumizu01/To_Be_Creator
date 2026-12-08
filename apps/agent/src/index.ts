@@ -265,3 +265,21 @@ export {
   type PublishBriefInput,
   type BuildPublishInput,
 } from "./publish.js";
+export {
+  AssetGenerationError,
+  FakeImageProvider,
+  P3_NEGATIVE_PROMPT,
+  attachHeroImage,
+  generateAssets,
+  generateProjectAssets,
+  planAssets,
+  registerGeneratedAssets,
+  type AssetGenerationErrorCode,
+  type AssetPlan,
+  type AssetPlanItem,
+  type AssetRole,
+  type GeneratedImage,
+  type ImageGenerationProvider,
+  type ProjectAssetResult,
+  type RegisteredGeneratedAsset,
+} from "./assets/generate.js";

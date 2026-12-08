@@ -40,9 +40,19 @@ export interface AssetView {
   authorized: boolean;
   /** 资产授权元数据（Phase 1-6）。 */
   license?: {
-    type: "user-owned" | "cc0" | "cc-by" | "licensed";
+    type: "user-owned" | "cc0" | "cc-by" | "licensed" | "ai-generated";
     source?: string;
     attribution?: string;
+  };
+  provenance?: {
+    provider: string;
+    model: string;
+    prompt: string;
+    negativePrompt?: string;
+    seed: number;
+    role: "hero" | "cover";
+    shotId?: string;
+    generatedAt: number;
   };
   usage?: "reference" | "illustration";
   placement?: "intro" | "outro" | "watermark";

@@ -19,7 +19,13 @@ import path from "node:path";
  * - 不联网、不调模型；只做本地登记、去重、解析。
  */
 
-export const ASSET_LICENSE_TYPES = ["user-owned", "cc0", "cc-by", "licensed"] as const;
+export const ASSET_LICENSE_TYPES = [
+  "user-owned",
+  "cc0",
+  "cc-by",
+  "licensed",
+  "ai-generated",
+] as const;
 export type AssetLicenseType = (typeof ASSET_LICENSE_TYPES)[number];
 
 export interface AssetLicense {
@@ -28,6 +34,18 @@ export interface AssetLicense {
   source?: string;
   /** 署名文本；cc-by 必填。 */
   attribution?: string;
+}
+
+/** AI 图 provenance：谁、什么模型、什么提示词、什么 seed。 */
+export interface AssetProvenance {
+  provider: string;
+  model: string;
+  prompt: string;
+  negativePrompt?: string;
+  seed: number;
+  role: "hero" | "cover";
+  shotId?: string;
+  generatedAt: number;
 }
 
 export type AssetKind = "image" | "bgm" | "logo";
@@ -42,6 +60,8 @@ export interface Asset {
   /** 资产文件的绝对路径。 */
   file: string;
   license: AssetLicense;
+  /** AI 生成图必须记录来源；其他资产为空。 */
+  provenance?: AssetProvenance;
   authorized: true;
   createdAt: number;
 }
@@ -75,6 +95,7 @@ interface IndexEntry {
   ext: string;
   relFile: string;
   license: AssetLicense;
+  provenance?: AssetProvenance;
   createdAt: number;
 }
 
@@ -104,6 +125,7 @@ export interface RegisterAssetInput {
   file: string;
   kind: AssetKind;
   license: AssetLicense;
+  provenance?: AssetProvenance;
   name?: string;
 }
 
@@ -179,6 +201,7 @@ export class AssetStore {
     }
 
     validateLicense(input.license);
+    if (input.license.type === "ai-generated") validateProvenance(input.provenance);
 
     const content = readFileSync(file);
     const hex = createHash("sha256").update(content).digest("hex");
@@ -200,6 +223,7 @@ export class AssetStore {
       ext,
       relFile,
       license: normalizeLicense(input.license),
+      ...(input.provenance ? { provenance: { ...input.provenance } } : {}),
       createdAt: this.now(),
     };
     this.entries.set(id, entry);
@@ -244,6 +268,7 @@ export class AssetStore {
       ext: entry.ext,
       file: path.join(this.dir, entry.relFile),
       license: { ...entry.license },
+      ...(entry.provenance ? { provenance: { ...entry.provenance } } : {}),
       authorized: true,
       createdAt: entry.createdAt,
     };
@@ -270,5 +295,25 @@ export function validateLicense(license: AssetLicense | undefined): void {
   }
   if (license.type === "cc-by" && !license.attribution?.trim()) {
     throw new AssetError("ASSET_LICENSE_INVALID", "cc-by 必须填 license.attribution（署名）");
+  }
+  if (license.type === "ai-generated" && !license.source?.trim()) {
+    throw new AssetError("ASSET_LICENSE_INVALID", "ai-generated 必须填 license.source（provider/model）");
+  }
+}
+
+export function validateProvenance(provenance: AssetProvenance | undefined): void {
+  if (
+    !provenance ||
+    !provenance.provider?.trim() ||
+    !provenance.model?.trim() ||
+    !provenance.prompt?.trim() ||
+    !Number.isInteger(provenance.seed) ||
+    (provenance.role !== "hero" && provenance.role !== "cover") ||
+    !Number.isFinite(provenance.generatedAt)
+  ) {
+    throw new AssetError(
+      "ASSET_LICENSE_INVALID",
+      "AI 图必须带 provenance：provider / model / prompt / seed / role / generatedAt",
+    );
   }
 }
