@@ -528,3 +528,16 @@ Spec schema 未改；AI 生图仍为 P3。
 
 **影响**：旧 mood 路径保留；未设置 Style Pack 时行为不变。Spec schema 未改。
 
+---
+
+## STILL-1. critic.stills 闭环（2026-12-08，跨目录：评审 + Agent）
+
+**原因**：Phase 1 1-2 需要静帧门失败后自动修、再验，避免把 error 留给成片渲染。
+
+**已改动**：
+- `packages/verify`：新增 `runStillGateLoop`（评估 → fix → 再验，默认最多 2 轮；fix 返回 null 立即停），并从 index 导出。
+- `apps/agent`：新增确定性 `fixStillIssues`（freeform 纯文字补锚点、删整句复读文本、迟到入场改到镜头首词），从包入口导出。
+- 测试：loop 机制 3 条、fixer 3 条、真实 `verifyStills` 集成 1 条（纯文字 → 补锚点 → pass，revision +1）。
+
+**影响**：只新增纯函数/库入口，未改现有 verify 规则；Director 工具接入在后续提交。
+
