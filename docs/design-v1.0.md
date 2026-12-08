@@ -17,6 +17,7 @@
 | `docs/PRD-v0.1.md` | 问题背景、用户、数据依据 |
 | `docs/spec-contract-v0.2.md` | 旧契约（已被本文 §5 的 0.4.0 取代；待重写为 v0.4） |
 | `docs/agent-design-v0.1.md` | 旧 Agent 分层（已被本文 §8 取代） |
+| `docs/visual-generation-v1.1.md` | **视觉生成逻辑 v1.1**：ArtDirection → 舞台语法 → 语义 Scene → L0–L6 → 静帧闭环；修正 AI 生图为 P3 阶段能力 |
 | `docs/parallel-dev-plan-v0.1.md` | 八条并行线、依赖、排期 |
 | `docs/GPT-SoVITS-长文本重复与停顿处理.md` | 切句 / 停顿 / 采样点 |
 | `packages/render/docs/visual-modules-v0.2.md` | 视觉模块原型（已被本文 §9 的视觉系统 v1.0 取代） |
@@ -56,7 +57,7 @@
 
 - 真人出镜、数字人
 - 实拍剪辑、混剪
-- AI 生成画面
+- AI 生成画面（**不是永久不做**：v1 的 P0/P1/P2 不启用，P3 以 L1 主视觉/封面接入；仍禁止 AI 数据/文字/HUD；见 `docs/visual-generation-v1.1.md`）
 - 手机 App、多人协作、开放 API
 - 多语言（v1 只中文）
 

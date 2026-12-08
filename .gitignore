@@ -21,6 +21,7 @@ assets/
 /docs/*
 !/docs/design-v1.0.md
 !/docs/agent-runtime-v1.0.md
+!/docs/visual-generation-v1.1.md
 
 # 工具与系统
 .DS_Store

@@ -419,3 +419,97 @@ web 已按 verify 的 `Issue` 镜像 `stage: "still" | "video"`、`rule?`、`lay
   `apps/web/src/pages/AgentPage.tsx` 的 `resume()` 增加 in-flight 防重复。
 
 **影响面**：只影响错误路径；正常 resume 行为、幂等语义不变。
+
+### INFRA-1. 跨目录：worker 默认 job 表路径改为仓库根（services/worker，已实现）
+
+**现象**：API 从 `apps/agent` 启动、worker 从 `services/worker` 启动，两边都用相对
+`.data/worker/jobs.db`，于是各自生成一份 job 表；worker 永远看不到 API 入队的 render job，
+任务一直停在 `queued`。
+
+**改动（已落地）**：
+- `services/worker/src/jobs.ts` 的 `defaultJobDbFile()` 改为锚定仓库根
+  `resolve(WORKSPACE_ROOT, ".data/worker/jobs.db")`，不再依赖进程 cwd。
+- 新增测试覆盖“换 cwd 默认路径不变”。
+- 显式设置 `WORKER_DB` 仍然优先，`scripts/e2e-m1.ts` 的隔离 DB 行为不变。
+
+**影响面**：新任务会统一落到根 `.data/worker/jobs.db`；重启前已经入队到
+`apps/agent/.data/worker/jobs.db` 的旧任务不会自动迁移。旧任务对应的 LangGraph
+checkpoint 已随 API 重启丢失，建议重新生成，或按 Spec 直接离线渲染。
+
+### AGENT-1. 跨目录：自由画面纯文字 abort + abort 后确认卡仍可点（apps/agent + apps/web + scripts，已实现）
+
+**现象**（截图）：scenes 节点把 LLM 画面交给 `buildFreeformScene` 后，只要有一镜是纯文字就直接 abort；
+旧确认卡仍显示为 pending，用户再点「确认大纲」得到 409 `NO_PENDING`，只能新建项目。
+
+**改动（已落地）**：
+- `apps/agent/src/generation/schemas.ts`：`FreeformShotDraftSchema` 增加两个 refine：
+  视觉锚点（≥1 非文字层，且满足 chart / 单层 ≥6% 安全区 / ≥3 层联合 ≥6%）和对比度
+  （大面积 fill=fg + alpha≥0.5 的背景块不能配 fg 文字，避免同色吞字）。
+  不满足时由 `callStructured` 带着 feedback 重写。
+- `apps/agent/src/nodes/scenes.ts`：画面构建失败不再立即 abort；带具体几何错误只重画失败镜头，
+  最多 2 轮（`MAX_SCENE_REPAIRS`）。批次改为 3 镜 / 8192 max_tokens，批次并行；撞 max_tokens
+  时自动拆半重画。构建后由代码轮换 backdrop + flash 入场，保证 verify 能检测到硬切。
+- `apps/agent/src/generation/prompts.ts`：自由画面 prompt 增加视觉母题、构图差异、首尾可截图帧要求，
+  并接收 brief / outline，保证整片风格一致。
+- `apps/agent/src/llm/prompts/script.ts` + `lib/scriptRules.ts`：旁白目标从 4.0 提到 4.5 字/秒，
+  SCRIPT_RATE 反馈区分偏短/偏长，避免模型反复写 3.88 字/秒撞下限。
+- `apps/agent/src/server.ts` + `server/store.ts` + `apps/web`：abort 时把残留 pending 确认卡标为
+  `expired`；旧线程带 `lastError` 时加载也自动折叠。前端显示「这一轮没有完成，确认已失效」。
+- `packages/verify/src/shots.ts`：flash 转场会产生相邻两个切点，合成一个；片头 <300ms 的切点
+  视为开场 flash 丢弃，避免被误判成 0.17s 假镜头。
+- `scripts/e2e-m1.ts`：`--input "…"` 空格写法以前会被解析成布尔 `true`；已支持空格分隔值。
+  长请求改用 node:http（不受 undici 5 分钟 headersTimeout 限制）；freeform scene 存在时不再
+  用 legacy recipe 限制成 talking-card/keyword。
+
+**影响**：正常 resume / 幂等语义不变；旧线程不再出现必然 409 的确认卡。新增测试：
+`mid-stage.test.ts` 纯文字 schema 重试 / 锚点迟到重画 / flash+backdrop、`generation.test.ts`
+同色吞字、`server-e2e.test.ts` abort → expired → NO_PENDING、`packages/verify/test/shots.test.ts`
+flash 切点合并。
+
+---
+
+## 视觉生成 v1.1 P0（2026-12-07，用户授权跨目录实现）
+
+**原因**：`docs/visual-generation-v1.1.md` 的 P0 需要同时改生成、渲染、评审三处；
+用户明确要求“开始改动”，本次按授权直接落地，并在此登记跨目录改动。
+
+**已改动：**
+
+- `apps/agent`
+  - 新增 `src/generation/artDirection.ts`：4 个 mood、theme 映射、prompt、单镜 backdrop/camera 默认值。
+  - `nodes/scenes.ts` / `director/tools/generation.ts` / `generation/prompts.ts`：接入 ArtDirection；删除强制 `flash` 与按镜轮换 `backdrop`。
+  - `spec/draft.ts`：默认字幕 `plain`、14 字/行。
+  - `scripts/restyle-spec.ts`：把既有 timed Spec 重套 ArtDirection，用于无 TTS/LLM 的视觉验收。
+- `packages/render`
+  - `theme.ts` / `components/Caption.tsx`：字幕按短边 3.6%（1080 档约 39px）、plain、字重 500/600；hero 14.5%、title 9%。
+  - `kit/SceneRenderer.tsx`：章级进度条；Atmosphere 粒子/星点/柔光光锥/扫描光。
+  - `kit/layers.tsx`：shape 渐变 + 柔光；accent 标题渐变。
+  - `pipeline/render.ts`：`SHOT_RENDER_VERSION` 升 `shot-v2`，避免视觉代码变化后命中旧缓存。
+- `packages/verify`
+  - `chapters.ts` / `pipeline.ts` / `adapters/agent.ts`：有 Spec 时按 `startFrame / durationInFrames` 分镜（含多章绝对帧），无 Spec 才像素切镜。
+
+**验证：**
+
+- `pnpm --filter @video/agent test` 110/110
+- `pnpm --filter @video/verify test` 57/57
+- `pnpm --filter @video/render test` 92/92
+- `pnpm -r typecheck` 0 error
+- 示例：`out/visual-v1.1-example/`（15s 冒烟，−14.09 LUFS）
+
+**影响**：旧 Spec 仍可渲染；ArtDirection 只写 `theme.palette / caption / motion` 与 `scene.backdrop / camera / transitionIn`。
+Spec schema 未改；AI 生图仍为 P3。
+
+### 视觉生成 v1.1 P1（2026-12-07，参考级收敛）
+
+- `packages/spec`：freeform slot 前缀从 `free-` 扩到 `(free|stage)-`；不改 `LayerKind` 枚举。
+- `packages/render`：
+  - `kit/layers.tsx` 新增 `StageLayerView`：`stage-stars / moon / orbit / halo / figure / pillar / hud`；
+  - `kit/SceneRenderer.tsx`：月亮镜头隐藏地面光圈；label 改 plain；星尘改 7×13 抖动网格；
+  - `kit/reference.ts` + `cli/kit.ts --reference`：12s 参考级样片。
+- `apps/agent`：
+  - `generation/sceneExpand.ts`：`expandCinematicScene` 删除旧自由 shape、提升标题、注入 stage 层、移除 ghost；
+  - `nodes/scenes.ts` 与 `scripts/restyle-spec.ts` 接入；
+  - `generation/index.ts` 导出。
+
+**验证**：agent 112/112、render 92/92、verify 57/57；`pnpm -r typecheck` 0 error。
+**示例**：`packages/render/out/kit/reference/video/kit-reference.mp4`、`out/visual-v1.1-example/render/9x16/demo-9x16-final.mp4`。

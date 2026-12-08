@@ -3,6 +3,7 @@
 一句话 → 结构化 **Spec** → GPT-SoVITS 配音 → Remotion 逐帧渲染 → 可发布视频。
 
 - 权威设计：`docs/design-v1.0.md`（v1.5：Agentic + Visual System）。
+- 视觉生成重构：`docs/visual-generation-v1.1.md`（ArtDirection → 舞台语法 → 语义 Scene → L0–L6 展开 → 静帧闭环；AI 生图为 P3 阶段能力，不是永久禁用）。
 - **契约唯一真相源：`packages/spec` 源码。** `docs/spec-contract-v0.2.*` 是 v0.2 历史契约，只存档，不再作为实现依据；两者冲突时以 `packages/spec` 为准。
 - 共享约束：`AGENTS.md`（八条铁律、目录所有权、回报格式）。
 - 当前阶段：**全部模块已合入 `main`**（spec / tts / render / agent / align / worker / verify / eval / web / infra）；
@@ -184,7 +185,7 @@ pnpm e2e:m1
 | `AGENT_TTS_BASE_URL` / `AGENT_TTS_PROFILE` / `AGENT_TTS_CACHE` | `:9880` / `firefly` / `D:\cache\vibe-video\tts` | TTS runtime |
 | `AGENT_ALIGN_BASE_URL` | `http://127.0.0.1:8787` | align sidecar |
 | `AGENT_RENDER_SCALE` | `1` | 正式 1；预览 0.5 |
-| `WORKER_DB` | `.data/worker/jobs.db` | API 与 worker 共用的 job 表 |
+| `WORKER_DB` | `<repo>/.data/worker/jobs.db` | API 与 worker 共用的 job 表；默认锚定仓库根，不随 cwd 漂移 |
 | `WORKER_JOB_TIMEOUT_MS` | `900000` | 单次渲染硬超时；到点 kill 后重试 |
 | `WORKER_POLL_MS` | `1000` | 空队列轮询间隔 |
 | `WORKER_CALLBACK_TOKEN` | `m1-local-worker` | worker → API 回调令牌 |
@@ -367,6 +368,7 @@ pnpm fixtures:audio    # 15s 人声 + BGM wav，并重写 assets.json
 | `remotion` + `@remotion/bundler` / `@remotion/renderer` / `@remotion/cli` | runtime | 逐帧 React → 视频的渲染基座；自研等于重写合成器 |
 | `react` / `react-dom` 19 | runtime | Remotion 4 的组件模型 |
 | `@fontsource/noto-sans-sc` | runtime | 中文字体随 bundle 打包，避免依赖系统字体导致跨机渲染不一致 |
+| `@fontsource/noto-serif-sc` | runtime | 参考片式大字号 serif 标题需要 CJK serif；与 sans 一样随 bundle 打包，避免依赖 Windows 系统字体 |
 | `zod` | runtime | props 严格校验（未知字段直接拒），与 `@video/spec` 同版本 |
 | `@video/spec`（workspace） | dev | demo 适配器读 fixture / `sampleToFrame`；运行时不查库 |
 | `@video/tts`（workspace） | runtime | **唯一 WAV 编码器**：`encodeWav` / `writeWav` / `parseWav`，render 不再自带 RIFF 写入 |
