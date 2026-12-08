@@ -513,3 +513,18 @@ Spec schema 未改；AI 生图仍为 P3。
 
 **验证**：agent 112/112、render 92/92、verify 57/57；`pnpm -r typecheck` 0 error。
 **示例**：`packages/render/out/kit/reference/video/kit-reference.mp4`、`out/visual-v1.1-example/render/9x16/demo-9x16-final.mp4`。
+
+---
+
+## STYLE-1. 新增 packages/style（2026-12-08，跨目录：渲染 + Agent + 根目录）
+
+**原因**：下一阶段 Phase 0 引入 Style Pack，需要 Agent 与渲染共用同一份视觉规格；按 AGENTS.md 铁律 5 登记。
+
+**已改动**：
+- 新增 `packages/style`：3 个 pack（noir-cinema / parchment / whiteboard-handdrawn）、`compileStyle`、`validateStylePack`、`selectStylePack` 与测试；owner = 渲染 Agent。
+- `apps/agent`：`artDirection` 支持显式 `stylePack` / `AGENT_STYLE_PACK`，编译到 theme/scene；`build` 与 `pretest` 增加 style 构建。
+- `apps/agent/types/render.d.ts`：补齐 build shim 的 anchor 常量（否则 `agent build` 失败）。
+- `AGENTS.md`：目录所有权登记 `packages/style`。
+
+**影响**：旧 mood 路径保留；未设置 Style Pack 时行为不变。Spec schema 未改。
+
