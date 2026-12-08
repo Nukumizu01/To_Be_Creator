@@ -120,6 +120,12 @@ export const ShotSchema = z.strictObject({
   beatType: BeatTypeSchema.optional(),
   visualClaim: z.string().min(1).max(300).optional(),
   textRole: z.string().min(1).max(40).optional(),
+  /**
+   * 视觉 block 身份（hero-statement / split-compare / …）。
+   * freeform 展开后 scene.archetype 会变成 freeform，但 block 仍保留，
+   * 供 verify.stills 计多样性与前端展示。
+   */
+  block: z.string().min(1).max(40).optional(),
   /** 投影层：由 fromWord 首字采样点派生。 */
   startFrame: z.number().int().min(0),
   /** 投影层：由下一个镜头首字采样点（或章尾）派生。 */

@@ -146,6 +146,7 @@ test("patch：白名单内路径 isPatchable 为 true", () => {
   assert.equal(isPatchable("chapters[2].shots[7].recipe"), true);
   assert.equal(isPatchable("chapters[ch03].shots[sh07].bullets"), true);
   assert.equal(isPatchable("$.theme.caption.maxLines"), true);
+  assert.equal(isPatchable("chapters[0].shots[0].block"), true);
 });
 
 test("patch：白名单包含 scene 与四个生成元数据字段（M1 只允许整镜替换）", () => {

@@ -73,3 +73,12 @@ test("storyboard 门：没有 manifest / 未 pass / props 变化 / still 缺失�
   assert.equal(missing.ok, false);
   assert.ok(missing.errors.some((error) => error.includes("still 文件不存在")));
 });
+
+test("storyboard block：优先取 shot.block，不被 scene.archetype 覆盖", () => {
+  const props = buildM1Props();
+  props.shots[0]!.block = "hero-statement";
+  const manifest = buildStoryboardManifest(props);
+  assert.equal(manifest.shots[0]!.block, "hero-statement");
+  const second = props.shots[1]!;
+  assert.equal(manifest.shots[1]!.block, second.scene?.archetype ?? "missing");
+});

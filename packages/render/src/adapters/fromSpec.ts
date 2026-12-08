@@ -226,6 +226,7 @@ export function specToProps(
       title: shot.title ?? chapter.title,
       ...(shot.kicker ? { kicker: shot.kicker } : {}),
       ...(shot.bullets ? { bullets: shot.bullets } : {}),
+      ...(shot.block ? { block: shot.block } : {}),
       words,
       cues,
       ...(scene ? { scene } : {}),

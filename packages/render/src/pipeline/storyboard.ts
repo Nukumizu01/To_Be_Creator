@@ -93,7 +93,7 @@ export function buildStoryboardManifest(
     });
     return {
       shotId: shot.id,
-      block: shot.scene?.archetype ?? "missing",
+      block: shot.block ?? shot.scene?.archetype ?? "missing",
       durationInFrames: shot.durationInFrames,
       stills,
       anchorPct: result.anchor ? Number(result.anchor.areaPct.toFixed(2)) : null,

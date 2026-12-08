@@ -59,6 +59,7 @@ export const PATCHABLE_PATHS = [
   "chapters[*].shots[*].beatType",
   "chapters[*].shots[*].visualClaim",
   "chapters[*].shots[*].textRole",
+  "chapters[*].shots[*].block",
   "chapters[*].shots[*].fromWord",
   "chapters[*].shots[*].toWord",
 ] as const;

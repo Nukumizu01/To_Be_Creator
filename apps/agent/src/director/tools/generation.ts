@@ -290,6 +290,7 @@ function specShotsOf(
       beatType: shot.beatType,
       visualClaim: record.visualClaim,
       textRole: record.textRole,
+      block: record.block,
       scene: record.scene,
       startFrame: 0,
       durationInFrames: 1,

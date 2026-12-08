@@ -148,7 +148,11 @@ function buildContexts(
 
       const manifestBlock =
         entry && entry.block !== "missing" && entry.block !== "" ? entry.block : undefined;
-      const block = (shot.scene as SpecScene | undefined)?.archetype ?? manifestBlock ?? extra?.block ?? null;
+      const archetype = (shot.scene as SpecScene | undefined)?.archetype;
+      // freeform 展开后 archetype 不再是 block；优先用 Spec 的 block 身份，
+      // 其次非 freeform 的 archetype，最后才回落到 manifest / 调用方。
+      const block =
+        shot.block ?? extra?.block ?? (archetype && archetype !== "freeform" ? archetype : manifestBlock) ?? archetype ?? null;
       const visualClaim = shot.visualClaim ?? extra?.visualClaim ?? null;
       const textRole = shot.textRole ?? extra?.textRole ?? null;
       const anchorPct = sceneCheck?.anchor

@@ -45,6 +45,8 @@ export interface ShotProps {
   bullets?: string[];
   words: Word[];
   cues: Cue[];
+  /** 视觉 block 身份；freeform 展开后仍保留，verify / 故事板用它计多样性。 */
+  block?: string;
   /**
    * 新版视觉（可选）：存在时走 SceneRenderer，recipe 只作粗分类标签。
    * 这是渲染层的物理形态；spec 层仍只写 atWord，由适配器换算成 atFrame。
