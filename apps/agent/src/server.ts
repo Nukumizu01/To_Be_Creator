@@ -38,6 +38,7 @@ import {
 } from "./tools/index.js";
 import { ThreadStore, newThread, resumeCacheKey, type ThreadRecord } from "./server/store.js";
 import { meView, messageUsage, toProject, toSnapshot, toUsageView } from "./server/view.js";
+import { applySpecPatch, SpecPatchHttpError } from "./server/specPatch.js";
 import { openJobStore, type JobStore } from "@video/worker/jobs";
 import type {
   ChatMessageView,
@@ -756,6 +757,32 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
       json(res, 200, { ok: true, id });
       return;
     }
+  }
+
+  const specPatchMatch = /^\/threads\/([^/]+)\/spec$/u.exec(pathname);
+  if (method === "PATCH" && specPatchMatch) {
+    if (rejectIfRendering(ctx, res)) return;
+    const thread = threadOr404(ctx, res, decodeURIComponent(specPatchMatch[1]!));
+    if (!thread) return;
+    const body = (await parseBody(req)) as { patch?: unknown; expectRevision?: unknown };
+    try {
+      const patched = applySpecPatch(thread.spec, body);
+      thread.spec = patched.spec;
+      thread.updatedAt = Date.now();
+      ctx.store.put(thread);
+      broadcast(ctx, thread.id);
+      json(res, 200, {
+        revision: patched.revision,
+        spec: toSnapshot(thread).spec,
+        needsRender: true,
+      });
+    } catch (error) {
+      if (error instanceof SpecPatchHttpError) {
+        return fail(res, error.status, error.code, error.message);
+      }
+      fail(res, 500, "SPEC_PATCH_FAILED", error instanceof Error ? error.message : String(error));
+    }
+    return;
   }
 
   const resumeMatch = /^\/threads\/([^/]+)\/resume$/u.exec(pathname);
