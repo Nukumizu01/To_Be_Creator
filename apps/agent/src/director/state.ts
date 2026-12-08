@@ -173,6 +173,8 @@ async function collectIssues(store: ArtifactStore, existing: ToolIssue[]): Promi
           ...(issue.path ? { path: issue.path } : {}),
           ...(issue.shotId ? { shotId: issue.shotId } : {}),
           ...(issue.suggestion ? { suggestion: issue.suggestion } : {}),
+          ...(issue.stage ? { stage: issue.stage } : {}),
+          ...(issue.owner ? { owner: issue.owner } : {}),
         });
       }
     }

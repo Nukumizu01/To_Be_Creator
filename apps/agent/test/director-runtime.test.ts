@@ -442,8 +442,8 @@ test("未加载 video-production 时写工具被拒绝", async () => {
     },
   ]);
   const result = await runtime.run();
-  assert.equal(result.lastResult?.code, "PRECONDITION_FAILED");
-  assert.match(result.lastResult?.summary ?? "", /video-production/);
+  assert.equal(result.lastResult?.code, "SUBAGENT_OWNERSHIP_DENIED");
+  assert.match(result.lastResult?.summary ?? "", /writer/u);
   assert.equal(await runtime.store.exists("brief"), false);
 });
 

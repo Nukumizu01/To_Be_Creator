@@ -74,14 +74,19 @@ export {
 export {
   SUB_AGENTS,
   SUB_AGENT_IDS,
+  SUB_AGENT_UMBRELLA_SKILL,
   SubAgentContractError,
   assertSubAgentContracts,
+  attributeIssuesToFixer,
+  checkToolOwnership,
   subAgentForArtifact,
+  subAgentOwnersForTool,
   validateSubAgents,
   type SubAgentContractCode,
   type SubAgentId,
   type SubAgentSpec,
   type SubAgentValidationOptions,
+  type ToolOwnershipCheck,
 } from "./subagents.js";
 export {
   CHAPTER_PARALLEL_CONCURRENCY,

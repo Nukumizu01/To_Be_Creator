@@ -128,8 +128,13 @@ function toVideoToolIssue(issue: {
   };
 }
 
-function fromStillGate(gate: StillGateResult): GateResult {
-  return {
+/** critic 产出的 Issue 统一标 stage 并归给 fixer（Phase 4-2）。 */
+function attributeGate(gate: GateResult, stage: "still" | "video"): GateResult {
+  const tag = (issue: ToolIssue): ToolIssue => ({ ...issue, stage, owner: "fixer" });
+  return { ...gate, errors: gate.errors.map(tag), warns: gate.warns.map(tag) };
+}
+
+function fromStillGate(gate: StillGateResult): GateResult {  return {
     gateId: gate.gateId,
     stage: gate.stage,
     pass: gate.pass,
@@ -742,7 +747,7 @@ export function createComputeTools(options: { generation?: GenerationMode } = {}
         const shots = shotsMetaOf(spec);
         const started = ctx.now();
 
-        const gate = ctx.ports.verifyStills
+        let gate = ctx.ports.verifyStills
           ? await ctx.ports.verifyStills({
               spec,
               manifest,
@@ -762,6 +767,7 @@ export function createComputeTools(options: { generation?: GenerationMode } = {}
               }),
             );
 
+        gate = attributeGate(gate, "still");
         const content = { ...gate, storyboardRevision: manifestFound.ref.revision };
         const ref = await ctx.store.write("verifyStills", content, {
           toolCallId: ctx.toolCallId,
@@ -1002,6 +1008,7 @@ export function createComputeTools(options: { generation?: GenerationMode } = {}
                 : [{ tool: "repair", reason: "按视频 Issue 修复" }],
           };
         }
+        gate = attributeGate(gate, "video");
         const ref = await ctx.store.write(
           "verifyVideo",
           { ...gate, renderRevision: renderFound.ref.revision, mp4: manifest.mp4 },

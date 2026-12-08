@@ -9,6 +9,11 @@
 
 import type { z } from "zod";
 import { isToolError, toolError, toToolFailure } from "./errors.js";
+import {
+  SUB_AGENTS,
+  SUB_AGENT_UMBRELLA_SKILL,
+  checkToolOwnership,
+} from "./subagents.js";
 import type {
   ToolContext,
   ToolCost,
@@ -280,10 +285,23 @@ export class ToolRegistry {
       });
     }
 
+    const ownership = checkToolOwnership(name, ctx.run.activeSkills.keys());
+    if (!ownership.ok) {
+      const required = ownership.owners.map((id) => `${id}(${SUB_AGENTS[id].skill})`).join(" / ");
+      throw toolError({
+        code: "SUBAGENT_OWNERSHIP_DENIED",
+        message: `工具 ${name} 属于子 Agent ${required}，当前已加载 Skill：${ownership.activeSkills.join(", ") || "无"}`,
+        path: `tools.${name}.subAgent`,
+        expected: `先加载 ${ownership.owners.map((id) => SUB_AGENTS[id].skill).join(" / ")} 或 ${SUB_AGENT_UMBRELLA_SKILL}`,
+        actual: ownership.activeSkills.join(", ") || "无",
+        suggestion: "先 skill.load 对应子 Agent，再调用其工具",
+        nextActions: ownership.owners.map((id) => `skill.load ${SUB_AGENTS[id].skill}`),
+      });
+    }
+
     for (const precondition of def.preconditions) {
       try {
-        await precondition.check(parsed.data, ctx);
-      } catch (error) {
+        await precondition.check(parsed.data, ctx);      } catch (error) {
         if (isToolError(error)) throw error;
         throw toolError({
           code: "PRECONDITION_FAILED",

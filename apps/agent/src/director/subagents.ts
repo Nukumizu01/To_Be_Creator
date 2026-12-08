@@ -149,3 +149,46 @@ export function subAgentForArtifact(artifact: ArtifactKind): SubAgentId | null {
   }
   return null;
 }
+
+/** 总控 Skill：加载后可按旧流程调用所有子 Agent 工具。 */
+export const SUB_AGENT_UMBRELLA_SKILL = "video-production";
+
+export function subAgentOwnersForTool(tool: string): SubAgentId[] {
+  return Object.values(SUB_AGENTS)
+    .filter((agent) => agent.tools.includes(tool))
+    .map((agent) => agent.id);
+}
+
+export interface ToolOwnershipCheck {
+  ok: boolean;
+  /** 声明该工具的子 Agent；空数组表示非子 Agent 工具。 */
+  owners: SubAgentId[];
+  activeSkills: string[];
+}
+
+/**
+ * 工具归属闸门：子 Agent 工具必须由对应 Skill 或总控 Skill 加载后才能调用。
+ * 未声明归属的工具（读工具、通用 compute）不受影响。
+ */
+export function checkToolOwnership(
+  tool: string,
+  activeSkills: Iterable<string>,
+  options: { umbrellaSkills?: readonly string[] } = {},
+): ToolOwnershipCheck {
+  const active = [...activeSkills];
+  const owners = subAgentOwnersForTool(tool);
+  if (owners.length === 0) return { ok: true, owners, activeSkills: active };
+  const umbrella = options.umbrellaSkills ?? [SUB_AGENT_UMBRELLA_SKILL];
+  const allowed =
+    owners.some((id) => active.includes(SUB_AGENTS[id].skill)) ||
+    umbrella.some((skill) => active.includes(skill));
+  return { ok: allowed, owners, activeSkills: active };
+}
+
+/** critic 产出的 Issue 统一标 stage 并归给 fixer。 */
+export function attributeIssuesToFixer<T extends object>(
+  issues: readonly T[],
+  stage: "still" | "video",
+): Array<T & { stage: "still" | "video"; owner: "fixer" }> {
+  return issues.map((issue) => ({ ...issue, stage, owner: "fixer" as const }));
+}

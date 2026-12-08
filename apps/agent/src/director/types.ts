@@ -80,6 +80,10 @@ export interface ToolIssue {
   evidencePath?: string | null;
   confidence?: number;
   suggestion?: string;
+  /** 评审阶段：静帧还是成片。 */
+  stage?: "still" | "video";
+  /** 由谁负责关闭；critic 产出的 Issue 默认归 fixer。 */
+  owner?: import("./subagents.js").SubAgentId;
 }
 
 export interface NextAction {

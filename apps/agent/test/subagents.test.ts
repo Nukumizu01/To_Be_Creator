@@ -1,19 +1,30 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+import { z } from "zod";
 import {
   BEATS_TOOL_NAMES,
+  DEFAULT_DIRECTOR_LIMITS,
   PHASE1_TOOL_NAMES,
   SUB_AGENTS,
   SUB_AGENT_IDS,
+  ArtifactStore,
   SkillRegistry,
   SubAgentContractError,
+  ToolRegistry,
   assertSubAgentContracts,
+  attributeIssuesToFixer,
+  buildProjectSnapshot,
+  checkToolOwnership,
   createSubAgentTools,
   phase1ToolNames,
   subAgentForArtifact,
   validateSubAgents,
   type SubAgentSpec,
 } from "../src/index.js";
+import type { DirectorRunState } from "../src/director/types.js";
 
 const ALL_TOOLS = [...PHASE1_TOOL_NAMES, ...BEATS_TOOL_NAMES];
 
@@ -127,4 +138,146 @@ test("subagent.listï¼šè¿”å›žèŒè´£ã€å·¥å…·ã€Skill å¯ç”¨æ€§ï¼Œå¯æŒ‰ id è¿‡æ»¤
 test("subagent.listï¼šä¸¤å¥—å·¥å…·æ¸…å•éƒ½æ³¨å†Œè¯¥åªè¯»å·¥å…·", () => {
   assert.ok(phase1ToolNames("legacy").includes("subagent.list"));
   assert.ok(phase1ToolNames("beats").includes("subagent.list"));
+});
+
+test("subagent£º¹¤¾ß¹éÊô¾ØÕó£¨×Ó Agent »¥³â£¬×Ü¿Ø Skill ·ÅÐÐ£©", () => {
+  const allowed = (tool: string, active: string[]) => checkToolOwnership(tool, active).ok;
+
+  assert.equal(allowed("script.write", ["writer"]), true);
+  assert.equal(allowed("script.write", ["storyboard"]), false);
+  assert.equal(allowed("scenePlan.write", ["storyboard"]), true);
+  assert.equal(allowed("scenePlan.write", ["writer"]), false);
+  assert.equal(allowed("verify.stills", ["critic"]), true);
+  assert.equal(allowed("verify.stills", ["writer"]), false);
+  assert.equal(allowed("beats.patch", ["fixer"]), true);
+  assert.equal(allowed("beats.patch", ["writer"]), true);
+  assert.equal(allowed("beats.patch", ["critic"]), false);
+
+  assert.equal(allowed("script.write", ["video-production"]), true);
+  assert.equal(allowed("verify.video", ["video-production"]), true);
+  // ·Ç×Ó Agent ¹¤¾ß²»ÊÜÏÞ
+  assert.equal(allowed("artifact.get", []), true);
+  assert.equal(allowed("spec.validate", []), true);
+
+  const denied = checkToolOwnership("scenePlan.write", ["writer"]);
+  assert.equal(denied.ok, false);
+  assert.deepEqual(denied.owners, ["storyboard"]);
+  assert.deepEqual(denied.activeSkills, ["writer"]);
+});
+
+test("subagent£ºregistry ÔÚÐ´¹¤¾ßÈë¿ÚÀ¹½ØÔ½È¨µ÷ÓÃ", async () => {
+  const registry = new ToolRegistry();
+  registry.register({
+    name: "script.write",
+    category: "write",
+    description: "fake writer tool",
+    inputSchema: z.strictObject({}),
+    outputSchema: z.unknown(),
+    preconditions: [],
+    sideEffects: { writes: ["script"] },
+    cost: { llmCalls: 0, llmTokens: 0, gpuSeconds: 0, ttsSeconds: 0, frames: 0, wallMs: 0 },
+    idempotency: { strategy: "none" },
+    permissions: { roles: ["director"] },
+    timeout: { softMs: 1_000, hardMs: 1_000 },
+    execute: async () => ({ summary: "ok" }),
+  });
+  const ctx = (active: string[]) =>
+    ({
+      run: { activeSkills: new Map(active.map((skill) => [skill, "1.0.0"])) },
+      toolCallId: "tc",
+    }) as never;
+
+  const denied = (await registry.execute("script.write", {}, ctx([]))) as {
+    ok: boolean;
+    code?: string;
+    nextActions?: string[];
+  };
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, "SUBAGENT_OWNERSHIP_DENIED");
+  assert.ok(denied.nextActions?.includes("skill.load writer"));
+
+  assert.equal((await registry.execute("script.write", {}, ctx(["storyboard"]))).ok, false);
+  assert.equal((await registry.execute("script.write", {}, ctx(["writer"]))).ok, true);
+  assert.equal((await registry.execute("script.write", {}, ctx(["video-production"]))).ok, true);
+});
+
+test("subagent£ºcritic Issue ´ø stage ¹é¸ø fixer£¬¿ìÕÕ±£Áô¹éÒò", async () => {
+  const attributed = attributeIssuesToFixer(
+    [{ code: "STILL_TEXT_OVERFLOW", severity: "error" as const, message: "ÎÄ±¾Òç³ö" }],
+    "still",
+  );
+  assert.deepEqual(attributed[0], {
+    code: "STILL_TEXT_OVERFLOW",
+    severity: "error",
+    message: "ÎÄ±¾Òç³ö",
+    stage: "still",
+    owner: "fixer",
+  });
+
+  const dir = mkdtempSync(path.join(tmpdir(), "vv-subagent-issue-"));
+  try {
+    const store = new ArtifactStore({ root: path.join(dir, "store") });
+    await store.init();
+    await store.write(
+      "verifyStills",
+      {
+        gateId: "verify.stills",
+        stage: "still",
+        pass: false,
+        errors: [
+          {
+            code: "STILL_TEXT_OVERFLOW",
+            severity: "error",
+            message: "ÎÄ±¾Òç³ö",
+            stage: "still",
+            owner: "fixer",
+          },
+        ],
+        warns: [],
+      },
+      { toolCallId: "seed", expectedRevision: null },
+    );
+    const run = {
+      runId: "run_issue",
+      projectId: "p_test",
+      loopIndex: 1,
+      plan: null,
+      budget: {
+        steps: 1,
+        toolCalls: 1,
+        llmCalls: 0,
+        ttsSeconds: 0,
+        renderFrames: 0,
+        fixes: 0,
+        startedAtMs: 0,
+        legacy: { renders: 0, fixes: 0, turns: 0, ttsCalls: 0, llmCalls: 0 },
+      },
+      lastResult: null,
+      lastObservation: null,
+      activeSkills: new Map<string, string>(),
+      skillVersions: {},
+      skillLoads: 0,
+      askCounts: {},
+      confirmedActions: new Set<string>(),
+      idempotency: new Map(),
+      issues: [],
+      stopReason: null,
+      finalSummary: null,
+      warnings: [],
+    } as unknown as DirectorRunState;
+
+    const snapshot = await buildProjectSnapshot({
+      store,
+      registry: new ToolRegistry(),
+      skills: new SkillRegistry(),
+      run,
+      limits: DEFAULT_DIRECTOR_LIMITS,
+      now: () => 0,
+    });
+    const issue = snapshot.issues.find((item) => item.code === "STILL_TEXT_OVERFLOW");
+    assert.equal(issue?.stage, "still");
+    assert.equal(issue?.owner, "fixer");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
