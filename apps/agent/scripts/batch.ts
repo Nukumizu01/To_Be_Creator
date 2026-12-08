@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   runBatch,
+  type BatchExecuteContext,
   type BatchExecuteResult,
   type BatchItem,
   type BatchProgress,
@@ -98,7 +99,8 @@ async function waitForRender(threadId: string, timeoutMs: number): Promise<void>
   throw new Error(`渲染超时（${timeoutMs}ms）`);
 }
 
-async function drive(item: BatchItem): Promise<BatchExecuteResult> {
+async function drive(item: BatchItem, ctx: BatchExecuteContext): Promise<BatchExecuteResult> {
+  ctx.reportStage("thread");
   let result = await requestJson<RunResult>("POST", "/threads", { input: item.input });
   const threadId = result.thread.id;
 
@@ -110,6 +112,7 @@ async function drive(item: BatchItem): Promise<BatchExecuteResult> {
       }
       return { threadId, status: "completed" };
     }
+    ctx.reportStage(kind);
     if (kind === "discuss") {
       result = await requestJson<RunResult>("POST", `/threads/${threadId}/resume`, {
         resume: {

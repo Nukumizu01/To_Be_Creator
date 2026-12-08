@@ -8,8 +8,9 @@ test("batch：顺序执行，进度 queued → running → completed", async () 
   let clock = 0;
   const result = await runBatch(
     [{ input: "a" }, { id: "second", input: "b" }],
-    async (item) => {
+    async (item, ctx) => {
       order.push(item.input);
+      ctx.reportStage("discuss");
       return { threadId: `th_${item.input}` };
     },
     { batchId: "b_test", now: () => (clock += 1), onProgress: (event) => progress.push(event) },
@@ -19,16 +20,19 @@ test("batch：顺序执行，进度 queued → running → completed", async () 
   assert.equal(result.completed, 2);
   assert.equal(result.failed, 0);
   assert.deepEqual(
-    progress.map((event) => `${event.itemId}:${event.status}`),
+    progress.map((event) => `${event.itemId}:${event.status}${event.stage ? `:${event.stage}` : ""}`),
     [
       "item_01:queued",
       "second:queued",
       "item_01:running",
+      "item_01:running:discuss",
       "item_01:completed",
       "second:running",
+      "second:running:discuss",
       "second:completed",
     ],
   );
+  assert.deepEqual(result.items[0]!.stages, ["discuss"]);
   assert.equal(result.items[1]!.itemId, "second");
   assert.equal(result.items[1]!.threadId, "th_b");
   assert.ok(result.items.every((item) => item.durationMs > 0));

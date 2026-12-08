@@ -24,6 +24,8 @@ export interface BatchProgress {
   itemId: string;
   status: BatchItemStatus;
   at: number;
+  /** running 时的阶段名（discuss / brief / outline / await_render …）。 */
+  stage?: string;
   threadId?: string;
   message?: string;
 }
@@ -40,6 +42,8 @@ export interface BatchItemResult {
   itemId: string;
   input: string;
   status: "completed" | "interrupted" | "failed";
+  /** 执行过程中上报的阶段顺序。 */
+  stages: string[];
   threadId?: string;
   interrupt?: unknown;
   error?: string;
@@ -71,6 +75,8 @@ export interface BatchExecuteContext {
   total: number;
   itemId: string;
   batchId: string;
+  /** 上报当前阶段（discuss / brief / outline / await_render…）；会写进 progress 与 history。 */
+  reportStage: (stage: string) => void;
 }
 
 export async function runBatch(
@@ -100,9 +106,14 @@ export async function runBatch(
     const item = items[index]!;
     const itemId = itemIds[index]!;
     const itemStart = now();
+    const stages: string[] = [];
     emit({ index, itemId, status: "running" });
+    const reportStage = (stage: string): void => {
+      stages.push(stage);
+      emit({ index, itemId, status: "running", stage });
+    };
     try {
-      const output = await execute(item, { index, total, itemId, batchId });
+      const output = await execute(item, { index, total, itemId, batchId, reportStage });
       const status = output.status ?? "completed";
       const finishedAt = now();
       results.push({
@@ -110,6 +121,7 @@ export async function runBatch(
         itemId,
         input: item.input,
         status,
+        stages,
         ...(output.threadId === undefined ? {} : { threadId: output.threadId }),
         ...(output.interrupt === undefined ? {} : { interrupt: output.interrupt }),
         startedAt: itemStart,
@@ -130,6 +142,7 @@ export async function runBatch(
         itemId,
         input: item.input,
         status: "failed",
+        stages,
         error: message,
         startedAt: itemStart,
         finishedAt,
