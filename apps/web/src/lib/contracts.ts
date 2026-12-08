@@ -462,6 +462,7 @@ export interface ThreadSnapshot {
     downloadUrl: string;
     coverUrl?: string;
     srtUrl?: string;
+    publishUrl?: string;
     width: number;
     height: number;
     fps: number;

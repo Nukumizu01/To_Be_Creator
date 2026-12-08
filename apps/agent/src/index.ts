@@ -253,3 +253,15 @@ export {
   type TimelineErrorCode,
   type TimelineShotUpdate,
 } from "./lib/timeline.js";
+export {
+  buildPublishManifest,
+  buildHashtags,
+  sanitizePublishFileName,
+  PUBLISH_TITLE_MAX,
+  PUBLISH_DESC_MAX,
+  PUBLISH_TAGS_MAX,
+  type PublishManifest,
+  type PublishFiles,
+  type PublishBriefInput,
+  type BuildPublishInput,
+} from "./publish.js";

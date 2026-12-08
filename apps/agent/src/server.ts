@@ -43,6 +43,7 @@ import { ThreadStore, newThread, resumeCacheKey, type ThreadRecord } from "./ser
 import { meView, messageUsage, toProject, toSnapshot, toUsageView } from "./server/view.js";
 import { applySpecPatch, SpecPatchHttpError } from "./server/specPatch.js";
 import { applyTimelineCommands, TimelineError } from "./lib/timeline.js";
+import { buildPublishManifest } from "./publish.js";
 import { runDirectorServer, type DirectorServerConfig } from "./director/index.js";
 import { resolveRuntimeMode, type RuntimeMode } from "./director/fallback.js";
 import {
@@ -1235,6 +1236,38 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
       "content-disposition": `attachment; filename="subtitles.srt"; filename*=UTF-8''${encodeURIComponent(baseName)}.srt`,
     });
     res.end(srt);
+    return;
+  }
+
+  const publishMatch = /^\/threads\/([^/]+)\/publish(\.json)?$/u.exec(pathname);
+  if (method === "GET" && publishMatch) {
+    const thread = ctx.store.get(decodeURIComponent(publishMatch[1]!));
+    if (!thread?.render) return fail(res, 404, "RENDER_NOT_FOUND", "还没有可发布的成片");
+    const id = encodeURIComponent(thread.id);
+    const manifest = buildPublishManifest({
+      threadId: thread.id,
+      title: thread.title,
+      brief: thread.brief,
+      spec: thread.spec,
+      render: thread.render,
+      files: {
+        video: `/threads/${id}/download`,
+        cover: `/threads/${id}/cover`,
+        ...(thread.spec ? { srt: `/threads/${id}/srt` } : {}),
+      },
+    });
+    if (publishMatch[2]) {
+      const body = `${JSON.stringify(manifest, null, 2)}\n`;
+      const baseName = manifest.fileName.replace(/\.mp4$/u, "") || thread.id;
+      res.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": Buffer.byteLength(body),
+        "content-disposition": `attachment; filename="publish.json"; filename*=UTF-8''${encodeURIComponent(baseName)}-publish.json`,
+      });
+      res.end(body);
+      return;
+    }
+    json(res, 200, manifest);
     return;
   }
 

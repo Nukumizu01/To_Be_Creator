@@ -174,6 +174,8 @@ export interface ThreadRenderView {
   coverUrl?: string;
   /** 字幕 SRT（从 Spec 词流派生）。 */
   srtUrl?: string;
+  /** 发布元数据 / 导出清单。 */
+  publishUrl?: string;
   width: number;
   height: number;
   fps: number;

@@ -124,6 +124,7 @@ export function toSnapshot(thread: ThreadRecord): ThreadSnapshotView {
             downloadUrl: `/threads/${encodeURIComponent(thread.id)}/download`,
             coverUrl: `/threads/${encodeURIComponent(thread.id)}/cover`,
             srtUrl: `/threads/${encodeURIComponent(thread.id)}/srt`,
+            publishUrl: `/threads/${encodeURIComponent(thread.id)}/publish`,
             width: thread.render.width,
             height: thread.render.height,
             fps: thread.render.fps,
