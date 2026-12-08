@@ -812,8 +812,25 @@ test("集成：beats → shotPlan → scenePlan → resolve → validate → sto
   }
   assert.deepEqual(
     shots.map((shot) => shot.scene!.archetype),
-    ["hero-statement", "hero-statement", "stat-slam", "hero-statement"],
+    ["freeform", "freeform", "freeform", "freeform"],
+    "注入舞台层后所有镜头统一为 freeform",
   );
+  for (const [index, shot] of shots.entries()) {
+    const layers = shot.scene!.layers as Array<{ kind: string; slot: string }>;
+    assert.ok(
+      layers.some((layer) => layer.slot.startsWith("stage-")),
+      `第 ${index + 1} 镜缺少舞台层`,
+    );
+    assert.ok(
+      layers.every((layer) => /^(free|stage)-/.test(layer.slot)),
+      `第 ${index + 1} 镜存在非法槽位`,
+    );
+    assert.equal(
+      layers.filter((layer) => layer.kind === "text").length,
+      1,
+      "每镜只保留 1 个标题文本层",
+    );
+  }
 });
 
 test("registry：beats 链路注册 6 个新工具，legacy 仍保留 shots.plan", () => {
@@ -851,4 +868,43 @@ test("重放幂等：同一 beats.write 入参只写一个 revision、只调一�
   assert.ok(result.trace.some((event) => event.tool === "beats.write" && event.result === "ok"));
   assert.equal((await runtimeWithPlan.store.revisions("beats")).length, 1);
   assert.equal(model.callsFor("BeatsDraft"), 1);
+});
+
+import { FreeformSceneDraftSchema } from "../src/generation/schemas.js";
+
+test("freeform schema：大面积 fg 背景 + fg 文字会被拒，避免同色吞字", () => {
+  const draft = {
+    shots: [
+      {
+        shotId: "sh01",
+        layers: [
+          {
+            region: [0, 0, 1, 1] as [number, number, number, number],
+            kind: "shape",
+            shape: "rect",
+            fill: "fg",
+            alpha: 0.9,
+            motion: { preset: "fade" },
+          },
+          {
+            region: [0.1, 0.4, 0.8, 0.2] as [number, number, number, number],
+            kind: "text",
+            text: "看不见的字",
+            size: "title",
+            motion: { preset: "fade" },
+          },
+        ],
+      },
+    ],
+  };
+  const rejected = FreeformSceneDraftSchema.safeParse(draft);
+  assert.equal(rejected.success, false);
+  assert.match(
+    rejected.success ? "" : rejected.error.issues.map((issue) => issue.message).join("；"),
+    /吞掉|fill=surface/u,
+  );
+
+  const fixed = structuredClone(draft);
+  fixed.shots[0]!.layers[0] = { ...fixed.shots[0]!.layers[0]!, fill: "surface" } as never;
+  assert.equal(FreeformSceneDraftSchema.safeParse(fixed).success, true);
 });

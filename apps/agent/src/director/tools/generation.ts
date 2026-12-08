@@ -14,7 +14,7 @@ import type { Shot, Word } from "@video/spec";
 import { KIT_MANIFEST_VERSION } from "@video/render";
 import { BudgetExceededError, makeLlmCallBudget } from "../../budgets.js";
 import { callStructured } from "../../llm/structured.js";
-import { ScriptSchema } from "../../schemas.js";
+import { ScriptSchema, type Brief, type Outline } from "../../schemas.js";
 import type { SpecDraft } from "../../spec/draft.js";
 import {
   BEAT_MAX_COUNT,
@@ -31,6 +31,11 @@ import {
   SHOT_PLAN_SYSTEM,
 } from "../../generation/prompts.js";
 import { buildScenePlan } from "../../generation/scenePlan.js";
+import { expandCinematicScene } from "../../generation/sceneExpand.js";
+import {
+  applyArtDirectionToTheme,
+  deriveArtDirection,
+} from "../../generation/artDirection.js";
 import {
   buildShotPlan,
   coerceShotPlanDraft,
@@ -652,6 +657,15 @@ export function createGenerationTools(): ToolDefinition[] {
         const totalSamples = totalSamplesOf(wordsFound.content, words);
         const scriptText = scriptTextOf(scriptFound.content);
         const draft = structuredClone(specDraftOf(wordsFound.content));
+        const [briefFound, outlineFound] = await Promise.all([
+          ctx.store.latest("brief"),
+          ctx.store.latest("outline"),
+        ]);
+        const artDirection = deriveArtDirection({
+          brief: (briefFound?.content ?? null) as Brief | null,
+          outline: (outlineFound?.content ?? null) as Outline | null,
+          scriptText,
+        });
         const started = ctx.now();
 
         const llm = await callDirectorModel(ctx, {
@@ -659,11 +673,24 @@ export function createGenerationTools(): ToolDefinition[] {
           schema: ScenePlanDraftSchema,
           schemaName: "ScenePlanDraft",
           system: SCENE_PLAN_SYSTEM,
-          messages: buildScenePlanMessages({ shots, words, scriptText }),
+          messages: buildScenePlanMessages({ shots, words, scriptText, artDirection }),
           temperature: 0.4,
           maxTokens: 12_000,
         });
         const built = buildScenePlan(llm.data, shots, words, sampleRate, totalSamples, scriptText);
+        // Director 的 beats 链路和旧 scenes 节点必须收敛到同一套舞台语法，
+        // 否则新脚本 E2E 会退回到「自由几何 + 小标签」。
+        const usedTitles = new Set<string>();
+        built.records.forEach((record, index) => {
+          record.scene = expandCinematicScene({
+            scene: record.scene,
+            index,
+            total: built.records.length,
+            direction: artDirection,
+            avoid: usedTitles,
+          });
+        });
+        draft.theme = applyArtDirectionToTheme(draft.theme, artDirection);
         draft.chapter.shots = specShotsOf(built.records, shots);
         const artifact: ScenePlanArtifact = {
           shotPlanRevision: planFound.ref.revision,
@@ -768,6 +795,25 @@ export function createGenerationTools(): ToolDefinition[] {
           totalSamples,
           scriptText,
         );
+        const [briefFound, outlineFound] = await Promise.all([
+          ctx.store.latest("brief"),
+          ctx.store.latest("outline"),
+        ]);
+        const artDirection = deriveArtDirection({
+          brief: (briefFound?.content ?? null) as Brief | null,
+          outline: (outlineFound?.content ?? null) as Outline | null,
+          scriptText,
+        });
+        const usedTitles = new Set<string>();
+        rebuilt.records.forEach((record, index) => {
+          record.scene = expandCinematicScene({
+            scene: record.scene,
+            index,
+            total: rebuilt.records.length,
+            direction: artDirection,
+            avoid: usedTitles,
+          });
+        });
         const nextDraft = structuredClone(artifact.specDraft);
         nextDraft.chapter.shots = specShotsOf(rebuilt.records, shots);
         const updated: ScenePlanArtifact = {

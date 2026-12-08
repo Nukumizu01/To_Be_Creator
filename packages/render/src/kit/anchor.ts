@@ -102,6 +102,15 @@ function exclusionReason(
 ): AnchorCandidate["reason"] | undefined {
   if (layer.kind === "text") return "text";
   if (layer.slot === "backdrop" || layer.slot === "background") return "background";
+  // 星尘/时间轴 HUD 是氛围层，不能单独承担锚点；月亮/轨道/人物/光柱可以。
+  if (
+    layer.slot.startsWith("stage-stars") ||
+    layer.slot.startsWith("stage-hud") ||
+    layer.slot.startsWith("stage-paper") ||
+    layer.slot.startsWith("stage-dusk")
+  ) {
+    return "background";
+  }
   if (layer.slot.includes("logo")) return "logo";
   if ((layer.opacity ?? 1) <= 0.05) return "hidden";
   if (layer.kind === "shape" && layer.shape === "line" && edgePx(rect, size) < MIN_VISIBLE_EDGE_PX) {

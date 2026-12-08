@@ -30,6 +30,17 @@ export function hexToRgb(hex: string): Rgb {
   };
 }
 
+/** 线性混色，用于同一强调色的高光/阴影档位。只接受 #rrggbb。 */
+export function mixHex(hex: string, target: string, amount: number): string {
+  const a = hexToRgb(hex);
+  const b = hexToRgb(target);
+  const mix = (from: number, to: number) =>
+    Math.round(from + (to - from) * amount)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${mix(a.r, b.r)}${mix(a.g, b.g)}${mix(a.b, b.b)}`;
+}
+
 export function withAlpha(hex: string, alpha: number): string {
   const { r, g, b } = hexToRgb(hex);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
@@ -108,12 +119,15 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
 
   const captionMaxWidth = size.width - safeX * 2;
   const maxChars = Math.max(4, theme.caption.maxCharsPerLine);
-  // 双约束：横向按「一行 N 个字」反推，纵向不超过画面高度的 6.2%。
+  // 参考片的字幕是「安静的一行白字」，不是占满屏幕的大字卡片。
+  // 以短边 3.6% 为基准（1080 档约 39px），再按「一行 N 个字」做横向上限。
+  // 旧实现按画面高度 6.2% 算，1080×1920 下约 77px，视觉上会压过主体。
   const captionFont = Math.max(
-    12,
+    28,
     Math.min(
+      44,
+      Math.round(minSide * 0.036),
       Math.floor(captionMaxWidth / (maxChars * 1.02)),
-      Math.round(size.height * 0.062),
     ),
   );
 
@@ -137,8 +151,10 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
     },
     type: {
       kicker: Math.round(minSide * 0.026),
-      title: Math.round(minSide * 0.078),
-      hero: Math.round(minSide * 0.108),
+      // 参考片的标题更接近 150–170px（1080 短边）；旧值 0.108 约 116px，
+      // 会让画面重心偏小、字幕反而抢戏。
+      title: Math.round(minSide * 0.09),
+      hero: Math.round(minSide * 0.145),
       body: Math.round(minSide * 0.036),
       chip: Math.round(minSide * 0.03),
       caption: captionFont,

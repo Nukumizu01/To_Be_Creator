@@ -51,7 +51,9 @@ export const Caption: React.FC<{
   const pageStart = words[page.firstWord]?.f ?? 0;
   const enter = pageIndex === 0 ? 1 : ramp(frame, pageStart, beatFrames(durationInFrames, 0.05));
 
-  const boxed = caption.style !== "plain";
+  // brand 不再等于「带底板卡片」：参考片的品牌感来自字体、字距和一层暗角，
+  // 不是一块半透明色块。只有显式 boxed 才画底板。
+  const boxed = caption.style === "boxed";
   const branded = caption.style === "brand";
 
   return (
@@ -74,7 +76,7 @@ export const Caption: React.FC<{
             padding: boxed ? `${caption.paddingY}px ${caption.paddingX}px` : 0,
             borderRadius: caption.radius,
             background: boxed ? colors.surfaceStrong : "transparent",
-            border: branded ? `1px solid ${colors.line}` : "none",
+            border: boxed ? `1px solid ${colors.line}` : "none",
             boxShadow: boxed ? `0 ${Math.round(caption.fontSize * 0.12)}px ${Math.round(
               caption.fontSize * 0.6,
             )}px rgba(0,0,0,0.35)` : "none",
@@ -96,9 +98,10 @@ export const Caption: React.FC<{
                 fontFamily: tokens.fontFamily,
                 fontSize: caption.fontSize,
                 lineHeight: caption.lineHeight,
-                fontWeight: 700,
+                fontWeight: branded ? 600 : 500,
+                letterSpacing: branded ? "0.02em" : "0em",
                 color: colors.fg,
-                textShadow: boxed ? "none" : `0 2px 18px rgba(0,0,0,0.85)`,
+                textShadow: boxed ? "none" : `0 2px 22px rgba(0,0,0,0.92)`,
                 maxWidth: caption.maxWidth,
               }}
             >

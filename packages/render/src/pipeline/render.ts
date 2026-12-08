@@ -23,7 +23,9 @@ import { runFfmpeg, assertFile } from "./ffmpeg";
  * 并发固定 2（AGENTS.md：16GB 内存，Chromium 每个实例 0.5–1GB）。
  */
 
-export const SHOT_RENDER_VERSION = "shot-v1";
+// v2：字幕 plain / 字号 token / 章级进度条 / Atmosphere 光锥与粒子 /
+// shape 渐变柔光 / accent 标题渐变。视觉代码变化必须升版本，否则旧缓存会继续命中。
+export const SHOT_RENDER_VERSION = "shot-v2";
 export const CONCURRENCY = 2;
 
 /**

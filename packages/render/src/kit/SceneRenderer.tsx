@@ -18,7 +18,9 @@ export const SceneRenderer: React.FC<{
   scene: Scene;
   tokens: ThemeTokens;
   size: SizeProps;
-}> = ({ shot, scene, tokens, size }) => {
+  /** 章总帧数；用于把进度条从「单镜」改成「章」进度。 */
+  chapterDurationInFrames?: number;
+}> = ({ shot, scene, tokens, size, chapterDurationInFrames }) => {
   const frame = useCurrentFrame();
   const freeform = scene.archetype === "freeform" || scene.layers.every((layer) => layer.region);
   const layout = freeform ? null : resolveLayout(scene.archetype, size);
@@ -28,6 +30,10 @@ export const SceneRenderer: React.FC<{
   const intensity = scene.backdrop?.intensity ?? 0.7;
 
   const layers = [...scene.layers].sort((a, b) => layerZ(a) - layerZ(b));
+  const hasStageStars = scene.layers.some((layer) => layer.slot === "stage-stars");
+  const hasStageMoon = scene.layers.some((layer) => layer.slot === "stage-moon");
+  const chapterFrames = Math.max(1, chapterDurationInFrames ?? shot.durationInFrames);
+  const chapterProgress = Math.min(1, Math.max(0, (shot.from + frame) / chapterFrames));
 
   return (
     <AbsoluteFill
@@ -44,6 +50,16 @@ export const SceneRenderer: React.FC<{
         durationInFrames={shot.durationInFrames}
         intensity={intensity}
         seed={shot.id}
+        showGroundRing={!hasStageMoon}
+      />
+      <AtmosphereExtras
+        variant={backdrop}
+        tokens={tokens}
+        size={size}
+        frame={frame}
+        intensity={intensity}
+        seed={shot.id}
+        showStars={!hasStageStars}
       />
 
       {scene.ghost ? (
@@ -84,7 +100,7 @@ export const SceneRenderer: React.FC<{
         frame={frame}
         durationInFrames={shot.durationInFrames}
       />
-      <ProgressRail tokens={tokens} progress={frame / Math.max(1, shot.durationInFrames)} />
+      <ProgressRail tokens={tokens} progress={chapterProgress} />
 
       {entry.overlayOpacity > 0.001 ? (
         <AbsoluteFill
@@ -112,6 +128,106 @@ export const SceneRenderer: React.FC<{
  * 背景母题
  * ------------------------------------------------------------------ */
 
+const AtmosphereExtras: React.FC<{
+  variant: "rings" | "grid" | "bands" | "halo";
+  tokens: ThemeTokens;
+  size: SizeProps;
+  frame: number;
+  intensity: number;
+  seed: string;
+  showStars: boolean;
+}> = ({ variant, tokens, size, frame, intensity, seed, showStars }) => {
+  const motes = Array.from({ length: variant === "grid" ? 16 : 30 }, (_, index) => {
+    const a = hash01(`${seed}:mote:${index}`);
+    const b = hash01(`${seed}:mote-b:${index}`);
+    const speed = 0.12 + a * 0.42;
+    const radius = 1 + b * 2.6;
+    const x = (a * 1.12 - 0.06) * size.width;
+    const height = size.height + 80;
+    const y = ((b * height - frame * speed) % height + height) % height - 40;
+    return { x, y, radius, opacity: 0.12 + a * 0.32, phase: a * Math.PI * 2 };
+  });
+
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none", overflow: "hidden" }}>
+      {showStars && (variant === "rings" || variant === "halo") ? (
+        <svg width={size.width} height={size.height} style={{ position: "absolute", inset: 0 }}>
+          {Array.from({ length: variant === "rings" ? 54 : 24 }, (_, index) => {
+            const a = hash01(`${seed}:star:${index}`);
+            const b = hash01(`${seed}:star-b:${index}`);
+            const twinkle = 0.45 + 0.55 * Math.sin(frame * (0.02 + a * 0.05) + b * 6.28);
+            return (
+              <circle
+                key={index}
+                cx={a * size.width}
+                cy={b * size.height * 0.72}
+                r={0.6 + a * 1.5}
+                fill={index % 9 === 0 ? tokens.colors.accent : tokens.colors.fg}
+                opacity={0.08 + twinkle * 0.28}
+              />
+            );
+          })}
+        </svg>
+      ) : null}
+
+      {variant === "halo" ? (
+        <svg width={size.width} height={size.height} style={{ position: "absolute", inset: 0 }}>
+          <defs>
+            <linearGradient id={`cone-${seed}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={tokens.colors.accent} stopOpacity={0.17 * intensity} />
+              <stop offset="62%" stopColor={tokens.colors.accent} stopOpacity={0.055 * intensity} />
+              <stop offset="100%" stopColor={tokens.colors.accent} stopOpacity={0} />
+            </linearGradient>
+            <filter id={`cone-blur-${seed}`} x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation={Math.round(size.width * 0.018)} />
+            </filter>
+          </defs>
+          <polygon
+            points={`${size.width * 0.47},0 ${size.width * 0.53},0 ${size.width * 0.72},${size.height * 0.66} ${size.width * 0.28},${size.height * 0.66}`}
+            fill={`url(#cone-${seed})`}
+            filter={`url(#cone-blur-${seed})`}
+          />
+        </svg>
+      ) : null}
+
+      {motes.map((mote, index) => (
+        <div
+          key={index}
+          style={{
+            position: "absolute",
+            left: mote.x + Math.sin(frame * 0.01 + mote.phase) * 8,
+            top: mote.y,
+            width: mote.radius * 2,
+            height: mote.radius * 2,
+            borderRadius: "50%",
+            background: index % 5 === 0 ? tokens.colors.accent : tokens.colors.fg,
+            opacity: mote.opacity,
+            boxShadow:
+              index % 5 === 0
+                ? `0 0 ${Math.round(mote.radius * 5)}px ${withAlpha(tokens.colors.accent, 0.6)}`
+                : "none",
+          }}
+        />
+      ))}
+
+      {variant === "bands" ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: `${((frame * 0.55) % 130) - 15}%`,
+            height: Math.max(1, Math.round(tokens.minSide * 0.002)),
+            background: `linear-gradient(90deg, transparent, ${withAlpha(tokens.colors.accent, 0.38)}, transparent)`,
+          }}
+        />
+      ) : null}
+
+      {variant === "rings" ? <Vignette strength={0.55} /> : null}
+    </AbsoluteFill>
+  );
+};
+
 const Backdrop: React.FC<{
   variant: "rings" | "grid" | "bands" | "halo";
   tokens: ThemeTokens;
@@ -120,7 +236,9 @@ const Backdrop: React.FC<{
   durationInFrames: number;
   intensity: number;
   seed: string;
-}> = ({ variant, tokens, size, frame, durationInFrames, intensity, seed }) => {
+  /** 月亮镜头不要地面光圈；聚光灯镜头才需要。 */
+  showGroundRing?: boolean;
+}> = ({ variant, tokens, size, frame, durationInFrames, intensity, seed, showGroundRing = true }) => {
   const progress = frame / Math.max(1, durationInFrames);
   const angle = orbit(frame, 480, seed);
   const drift = Math.sin(progress * Math.PI * 2 + hash01(seed) * 6.28) * tokens.minSide * 0.012;
@@ -210,18 +328,25 @@ const Backdrop: React.FC<{
             transform: `scale(${1 + Math.sin(progress * Math.PI) * 0.04})`,
           }}
         />
-        <div
-          style={{
-            position: "absolute",
-            left: size.width * 0.2,
-            top: size.height * 0.26,
-            width: size.width * 0.6,
-            height: size.width * 0.6,
-            borderRadius: "50%",
-            border: `1px solid ${withAlpha(tokens.colors.accent, 0.18)}`,
-            transform: `translateY(${drift}px) rotate(${angle * 0.1}deg)`,
-          }}
-        />
+        {/* 参考片的聚光灯落点是一圈地面椭圆，不是包住人物的巨型圆环。 */}
+        {showGroundRing ? (
+          <div
+            style={{
+              position: "absolute",
+              left: size.width * 0.2,
+              top: size.height * 0.56,
+              width: size.width * 0.6,
+              height: Math.max(18, size.height * 0.065),
+              borderRadius: "50%",
+              border: `1px solid ${withAlpha(tokens.colors.accent, 0.22)}`,
+              transform: `translateY(${drift * 0.4}px)`,
+              boxShadow: `0 0 ${Math.round(tokens.minSide * 0.06)}px ${withAlpha(
+                tokens.colors.accent,
+                0.08,
+              )}`,
+            }}
+          />
+        ) : null}
         <div
           style={{
             position: "absolute",
@@ -406,12 +531,10 @@ const SceneLabel: React.FC<{
         alignItems: "center",
         gap: Math.round(tokens.minSide * 0.012),
         opacity,
-        padding: `${Math.round(tokens.minSide * 0.012)}px ${Math.round(
-          tokens.minSide * 0.022,
-        )}px`,
-        borderRadius: 999,
-        border: `1px solid ${withAlpha(tokens.colors.fg, 0.18)}`,
-        background: withAlpha(tokens.colors.bg, 0.35),
+        padding: 0,
+        borderRadius: 0,
+        border: "none",
+        background: "transparent",
       }}
     >
       <span

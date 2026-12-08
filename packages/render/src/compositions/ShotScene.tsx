@@ -26,7 +26,13 @@ export const ShotScene: React.FC<ShotSceneProps> = (props) => {
     <AbsoluteFill style={{ backgroundColor: tokens.colors.bg, fontFamily: tokens.fontFamily }}>
       <FontGate>
         {shot.scene ? (
-          <SceneRenderer shot={shot} scene={shot.scene} tokens={tokens} size={size} />
+          <SceneRenderer
+            shot={shot}
+            scene={shot.scene}
+            tokens={tokens}
+            size={size}
+            chapterDurationInFrames={props.chapterDurationInFrames}
+          />
         ) : (
           <Recipe
             shot={shot}

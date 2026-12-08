@@ -6,12 +6,12 @@ export const defaultTheme: ThemeProps = {
   palette: ["#0E1116", "#F5F7FA", "#FFB020"],
   font: "Noto Sans SC",
   caption: {
-    maxCharsPerLine: 12,
+    maxCharsPerLine: 14,
     maxLines: 2,
     safeBottomPx: 240,
-    style: "brand",
+    style: "plain",
   },
-  motion: "fade-slide",
+  motion: "cine-slow",
 };
 
 const DEMO_TEXT = "字幕跟着物理词流逐字高亮";

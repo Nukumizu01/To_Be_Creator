@@ -8,3 +8,9 @@ export * from "./examples";
 export * from "./schema";
 export { SceneRenderer } from "./SceneRenderer";
 export { buildKitDemo, buildKitFilm, KIT_DEMO_THEME } from "./demo";
+export {
+  buildChronicleFilm,
+  buildParchmentFilm,
+  buildReferenceFilm,
+  REFERENCE_THEME,
+} from "./reference";

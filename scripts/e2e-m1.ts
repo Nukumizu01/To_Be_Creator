@@ -13,6 +13,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { probe } from "@video/render";
@@ -45,10 +46,23 @@ const input =
 
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const item of argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const item = argv[index]!;
     if (!item.startsWith("--")) continue;
     const [key, ...rest] = item.slice(2).split("=");
-    out[key!] = rest.length > 0 ? rest.join("=") : "true";
+    if (rest.length > 0) {
+      out[key!] = rest.join("=");
+      continue;
+    }
+    // 文档写的是 `--input "…"`（空格分隔）。以前只认 `--input=…`，
+    // 空格形式会被当成布尔 true，结果把用户输入变成字符串 "true"。
+    const next = argv[index + 1];
+    if (next !== undefined && !next.startsWith("--")) {
+      out[key!] = next;
+      index += 1;
+      continue;
+    }
+    out[key!] = "true";
   }
   return out;
 }
@@ -82,21 +96,55 @@ function preflight(): void {
   }
 }
 
+/**
+ * 用 node:http 而不是全局 fetch：fetch 的 undici headersTimeout 默认 5 分钟，
+ * 而一次 outline 确认会串起 TTS + 对齐 + 分镜 + 多批画面，真实耗时可能更久。
+ * 这里不设超时，由脚本外层的总 timeout 兜底。
+ */
+function requestJson<T>(method: "GET" | "POST", url: string, body?: unknown): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const target = new URL(url);
+    const payload = body === undefined ? null : JSON.stringify(body);
+    const request = httpRequest(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: `${target.pathname}${target.search}`,
+        method,
+        headers: payload
+          ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }
+          : {},
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => chunks.push(chunk));
+        response.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          if ((response.statusCode ?? 500) >= 400) {
+            reject(new Error(`${method} ${url} → ${response.statusCode} ${text}`));
+            return;
+          }
+          try {
+            resolve((text ? JSON.parse(text) : undefined) as T);
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    );
+    request.setTimeout(0);
+    request.on("error", reject);
+    if (payload) request.write(payload);
+    request.end();
+  });
+}
+
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`GET ${url} → ${response.status} ${await response.text()}`);
-  return (await response.json()) as T;
+  return requestJson<T>("GET", url);
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`POST ${url} → ${response.status} ${text}`);
-  return JSON.parse(text) as T;
+  return requestJson<T>("POST", url, body);
 }
 
 function startChild(name: string, command: string, commandArgs: string[], env: NodeJS.ProcessEnv): ChildProcess {
@@ -256,8 +304,17 @@ async function main(): Promise<void> {
     const chapter = spec.chapters[0]!;
 
     const recipes = chapter.shots.map((shot) => shot.recipe);
-    const badRecipes = recipes.filter((recipe) => recipe !== "talking-card" && recipe !== "keyword");
-    if (badRecipes.length > 0) fail(`M1 只允许 talking-card/keyword，实际出现：${badRecipes.join(",")}`);
+    // freeform scene 一旦存在，recipe 只是 legacy 兜底，不再限制为 talking-card/keyword。
+    const legacyShots = chapter.shots.filter((shot) => !shot.scene);
+    const badRecipes = legacyShots
+      .map((shot) => shot.recipe)
+      .filter((recipe) => recipe !== "talking-card" && recipe !== "keyword");
+    if (badRecipes.length > 0) {
+      fail(`没有 scene 的兜底镜头只允许 talking-card/keyword，实际出现：${badRecipes.join(",")}`);
+    }
+    const freeform = chapter.shots.filter((shot) => shot.scene?.archetype === "freeform");
+    if (freeform.length === 0) fail("没有任何 freeform scene；画面仍走模板兜底");
+    console.log(`[e2e] scenes=${freeform.length}/${chapter.shots.length} freeform`);
 
     const workDir = outDir;
     const specPath = path.join(workDir, "spec.json");

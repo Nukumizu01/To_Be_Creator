@@ -14,7 +14,7 @@
   },
   "scripts": {
     "pretest": "pnpm --filter @video/spec build",
-    "test": "tsx --test test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts test/director-runtime.test.ts test/generation.test.ts test/server-view.test.ts test/server-e2e.test.ts",
+    "test": "tsx --test test/art-direction.test.ts test/scene-expand.test.ts test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts test/director-runtime.test.ts test/generation.test.ts test/server-view.test.ts test/server-e2e.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "server": "tsx src/server.ts",
     "tsx": "tsx",
@@ -22,6 +22,7 @@
     "e2e:m1:check": "tsx scripts/m1-e2e.ts --check",
     "e2e:m1:real": "tsx scripts/m1-e2e.ts --real-media",
     "e2e:m1:llm": "tsx scripts/m1-e2e-llm.ts",
+    "example:restyle": "tsx scripts/restyle-spec.ts",
     "build": "pnpm --filter @video/spec build && pnpm --filter @video/verify build && tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },

@@ -16,10 +16,10 @@ const THEME: ThemeProps = {
   palette: ["#0B0D12", "#F6F7FB", "#FFB020"],
   font: "Noto Sans SC",
   caption: {
-    maxCharsPerLine: 12,
+    maxCharsPerLine: 14,
     maxLines: 2,
     safeBottomPx: 240,
-    style: "brand",
+    style: "plain",
     highlight: "phrase",
   },
   motion: "kit-v0.2",

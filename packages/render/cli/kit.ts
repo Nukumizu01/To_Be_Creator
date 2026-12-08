@@ -30,6 +30,11 @@ import {
 } from "../src/pipeline/storyboard";
 import { CAPTION_HIGHLIGHT_MODES, type CaptionHighlightMode, type Props } from "../src/types";
 import { buildKitDemo, buildKitFilm } from "../src/kit/demo";
+import {
+  buildChronicleFilm,
+  buildParchmentFilm,
+  buildReferenceFilm,
+} from "../src/kit/reference";
 import { buildM1Props } from "../src/kit/examples";
 import {
   listModules,
@@ -46,6 +51,9 @@ const command = first && !first.startsWith("--") ? first : "list";
 const args = parseArgs();
 const film = Boolean(args.film);
 const demo = Boolean(args.demo);
+const reference = Boolean(args.reference);
+const paper = Boolean(args["reference-paper"]);
+const chronicle = Boolean(args["reference-chronicle"]);
 const outRoot = path.resolve(root, asString(args.out, path.join("out", "kit")));
 
 const highlightArg = asString(args.highlight, "");
@@ -79,12 +87,32 @@ function withHighlight(props: Props): Props {
 }
 
 function currentProps() {
-  const base = film ? buildKitFilm() : demo ? buildKitDemo() : buildM1Props();
+  const base = paper
+    ? buildParchmentFilm()
+    : chronicle
+      ? buildChronicleFilm()
+      : reference
+        ? buildReferenceFilm()
+        : film
+          ? buildKitFilm()
+          : demo
+            ? buildKitDemo()
+            : buildM1Props();
   return assertPhysicalProps(withHighlight(base));
 }
 
 function currentLabel(): string {
-  return film ? "film" : demo ? "demo" : "m1";
+  return paper
+    ? "reference-paper"
+    : chronicle
+      ? "reference-chronicle"
+      : reference
+        ? "reference"
+        : film
+          ? "film"
+          : demo
+            ? "demo"
+            : "m1";
 }
 
 function list(): void {
@@ -250,7 +278,20 @@ async function stills(): Promise<void> {
     log: (message) => console.log(message),
   });
 
-  const dir = path.join(outRoot, film ? "film/stills" : demo ? "demo/stills" : "stills");
+  const dir = path.join(
+    outRoot,
+    paper
+      ? "reference-paper/stills"
+      : chronicle
+        ? "reference-chronicle/stills"
+        : reference
+          ? "reference/stills"
+          : film
+            ? "film/stills"
+            : demo
+              ? "demo/stills"
+              : "stills",
+  );
   mkdirSync(dir, { recursive: true });
   const written: string[] = [];
 
@@ -341,12 +382,35 @@ async function video(): Promise<void> {
   });
   throwIfAborted(signal, { stage: "video:bundle" });
 
-  const dir = path.join(outRoot, film ? "film/video" : demo ? "demo/video" : "video");
+  const dir = path.join(
+    outRoot,
+    paper
+      ? "reference-paper/video"
+      : chronicle
+        ? "reference-chronicle/video"
+        : reference
+          ? "reference/video"
+          : film
+            ? "film/video"
+            : demo
+              ? "demo/video"
+              : "video",
+  );
   const result = await renderChapter({
     serveUrl: bundle.serveUrl,
     props,
     outDir: dir,
-    label: film ? "kit-film" : demo ? "kit-demo" : "kit-m1",
+    label: paper
+      ? "kit-reference-paper"
+      : chronicle
+        ? "kit-reference-chronicle"
+        : reference
+          ? "kit-reference"
+          : film
+            ? "kit-film"
+            : demo
+              ? "kit-demo"
+              : "kit-m1",
     publicDir: bundle.publicDir,
     force: Boolean(args.force),
     log: (message) => console.log(message),

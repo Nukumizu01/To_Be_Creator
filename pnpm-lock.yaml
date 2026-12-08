@@ -143,6 +143,9 @@ importers:
       '@fontsource/noto-sans-sc':
         specifier: 5.2.8
         version: 5.2.8
+      '@fontsource/noto-serif-sc':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@remotion/bundler':
         specifier: 4.0.547
         version: 4.0.547(postcss@8.5.34)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -661,6 +664,9 @@ packages:
 
   '@fontsource/noto-sans-sc@5.2.8':
     resolution: {integrity: sha512-8T8HxIS3uAMCfaQawKRH/6yYZ1oRnJZB/CrGwfxGgJa+zAOBgx2lqZMiTY/WbQpLGlPRqX4zHXJYI09CI2q6tA==}
+
+  '@fontsource/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-GuZLZldJB/EcFzseWfESEhXlEFzYAArysSylwrrzYSQHnNLSsiSrydyoLRo2FrBJq8VI/BaGZa8TyQzrxVkDwA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2414,6 +2420,8 @@ snapshots:
     optional: true
 
   '@fontsource/noto-sans-sc@5.2.8': {}
+
+  '@fontsource/noto-serif-sc@5.3.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

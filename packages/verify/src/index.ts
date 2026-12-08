@@ -9,6 +9,7 @@
 
 export * from "./types";
 export { verifyVideo, DEFAULT_OPTIONS, type VerifyOptions } from "./pipeline";
+export { buildShotsFromSpec } from "./chapters";
 export { verifyStills, verifyStillsAsync } from "./stills/gate";
 export {
   DEFAULT_STILL_RULE_OPTIONS,

@@ -243,6 +243,7 @@ pnpm --filter @video/render kit -- video --timeout 120                # 秒；�
 pnpm --filter @video/render kit -- skill         # 由注册表生成 SKILL.md → out/kit/SKILL.md
 pnpm --filter @video/render kit -- stills        # 旧接触表入口
 pnpm --filter @video/render kit -- video --film  # 旧 32s 样片
+pnpm --filter @video/render kit -- video --reference  # 12s 参考级样片（月亮/轨道/聚光灯人物）
 pnpm --filter @video/render kit -- caption       # 字幕高亮 char/phrase/line/none 对比
 ```
 
@@ -312,6 +313,7 @@ renderStoryboard(manifest, props, { signal, renderStill, ... }); // 纯循环 + 
 - `react` / `react-dom` 19：Remotion 4 的组件运行时；
 - `zod`：props 结构校验与严格对象（未知字段直接拒），与 `@video/spec` 同版本；
 - `@fontsource/noto-sans-sc`：中文字体随包自带，避免依赖系统字体导致跨机渲染不一致；
+- `@fontsource/noto-serif-sc`：参考片式大字号 serif 标题；同样随 bundle 打包，跨机一致；
 - `tsx`：直接跑 TS 测试与 CLI，不引入额外构建链；
 - `@video/spec`（workspace）：Scene 唯一 schema 来源（`SceneSchema`）+ fixture / 类型；
   只在 Node 侧校验与适配，不进浏览器组件；

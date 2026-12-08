@@ -15,7 +15,7 @@ import {
   type AgentStateType,
 } from "../src/index.js";
 import { createSynthNode } from "../src/nodes/synth.js";
-import { createScenesNode } from "../src/nodes/scenes.js";
+import { createScenesNode, SCENE_BATCH_SIZE } from "../src/nodes/scenes.js";
 import { FakeChatModel, resumeRenderDone, startFromDiscuss } from "./helpers.js";
 import { createScenarioModel, SCENARIOS } from "./fixtures/scenarios.js";
 import { createFixtureAlignTool, fixtureWords, makeTempAssetDir } from "./fixtures/spec-fixture.js";
@@ -146,7 +146,7 @@ test("validate 失败时 abort，不产出 VideoSpec", async () => {
   assert.equal(agent.getSpec(result.state.specId!), undefined);
 });
 
-test("scenes 节点：LLM 返回的图层内容会写进 shot.scene", async () => {
+test("scenes 节点：LLM 返回的短关键词会写进 shot.scene 标题", async () => {
   const model = new FakeChatModel({
     FreeformSceneDraft: () => ({
       shots: [
@@ -156,7 +156,7 @@ test("scenes 节点：LLM 返回的图层内容会写进 shot.scene", async () =
             {
               region: [0.08, 0.16, 0.84, 0.2],
               kind: "text",
-              text: "LLM 生成的标题",
+              text: "雨夜",
               size: "title",
               motion: { preset: "fade", atWord: 0 },
             },
@@ -213,8 +213,263 @@ test("scenes 节点：LLM 返回的图层内容会写进 shot.scene", async () =
   assert.equal(scene.archetype, "freeform");
   assert.equal(model.callsFor("FreeformSceneDraft"), 1);
   assert.ok(
-    scene.layers.some((layer) => layer.kind === "text" && layer.text === "LLM 生成的标题"),
-    "必须使用 LLM 返回的图层内容，而不是代码兜底",
+    scene.layers.some((layer) => layer.kind === "text" && layer.text === "雨夜"),
+    "LLM 返回的短关键词应成为标题，而不是被代码兜底替换",
+  );
+});
+
+test(`scenes 节点：超过 ${SCENE_BATCH_SIZE} 个镜头时分批调用，所有镜头仍有 scene`, async () => {
+  const shotCount = SCENE_BATCH_SIZE + 1;
+  const model = new FakeChatModel({
+    FreeformSceneDraft: () => ({
+      shots: Array.from({ length: shotCount }, (_, index) => ({
+        shotId: `sh${String(index + 1).padStart(2, "0")}`,
+        layers: [
+          {
+            region: [0.08, 0.16, 0.84, 0.2],
+            kind: "text",
+            text: `镜头 ${index + 1}`,
+            size: "title",
+            motion: { preset: "fade" },
+          },
+          {
+            region: [0.58, 0.42, 0.3, 0.28],
+            kind: "shape",
+            shape: "rect",
+            fill: "accent",
+            motion: { preset: "fade" },
+          },
+        ],
+      })),
+    }),
+  });
+  const agent = createAgent({
+    model,
+    ledger: new MockLedger({ initialBalance: 1000 }),
+    assetDir: makeTempAssetDir("scenes-batch-"),
+  });
+  const draft = createSpecDraft({
+    id: "sp_scene_batch",
+    title: "批量画面",
+    text: "字".repeat(shotCount * 2),
+    splitSegments: [{ id: "s001", text: "字".repeat(shotCount * 2), pauseKind: "none", pauseAfterMs: 0 }],
+  });
+  draft.chapter.measurement = {
+    asset: {
+      id: `sha256:${"0".repeat(64)}`,
+      uri: "",
+      sampleRate: 32_000,
+      durationSamples: shotCount * 2 * 16_000,
+    },
+    words: Array.from({ length: shotCount * 2 }, (_, index) => ({
+      t: "字",
+      segId: "s001",
+      startSample: index * 16_000,
+      endSample: (index + 1) * 16_000,
+    })),
+  };
+  draft.chapter.shots = Array.from({ length: shotCount }, (_, index) => ({
+    id: `sh${String(index + 1).padStart(2, "0")}`,
+    fromWord: index * 2,
+    toWord: index * 2 + 1,
+    recipe: "talking-card" as const,
+    title: `镜头 ${index + 1}`,
+    startFrame: index * 30,
+    durationInFrames: 30,
+  }));
+
+  const update = await createScenesNode(agent.deps)({
+    abortReason: null,
+    specDraft: draft,
+    budget: initialBudget(),
+  } as unknown as AgentStateType);
+
+  assert.equal(update.abortReason ?? null, null);
+  assert.equal(
+    model.callsFor("FreeformSceneDraft"),
+    Math.ceil(shotCount / SCENE_BATCH_SIZE),
+    "每个 batch 一次 LLM 调用",
+  );
+  const shots = update.specDraft?.chapter.shots ?? [];
+  assert.equal(shots.length, shotCount);
+  assert.ok(
+    shots.every((shot) => shot.scene?.archetype === "freeform"),
+    "分批后每个镜头都要有 scene",
+  );
+  assert.ok(
+    shots.every((shot) => shot.scene?.transitionIn?.preset !== "flash"),
+    "不再用 flash 骗像素切镜；镜头边界由 Spec 决定",
+  );
+  assert.equal(
+    new Set(shots.map((shot) => shot.scene?.backdrop?.variant)).size,
+    1,
+    "同一章只用一个 ArtDirection backdrop，不再按镜号轮换",
+  );
+});
+
+test("scenes 节点：纯文字画面先被 schema 拦下，回喂 feedback 后重写成功", async () => {
+  const model = new FakeChatModel({
+    FreeformSceneDraft: (_request, index) => {
+      if (index === 0) {
+        return {
+          shots: [
+            {
+              shotId: "sh01",
+              layers: [
+                {
+                  region: [0.08, 0.16, 0.84, 0.2],
+                  kind: "text",
+                  text: "只有文字",
+                  size: "title",
+                  motion: { preset: "fade" },
+                },
+                {
+                  region: [0.08, 0.44, 0.84, 0.2],
+                  kind: "text",
+                  text: "还是没有形状",
+                  size: "body",
+                  motion: { preset: "fade" },
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return {
+        shots: [
+          {
+            shotId: "sh01",
+            layers: [
+              {
+                region: [0.08, 0.16, 0.84, 0.2],
+                kind: "text",
+                text: "补上形状",
+                size: "title",
+                motion: { preset: "fade" },
+              },
+              {
+                region: [0.12, 0.42, 0.5, 0.3],
+                kind: "shape",
+                shape: "rect",
+                fill: "accent",
+                motion: { preset: "rise" },
+              },
+            ],
+          },
+        ],
+      };
+    },
+  });
+  const agent = createAgent({
+    model,
+    ledger: new MockLedger({ initialBalance: 1000 }),
+    assetDir: makeTempAssetDir("scenes-pure-text-"),
+  });
+  const draft = createSpecDraft({
+    id: "sp_scene_pure_text",
+    title: "纯文字重试",
+    text: "雨夜",
+    splitSegments: [{ id: "s001", text: "雨夜", pauseKind: "none", pauseAfterMs: 0 }],
+  });
+  draft.chapter.measurement = {
+    asset: { id: `sha256:${"0".repeat(64)}`, uri: "", sampleRate: 32_000, durationSamples: 32_000 },
+    words: [
+      { t: "雨", segId: "s001", startSample: 0, endSample: 16_000 },
+      { t: "夜", segId: "s001", startSample: 16_000, endSample: 32_000 },
+    ],
+  };
+  draft.chapter.shots = [
+    {
+      id: "sh01",
+      fromWord: 0,
+      toWord: 1,
+      recipe: "talking-card",
+      title: "雨夜",
+      startFrame: 0,
+      durationInFrames: 30,
+    },
+  ];
+
+  const update = await createScenesNode(agent.deps)({
+    abortReason: null,
+    specDraft: draft,
+    budget: initialBudget(),
+  } as unknown as AgentStateType);
+
+  assert.equal(update.abortReason ?? null, null, "不能把纯文字一次失败升级成整条会话 abort");
+  assert.equal(model.callsFor("FreeformSceneDraft"), 2, "第一次纯文字被拒后要带 feedback 重试一次");
+  const scene = update.specDraft?.chapter.shots?.[0]?.scene;
+  assert.ok(scene?.layers.some((layer) => layer.kind === "shape"), "重试后的画面必须有视觉锚点");
+});
+
+test("scenes 节点：锚点太晚不 abort，带具体错误让模型只重画失败镜头", async () => {
+  const model = new FakeChatModel({
+    FreeformSceneDraft: (_request, index) => ({
+      shots: [
+        {
+          shotId: "sh01",
+          layers: [
+            {
+              region: [0.08, 0.16, 0.84, 0.2],
+              kind: "text",
+              text: index === 0 ? "锚点太晚" : "锚点提前",
+              size: "title",
+              motion: { preset: "fade" },
+            },
+            {
+              region: [0.12, 0.42, 0.5, 0.3],
+              kind: "shape",
+              shape: "rect",
+              fill: "accent",
+              motion: { preset: "rise", atWord: index === 0 ? 1 : 0 },
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  const agent = createAgent({
+    model,
+    ledger: new MockLedger({ initialBalance: 1000 }),
+    assetDir: makeTempAssetDir("scenes-anchor-repair-"),
+  });
+  const draft = createSpecDraft({
+    id: "sp_scene_anchor_repair",
+    title: "锚点修复",
+    text: "雨夜",
+    splitSegments: [{ id: "s001", text: "雨夜", pauseKind: "none", pauseAfterMs: 0 }],
+  });
+  draft.chapter.measurement = {
+    asset: { id: `sha256:${"0".repeat(64)}`, uri: "", sampleRate: 32_000, durationSamples: 32_000 },
+    words: [
+      { t: "雨", segId: "s001", startSample: 0, endSample: 16_000 },
+      { t: "夜", segId: "s001", startSample: 16_000, endSample: 32_000 },
+    ],
+  };
+  draft.chapter.shots = [
+    {
+      id: "sh01",
+      fromWord: 0,
+      toWord: 1,
+      recipe: "talking-card",
+      title: "雨夜",
+      startFrame: 0,
+      durationInFrames: 30,
+    },
+  ];
+
+  const update = await createScenesNode(agent.deps)({
+    abortReason: null,
+    specDraft: draft,
+    budget: initialBudget(),
+  } as unknown as AgentStateType);
+
+  assert.equal(update.abortReason ?? null, null);
+  assert.equal(model.callsFor("FreeformSceneDraft"), 2, "锚点迟到后要带错误重画");
+  assert.match(
+    String(model.calls.at(-1)?.messages.at(-1)?.content ?? ""),
+    /SCENE_ANCHOR_LATE|20%/u,
+    "重画 prompt 必须带上具体校验错误",
   );
 });
 

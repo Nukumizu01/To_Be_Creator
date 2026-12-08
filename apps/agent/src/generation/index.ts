@@ -1,6 +1,16 @@
 /** Beat → ShotPlan → ScenePlan 公共出口。 */
 
 export {
+  applyArtDirectionToScene,
+  applyArtDirectionToTheme,
+  artDirectionPrompt,
+  chooseMood,
+  deriveArtDirection,
+  type ArtDirection,
+  type ArtDirectionMood,
+} from "./artDirection.js";
+export { expandCinematicScene } from "./sceneExpand.js";
+export {
   BEAT_MAX_MS,
   BEAT_MAX_COUNT,
   BEAT_MIN_MS,

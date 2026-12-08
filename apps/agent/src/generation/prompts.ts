@@ -8,6 +8,7 @@
 import { BLOCKS } from "@video/render";
 import type { Beat, ShotPlanShot } from "./types.js";
 import { BEAT_BLOCK_MAP } from "./shotPlan.js";
+import { artDirectionPrompt, type ArtDirection } from "./artDirection.js";
 
 export const BEATS_SYSTEM = `你是中文口播视频的信息节拍拆解器。
 
@@ -127,6 +128,7 @@ export function buildScenePlanMessages(input: {
   shots: readonly ShotPlanShot[];
   words: ReadonlyArray<{ t: string }>;
   scriptText: string;
+  artDirection?: ArtDirection;
 }): Array<{ role: "user"; content: string }> {
   const shots = input.shots
     .map(
@@ -138,6 +140,7 @@ export function buildScenePlanMessages(input: {
     {
       role: "user",
       content: [
+        ...(input.artDirection ? [`视觉方向（整片统一）：\n${artDirectionPrompt(input.artDirection)}`] : []),
         `稿子：\n${input.scriptText}`,
         `词流：\n${wordIndex(input.words)}`,
         `shotPlan：\n${shots}`,
@@ -149,6 +152,9 @@ export function buildScenePlanMessages(input: {
 }
 
 export const FREEFORM_SCENE_SYSTEM = `你是中文口播视频的画面设计师。你要为每个镜头自由设计画面，不使用任何固定版式或槽位模板。
+
+先为整条片子定一个视觉概念：一个母题（例如「一条不断折叠的线」「一束被切开的光」「一张逐步填满的地图」），
+每一镜都从这个母题长出来。风格要统一，但构图不能重复。
 
 每镜输出：
 - shotId：从输入复制。
@@ -163,28 +169,57 @@ export const FREEFORM_SCENE_SYSTEM = `你是中文口播视频的画面设计师
   - chart 层写 chart 数据。
   - motion：写 preset、可选 atWord、可选 emphasis。
 
+构图要求（不要退回模板）：
+- 不要每镜都用「顶部标题 + 右侧色块」。交替使用：对角线、巨大局部、偏心留白、三分法、尺度对比、重复网格、前后遮挡。
+- 用图形关系表达信息：对比用分裂/并置，流程用方向线/阶梯，因果用箭头/嵌套，转折用断裂/重组。
+- 每镜 3–8 层；形状承担主要叙事，文字只做关键词、数字或一句结论。
+- 同一套颜色语义贯穿全片（accent 只给当前镜最重要的信息），不要每镜换一套配色。
+- 用形状的 alpha、z、motion 制造层次；允许大色块压边，但不要遮住文字。
+- 第一镜要在开头就有主体和对比，不要从黑场或纯色卡慢慢渐入；最后一镜要停在可截图的主体画面上，不要渐隐到黑。
+
 硬规则：
-1. 每镜至少一个非文字层；纯文字镜头不合格。
+1. 每镜至少一个非文字层，且必须有一个视觉锚点：chart，或单个与安全区交集 ≥6% 的 shape/icon，或 ≥3 个 shape/icon 合计 ≥6%。纯文字 / 角落小图标都不合格。
+   不要用「一个大矩形/大圆」凑 6%：优先用光、发光主体、轨道/箭头结构、数字环等有叙事作用的形状。
+   大面积背景块只能用 fill=surface 或 accent，且 alpha 要低；fill=fg 只用于小面积线条/图形，否则同色 fg 文字会被吞掉。
 2. 主视觉锚点必须在前 20% 入场；atWord 必须落在本镜词区间内。
-3. 画面文字不是字幕：不要复读整句口播；只放关键词/标签/结论/对比。
+3. 画面文字不是字幕：不要复读整句口播；只放关键词/标签/结论/对比。每镜非字幕文本层 ≤2，总字数 ≤24。
 4. 图表数字必须来自稿子；没有来源不要画图。
 5. 禁止写 id、slot、archetype、帧、毫秒、easing；这些由代码写。
-6. 不同镜头要有明显的构图差异，不要所有镜头都用同一种位置关系。`;
+6. 不同镜头要有明显的构图差异，不要所有镜头都用同一种位置关系；整片只用一个母题和一套配色。`;
 
 export function buildFreeformSceneMessages(input: {
   shots: ReadonlyArray<{ id: string; fromWord: number; toWord: number; title?: string }>;
   words: ReadonlyArray<{ t: string }>;
   scriptText: string;
+  brief?: unknown;
+  outline?: unknown;
+  artDirection?: ArtDirection;
+  repair?: {
+    failures: ReadonlyArray<{ shotId: string; message: string }>;
+    previous: unknown;
+  };
 }): Array<{ role: "user"; content: string }> {
-  return [
-    {
-      role: "user",
-      content: [
-        `稿子：\n${input.scriptText}`,
-        `词流：\n${wordIndex(input.words)}`,
-        `镜头清单（JSON）：\n${JSON.stringify(input.shots)}`,
-        "为每个镜头自由设计画面。只输出 JSON：{ shots: [{ shotId, layers: [...] }] }。",
-      ].join("\n\n"),
-    },
+  const parts = [
+    ...(input.artDirection
+      ? [`视觉方向（整片统一，必须遵守）：\n${artDirectionPrompt(input.artDirection)}`]
+      : []),
+    ...(input.brief ? [`Brief：\n${JSON.stringify(input.brief, null, 2)}`] : []),
+    ...(input.outline ? [`大纲：\n${JSON.stringify(input.outline, null, 2)}`] : []),
+    `稿子：\n${input.scriptText}`,
+    `词流：\n${wordIndex(input.words)}`,
+    `镜头清单（JSON）：\n${JSON.stringify(input.shots)}`,
   ];
+
+  if (input.repair) {
+    parts.push(
+      `上一轮这些镜头没有通过画面校验：\n${input.repair.failures
+        .map((failure) => `- ${failure.shotId}: ${failure.message}`)
+        .join("\n")}`,
+      `上一轮画面（只作为修改依据，不要原样贴回）：\n${JSON.stringify(input.repair.previous)}`,
+      "只重写上面这些镜头。先修掉校验问题，再保留原有的视觉概念和构图差异；不要用模板化的标题+色块交差。",
+    );
+  }
+
+  parts.push("为每个镜头自由设计画面。只输出 JSON：{ shots: [{ shotId, layers: [...] }] }。");
+  return [{ role: "user", content: parts.join("\n\n") }];
 }

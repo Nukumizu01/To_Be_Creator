@@ -892,19 +892,6 @@ export function buildScenePlan(
     };
   });
 
-  // 视觉节奏：配色/背景相同会让 verify.video 的镜头切分只看到 1 个长镜；
-  // 这里按镜头轮换 backdrop，并给每镜一个 flash 入场，保证成片有可检测的硬切。
-  // 最后一镜用更高强度 backdrop，避免暗色主题把结尾 0.5s 亮度压到 25 以下。
-  const BACKDROPS = ["rings", "grid", "bands", "halo"] as const;
-  records.forEach((record, index) => {
-    const variant = BACKDROPS[index % BACKDROPS.length]!;
-    const intensity = index === records.length - 1 ? 1 : 0.78;
-    const backdrop = { variant, intensity };
-    const transitionIn = { preset: "flash" as const };
-    record.scene = { ...record.scene, backdrop, transitionIn };
-    record.input = { ...record.input, backdrop, transitionIn };
-  });
-
   const unknown = draft.shots.filter((item) => !shots.some((shot) => shot.id === item.shotId));
   const warnings = unknown.length > 0 ? [`scenePlan 忽略了 ${unknown.length} 个不存在的 shotId`] : [];
 

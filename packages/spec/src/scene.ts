@@ -303,11 +303,11 @@ export const SceneSchema = z
           message: "freeform scene 的每个图层都必须有 region",
         });
       }
-      if (!/^free-/.test(layer.slot)) {
+      if (!/^(free|stage)-/.test(layer.slot)) {
         ctx.addIssue({
           code: "custom",
           path: ["layers", index, "slot"],
-          message: "freeform scene 的 slot 必须使用 free- 前缀（不参与版式槽位）",
+          message: "freeform scene 的 slot 必须使用 free- 或 stage- 前缀（不参与版式槽位）",
         });
       }
     });

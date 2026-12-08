@@ -86,7 +86,10 @@ export function fitText(request: FitRequest): FitResult {
 
   for (let size = start; size >= minFontSize; size -= 2) {
     const maxUnits = maxWidth / size;
-    const lines = wrapUnits(text, maxUnits);
+    // 显式换行是标题块的一部分：先按 \n 分段，再对每段做贪心换行。
+    const lines = text
+      .split(/\r?\n/u)
+      .flatMap((paragraph) => (paragraph.length > 0 ? wrapUnits(paragraph, maxUnits) : [""]));
     const widest = Math.max(...lines.map(textUnits));
     const width = widest * size + Math.max(0, widest - 1) * letterSpacingEm * size;
     const height = lines.length * size * lineHeight;
@@ -102,7 +105,11 @@ export function fitText(request: FitRequest): FitResult {
 
   // 最小字号都装不下：返回最小字号的结果并标记 fits=false，由调用方决定降级（省略号/换页）。
   const size = minFontSize;
-  const lines = wrapUnits(text, Math.max(1, maxWidth / size));
+  const lines = text
+    .split(/\r?\n/u)
+    .flatMap((paragraph) =>
+      paragraph.length > 0 ? wrapUnits(paragraph, Math.max(1, maxWidth / size)) : [""],
+    );
   const widest = Math.max(...lines.map(textUnits));
   return {
     fontSize: size,
