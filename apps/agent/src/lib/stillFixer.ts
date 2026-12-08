@@ -1,5 +1,11 @@
 import { parseSpec, type Scene, type SceneLayer, type VideoSpec } from "@video/spec";
-import { textSimilarity, type Issue } from "@video/verify";
+import { textSimilarity } from "@video/verify";
+
+/** fixer 只依赖 Issue 的最小结构，避免构建期依赖 verify 的 type 导出。 */
+export interface StillFixIssue {
+  shotId: string;
+  rule: string;
+}
 
 /**
  * 静帧门的确定性 fixer（v0）：
@@ -10,7 +16,10 @@ import { textSimilarity, type Issue } from "@video/verify";
  * 只改 Issue 指向的镜头；不认识的规则/非 freeform 结构返回 null，
  * 交给 Director / 模型修，避免“确定性修复”把画面改坏。
  */
-export function fixStillIssues(spec: VideoSpec, errors: readonly Issue[]): VideoSpec | null {
+export function fixStillIssues(
+  spec: VideoSpec,
+  errors: readonly StillFixIssue[],
+): VideoSpec | null {
   const byShot = new Map<string, Set<string>>();
   for (const issue of errors) {
     if (!issue.shotId || issue.shotId === "manifest") continue;
