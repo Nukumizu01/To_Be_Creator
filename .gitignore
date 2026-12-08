@@ -13,6 +13,9 @@ cookies.txt
 videos/
 *.mp4
 assets/
+# 源码里的 assets/ 模块不是媒体素材，需单独放行
+!apps/agent/src/assets/
+!apps/agent/src/assets/**
 .venv/
 
 # 私有资料：只保留在本地，不进 git（历史已于 2026-11-30 重写剔除）
