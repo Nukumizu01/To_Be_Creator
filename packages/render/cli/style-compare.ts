@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSpec, type VideoSpec } from "@video/spec";
@@ -8,6 +8,11 @@ import { compileStyle, listStylePacks, type StylePack } from "@video/style";
 import { specToProps } from "../src/adapters/fromSpec";
 import { ensureBundle } from "../src/pipeline/bundle";
 import { renderShotStill } from "../src/pipeline/render";
+import {
+  buildStyleBaseline,
+  compareStyleBaseline,
+  type StyleBaseline,
+} from "../src/styleBaseline";
 import { asNumber, asString, parseArgs } from "./args";
 
 /**
@@ -31,6 +36,12 @@ const audioFile = path.resolve(
 );
 const outDir = path.resolve(root, asString(args.out, path.join("out", "style-compare")));
 const frame = Math.trunc(asNumber(args.frame, 30));
+const writeBaseline = Boolean(args["write-baseline"]);
+const checkBaseline = Boolean(args["check"]);
+const baselinePath = path.resolve(
+  root,
+  asString(args.baseline, path.join("fixtures", "style-baseline.json")),
+);
 
 const spec = parseSpec(JSON.parse(readFileSync(specPath, "utf8")));
 const chapter = spec.chapters[0]!;
@@ -289,4 +300,35 @@ if (
   !summary.checks.allPairsDiffer
 ) {
   throw new Error(`三风格验收失败：${JSON.stringify(summary.checks)}`);
+}
+
+const baselinePacks = results.map(({ id, sha256, bytes, averageRgb, font, motion, palette }) => ({
+  id,
+  sha256,
+  bytes,
+  averageRgb,
+  font,
+  motion,
+  palette,
+}));
+const baselineMeta = { spec: path.relative(root, specPath), shotId, frame };
+
+if (writeBaseline) {
+  const baseline = buildStyleBaseline({ ...baselineMeta, results: baselinePacks });
+  mkdirSync(path.dirname(baselinePath), { recursive: true });
+  writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
+  console.log(`baseline written: ${path.relative(root, baselinePath)}`);
+}
+
+if (checkBaseline) {
+  if (!existsSync(baselinePath)) {
+    throw new Error(`基线不存在：${path.relative(root, baselinePath)}（先运行 style:baseline）`);
+  }
+  const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as StyleBaseline;
+  const compared = compareStyleBaseline(baseline, baselinePacks, baselineMeta);
+  console.log(`baseline check: ${compared.ok ? "PASS" : "FAIL"}`);
+  if (!compared.ok) {
+    console.error(compared.diffs.join("\n"));
+    throw new Error(`golden still 基线不一致：${compared.diffs.length} 处`);
+  }
 }

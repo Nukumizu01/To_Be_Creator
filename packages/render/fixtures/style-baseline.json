@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "spec": "..\\spec\\fixtures\\valid\\spec-scene-60s.json",
+  "shotId": "sh01",
+  "frame": 30,
+  "packs": [
+    {
+      "id": "noir-cinema",
+      "sha256": "92c61a3279ae0408ab867dbb06324909ae38a948c62f04b53aeb4b404b581942",
+      "bytes": 1532847,
+      "averageRgb": [
+        32,
+        34,
+        47
+      ],
+      "font": "Noto Sans SC",
+      "motion": "noir-cinema-slow",
+      "palette": [
+        "#0A1024",
+        "#F4EAD6",
+        "#E8B45A"
+      ]
+    },
+    {
+      "id": "parchment",
+      "sha256": "c6f709b1f7e3a0e0c4c5aba0e3d7b6435156360647f3b0365593bbefe582a51a",
+      "bytes": 1576583,
+      "averageRgb": [
+        214,
+        198,
+        174
+      ],
+      "font": "Noto Serif SC",
+      "motion": "parchment-ink",
+      "palette": [
+        "#E9DCC0",
+        "#1D2B53",
+        "#B3321F"
+      ]
+    },
+    {
+      "id": "whiteboard-handdrawn",
+      "sha256": "7268954bc9b4e82b8dc374ee4662b119bc5cef33ee2ddf60a222cc62e27f4fd5",
+      "bytes": 1494763,
+      "averageRgb": [
+        218,
+        208,
+        200
+      ],
+      "font": "Noto Sans SC",
+      "motion": "hand-drawn",
+      "palette": [
+        "#EFEADF",
+        "#1F2328",
+        "#D1495B"
+      ]
+    }
+  ]
+}
