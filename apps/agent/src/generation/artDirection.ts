@@ -12,6 +12,7 @@
 
 import type { Scene, Theme } from "@video/spec";
 import {
+  chooseStylePack,
   compileStyle,
   getStylePack,
   selectStylePack,
@@ -159,7 +160,10 @@ export function deriveArtDirection(input: {
 }): ArtDirection {
   const pack = selectStylePack(input.stylePack);
   if (pack) return directionFromPack(pack);
-  return PRESETS[input.mood ?? chooseMood(input)];
+  if (input.mood) return PRESETS[input.mood];
+  // 默认按内容自动选 pack；AGENT_STYLE_AUTO=0 回落到旧 mood 预设。
+  if (process.env["AGENT_STYLE_AUTO"] !== "0") return directionFromPack(chooseStylePack(input));
+  return PRESETS[chooseMood(input)];
 }
 
 /**

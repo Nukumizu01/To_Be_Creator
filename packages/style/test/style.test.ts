@@ -6,6 +6,7 @@ import {
   contrastRatio,
   getStylePack,
   isStylePackId,
+  chooseStylePack,
   selectStylePack,
   validateStylePack,
 } from "../src/index.ts";
@@ -50,6 +51,12 @@ test("选择：显式 > 环境变量 > 回落", () => {
   assert.equal(selectStylePack(undefined, { AGENT_STYLE_PACK: "parchment" })?.id, "parchment");
   assert.equal(selectStylePack(undefined, {}), undefined);
   assert.equal(selectStylePack("nope", {}), undefined);
+});
+
+test("内容推断：历史→parchment，教程→handdrawn，其他→noir", () => {
+  assert.equal(chooseStylePack({ brief: { topic: "古代战争与编年史" } }).id, "parchment");
+  assert.equal(chooseStylePack({ brief: { topic: "如何三步学会跑步" } }).id, "whiteboard-handdrawn");
+  assert.equal(chooseStylePack({ brief: { topic: "为什么天空是蓝色" } }).id, "noir-cinema");
 });
 
 test("未知 id 抛错", () => {

@@ -52,3 +52,33 @@ export function selectStylePack(
   const candidate = explicit ?? env["AGENT_STYLE_PACK"];
   return isStylePackId(candidate) ? getStylePack(candidate) : undefined;
 }
+
+export interface StyleChoiceInput {
+  brief?: { topic?: string; tone?: string; audience?: string } | null;
+  outline?: unknown;
+  scriptText?: string;
+}
+
+/**
+ * 内容推断：只在没有显式 pack / AGENT_STYLE_PACK 时使用。
+ * 关键词只做风格锚点，不做语义理解；命中不了默认 noir-cinema。
+ */
+export function chooseStylePack(input: StyleChoiceInput): StylePack {
+  const text = [
+    input.brief?.topic,
+    input.brief?.tone,
+    input.brief?.audience,
+    input.outline === undefined ? "" : JSON.stringify(input.outline),
+    input.scriptText,
+  ]
+    .filter((item): item is string => typeof item === "string" && item.length > 0)
+    .join("\n");
+
+  if (/历史|年代|古代|战争|编年|朝代|世纪|典故|人文/u.test(text)) {
+    return getStylePack("parchment");
+  }
+  if (/教程|步骤|如何|怎么|入门|操作|指南|拆解/u.test(text)) {
+    return getStylePack("whiteboard-handdrawn");
+  }
+  return getStylePack("noir-cinema");
+}

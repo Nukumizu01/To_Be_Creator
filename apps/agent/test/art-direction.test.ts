@@ -54,3 +54,28 @@ test("Style Pack：未知 id 回落到 mood 预设", () => {
   assert.equal(direction.styleId, undefined);
   assert.equal(direction.mood, "void-spotlight");
 });
+
+test("Style Pack：内容自动选型，AGENT_STYLE_AUTO=0 回落到 mood", () => {
+  const previous = process.env["AGENT_STYLE_AUTO"];
+  delete process.env["AGENT_STYLE_AUTO"];
+  try {
+    const historical = deriveArtDirection({
+      brief: { topic: "古代战争与编年史", tone: "史诗", audience: "大众", durationSec: 60 },
+    });
+    assert.equal(historical.styleId, "parchment");
+    const tutorial = deriveArtDirection({
+      brief: { topic: "如何三步学会跑步", tone: "鼓励", audience: "新手", durationSec: 60 },
+    });
+    assert.equal(tutorial.styleId, "whiteboard-handdrawn");
+
+    process.env["AGENT_STYLE_AUTO"] = "0";
+    const fallback = deriveArtDirection({
+      brief: { topic: "古代战争与编年史", tone: "史诗", audience: "大众", durationSec: 60 },
+    });
+    assert.equal(fallback.styleId, undefined);
+    assert.equal(fallback.mood, "dusk-chronicle");
+  } finally {
+    if (previous === undefined) delete process.env["AGENT_STYLE_AUTO"];
+    else process.env["AGENT_STYLE_AUTO"] = previous;
+  }
+});
