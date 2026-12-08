@@ -19,6 +19,9 @@ export interface RenderEnqueueRequest {
 export interface RenderEnqueueResult {
   jobId: string;
   acceptedAt: number;
+  /** 多章 Spec 的章节元数据（与 worker splitChapterSpecs 对齐）。 */
+  chapterCount?: number;
+  chapters?: Array<{ chapterId: string; index: number; dedupeKey: string }>;
 }
 
 export interface RenderTool {

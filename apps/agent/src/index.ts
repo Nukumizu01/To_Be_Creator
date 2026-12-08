@@ -193,6 +193,7 @@ export type { AgentDeps, AgentTools } from "./deps.js";
 
 export * from "./director/index.js";
 export * from "./generation/index.js";
+export * from "./render/chapter-enqueue.js";
 
 export {
   FakeAlignTool,
