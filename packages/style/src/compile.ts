@@ -80,5 +80,14 @@ export function chooseStylePack(input: StyleChoiceInput): StylePack {
   if (/教程|步骤|如何|怎么|入门|操作|指南|拆解/u.test(text)) {
     return getStylePack("whiteboard-handdrawn");
   }
+  if (/架构|系统|代码|工程|原理|技术|协议|算法|部署|数据库|接口/u.test(text)) {
+    return getStylePack("blueprint");
+  }
+  if (/观点|评论|热点|现象|社会|消费|对比/u.test(text)) {
+    return getStylePack("vox-collage");
+  }
+  if (/品牌|产品发布|人物|访谈|故事/u.test(text)) {
+    return getStylePack("minimal-editorial");
+  }
   return getStylePack("noir-cinema");
 }

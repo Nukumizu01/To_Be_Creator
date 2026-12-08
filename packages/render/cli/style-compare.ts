@@ -35,6 +35,7 @@ const audioFile = path.resolve(
   asString(args.audio, path.join("..", "..", "packages", "spec", "fixtures", "audio", "demo-15s.wav")),
 );
 const outDir = path.resolve(root, asString(args.out, path.join("out", "style-compare")));
+const refsDir = path.resolve(root, "..", "style", "references");
 const frame = Math.trunc(asNumber(args.frame, 30));
 const writeBaseline = Boolean(args["write-baseline"]);
 const checkBaseline = Boolean(args["check"]);
@@ -215,6 +216,23 @@ for (const pack of listStylePacks()) {
     frame: Math.max(0, Math.min(frame, shot.durationInFrames - 1)),
     output,
   });
+  if (writeBaseline) {
+    const referenceProps = specToProps(themed, themed.chapters[0]!, {
+      assets: () => ({ src: "assets/demo-15s.wav", file: audioFile }),
+      size: { width: 360, height: 640 },
+    });
+    const referenceShot =
+      referenceProps.shots.find((item) => item.id === shotId) ?? referenceProps.shots[0]!;
+    mkdirSync(refsDir, { recursive: true });
+    await renderShotStill({
+      serveUrl: bundle.serveUrl,
+      publicDir: bundle.publicDir,
+      props: referenceProps,
+      shot: referenceShot,
+      frame: Math.max(0, Math.min(frame, referenceShot.durationInFrames - 1)),
+      output: path.join(refsDir, `${pack.id}.png`),
+    });
+  }
   const compiled = compileStyle(pack);
   const image = decodePngRgb(output);
   images.push(image);
@@ -318,6 +336,7 @@ if (writeBaseline) {
   mkdirSync(path.dirname(baselinePath), { recursive: true });
   writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
   console.log(`baseline written: ${path.relative(root, baselinePath)}`);
+  console.log(`references written: ${path.relative(root, refsDir)}`);
 }
 
 if (checkBaseline) {

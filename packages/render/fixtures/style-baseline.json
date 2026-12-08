@@ -5,6 +5,40 @@
   "frame": 30,
   "packs": [
     {
+      "id": "blueprint",
+      "sha256": "3cb65acb93fd08bf1a5e1556c99279404011aeef2e45dceee2fe9d660a45e5fc",
+      "bytes": 1549826,
+      "averageRgb": [
+        22,
+        45,
+        62
+      ],
+      "font": "Noto Sans SC",
+      "motion": "blueprint",
+      "palette": [
+        "#071C2C",
+        "#DCEBFF",
+        "#4FC3F7"
+      ]
+    },
+    {
+      "id": "minimal-editorial",
+      "sha256": "8204335596925e84dd522654781709b27ba0ccd689f87969b884883725d9514a",
+      "bytes": 1417734,
+      "averageRgb": [
+        226,
+        222,
+        217
+      ],
+      "font": "Noto Serif SC",
+      "motion": "editorial-minimal",
+      "palette": [
+        "#F7F5F0",
+        "#141414",
+        "#B08968"
+      ]
+    },
+    {
       "id": "noir-cinema",
       "sha256": "92c61a3279ae0408ab867dbb06324909ae38a948c62f04b53aeb4b404b581942",
       "bytes": 1532847,
@@ -36,6 +70,23 @@
         "#E9DCC0",
         "#1D2B53",
         "#B3321F"
+      ]
+    },
+    {
+      "id": "vox-collage",
+      "sha256": "8b4aa96d900c599111451836f66af08154d2afb0eef4b65f4af6afa691ae66c5",
+      "bytes": 1493127,
+      "averageRgb": [
+        222,
+        207,
+        186
+      ],
+      "font": "Noto Sans SC",
+      "motion": "vox-collage",
+      "palette": [
+        "#F3E9D2",
+        "#1B1B1B",
+        "#E4572E"
       ]
     },
     {

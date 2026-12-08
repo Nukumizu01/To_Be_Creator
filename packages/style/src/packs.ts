@@ -1,7 +1,7 @@
 import type { StylePack } from "./types.ts";
 
 /**
- * 首批 3 个 Style Pack。
+ * 6 个 Style Pack。
  * 规则：palette / 字体 / 背景 / 母题 / 运动 / 约束一次定死；LLM 不再逐镜猜。
  */
 export const STYLE_PACKS: readonly StylePack[] = [
@@ -26,7 +26,7 @@ export const STYLE_PACKS: readonly StylePack[] = [
       accentArea: 0.12,
       minContrast: 4.5,
     },
-    references: [],
+    references: ["references/noir-cinema.png"],
     prompt: "近黑夜空、单一主光、金色只给当前镜最重要的信息；月/轨道/光晕是母题，不要大面积实心块。",
   },
   {
@@ -50,7 +50,7 @@ export const STYLE_PACKS: readonly StylePack[] = [
       accentArea: 0.1,
       minContrast: 4.5,
     },
-    references: [],
+    references: ["references/parchment.png"],
     prompt: "纸张、墨色与一枚朱红印章；信息像被写在纸上，安静、留白、不要霓虹光效。",
   },
   {
@@ -74,8 +74,80 @@ export const STYLE_PACKS: readonly StylePack[] = [
       accentArea: 0.12,
       minContrast: 4.5,
     },
-    references: [],
+    references: ["references/whiteboard-handdrawn.png"],
     prompt: "像白板手绘：线稿、箭头、手写标注优先，逐笔出现；不要渐变光晕和大色块。",
+  },
+  {
+    id: "vox-collage",
+    version: "1.0.0",
+    label: "Vox 纸张拼贴",
+    bestFor: ["观点", "热点解释", "社会现象", "商业评论"],
+    palette: ["#F3E9D2", "#1B1B1B", "#E4572E"],
+    backgroundTones: ["#FBF5E6", "#E8DCC4"],
+    type: { font: "Noto Sans SC", titleScale: 0.095, heroScale: 0.15 },
+    background: "collage",
+    motifs: ["stage-note", "stage-paper", "stage-seal"],
+    backdrop: "bands",
+    camera: "push-in",
+    motion: "vox-collage",
+    captionStyle: "plain",
+    constraints: {
+      maxSolidBlockArea: 0.14,
+      maxTextLayers: 2,
+      maxTextChars: 22,
+      accentArea: 0.16,
+      minContrast: 4.5,
+    },
+    references: ["references/vox-collage.png"],
+    prompt: "纸张拼贴、剪报、半调纹理和粗体大字；高对比但不霓虹，像解释性短视频的拼贴版面。",
+  },
+  {
+    id: "blueprint",
+    version: "1.0.0",
+    label: "工程蓝图",
+    bestFor: ["技术", "架构", "代码", "原理拆解"],
+    palette: ["#071C2C", "#DCEBFF", "#4FC3F7"],
+    backgroundTones: ["#04121F", "#0B2A3D"],
+    type: { font: "Noto Sans SC", titleScale: 0.085, heroScale: 0.135 },
+    background: "grid",
+    motifs: ["stage-hud", "stage-orbit", "stage-moon"],
+    backdrop: "grid",
+    camera: "none",
+    motion: "blueprint",
+    captionStyle: "plain",
+    constraints: {
+      maxSolidBlockArea: 0.1,
+      maxTextLayers: 2,
+      maxTextChars: 24,
+      accentArea: 0.12,
+      minContrast: 4.5,
+    },
+    references: ["references/blueprint.png"],
+    prompt: "深蓝网格、青色线框、HUD 刻度与连线；像工程蓝图，文字克制，不要暖色光晕。",
+  },
+  {
+    id: "minimal-editorial",
+    version: "1.0.0",
+    label: "极简杂志",
+    bestFor: ["品牌", "产品发布", "人物", "访谈"],
+    palette: ["#F7F5F0", "#141414", "#B08968"],
+    backgroundTones: ["#FCFAF6", "#ECE7DE"],
+    type: { font: "Noto Serif SC", titleScale: 0.09, heroScale: 0.14 },
+    background: "paper",
+    motifs: ["stage-note", "stage-seal"],
+    backdrop: "halo",
+    camera: "none",
+    motion: "editorial-minimal",
+    captionStyle: "plain",
+    constraints: {
+      maxSolidBlockArea: 0.08,
+      maxTextLayers: 2,
+      maxTextChars: 20,
+      accentArea: 0.06,
+      minContrast: 4.5,
+    },
+    references: ["references/minimal-editorial.png"],
+    prompt: "大留白、细线、大号 serif 标题、单一暖色点缀；像杂志内页，不要装饰性噪声。",
   },
 ];
 

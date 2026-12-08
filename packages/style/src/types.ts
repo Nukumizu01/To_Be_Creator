@@ -7,7 +7,14 @@
  * - 由渲染层按母题展开，LLM 只写语义。
  */
 
-export const STYLE_PACK_IDS = ["noir-cinema", "parchment", "whiteboard-handdrawn"] as const;
+export const STYLE_PACK_IDS = [
+  "noir-cinema",
+  "parchment",
+  "whiteboard-handdrawn",
+  "vox-collage",
+  "blueprint",
+  "minimal-editorial",
+] as const;
 export type StylePackId = (typeof STYLE_PACK_IDS)[number];
 
 export const STYLE_BACKGROUNDS = ["atmosphere", "paper", "grid", "collage"] as const;

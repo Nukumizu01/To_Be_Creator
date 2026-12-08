@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import {
   STYLE_PACKS,
@@ -11,14 +12,28 @@ import {
   validateStylePack,
 } from "../src/index.ts";
 
-test("首批 3 个 Style Pack：id 唯一且全部通过校验", () => {
-  assert.equal(STYLE_PACKS.length, 3);
+test("6 个 Style Pack：id 唯一且全部通过校验", () => {
+  assert.equal(STYLE_PACKS.length, 6);
   assert.deepEqual(
     STYLE_PACKS.map((pack) => pack.id).sort(),
-    ["noir-cinema", "parchment", "whiteboard-handdrawn"],
+    [
+      "blueprint",
+      "minimal-editorial",
+      "noir-cinema",
+      "parchment",
+      "vox-collage",
+      "whiteboard-handdrawn",
+    ],
   );
   for (const pack of STYLE_PACKS) {
     assert.deepEqual(validateStylePack(pack), [], pack.id);
+    assert.ok(pack.references.length > 0, `${pack.id} 缺参考帧`);
+    for (const reference of pack.references) {
+      assert.ok(
+        existsSync(new URL(`../${reference}`, import.meta.url)),
+        `${pack.id} 参考帧不存在：${reference}`,
+      );
+    }
   }
 });
 
@@ -53,9 +68,12 @@ test("选择：显式 > 环境变量 > 回落", () => {
   assert.equal(selectStylePack("nope", {}), undefined);
 });
 
-test("内容推断：历史→parchment，教程→handdrawn，其他→noir", () => {
+test("内容推断：历史/教程/技术/观点/品牌各走对应 pack", () => {
   assert.equal(chooseStylePack({ brief: { topic: "古代战争与编年史" } }).id, "parchment");
   assert.equal(chooseStylePack({ brief: { topic: "如何三步学会跑步" } }).id, "whiteboard-handdrawn");
+  assert.equal(chooseStylePack({ brief: { topic: "后端架构与接口设计" } }).id, "blueprint");
+  assert.equal(chooseStylePack({ brief: { topic: "为什么这个社会现象会刷屏" } }).id, "vox-collage");
+  assert.equal(chooseStylePack({ brief: { topic: "新品牌产品发布与访谈" } }).id, "minimal-editorial");
   assert.equal(chooseStylePack({ brief: { topic: "为什么天空是蓝色" } }).id, "noir-cinema");
 });
 
