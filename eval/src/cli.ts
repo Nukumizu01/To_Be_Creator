@@ -192,7 +192,7 @@ async function main(): Promise<number> {
 
   // 默认 stub；live 是显式开关。未接入时在跑任何 case 之前失败，避免静默回退。
   const producer = resolveProducer(options.producer);
-  producer.ready();
+  await producer.ready();
 
   const thresholds = loadThresholds(options.thresholdsPath);
   const golden = loadGoldenSet();

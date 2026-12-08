@@ -900,6 +900,13 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
   }
 
   const specPatchMatch = /^\/threads\/([^/]+)\/spec$/u.exec(pathname);
+  if (method === "GET" && specPatchMatch) {
+    const thread = threadOr404(ctx, res, decodeURIComponent(specPatchMatch[1]!));
+    if (!thread) return;
+    if (!thread.spec) return fail(res, 404, "SPEC_NOT_FOUND", "当前会话还没有 timed Spec");
+    json(res, 200, thread.spec);
+    return;
+  }
   if (method === "PATCH" && specPatchMatch) {
     if (rejectIfRendering(ctx, res)) return;
     const thread = threadOr404(ctx, res, decodeURIComponent(specPatchMatch[1]!));

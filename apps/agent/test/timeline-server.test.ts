@@ -40,8 +40,13 @@ test("PATCH /threads/:id/timeline：revision 守卫 + 单镜编辑", async () =>
   const base = `http://127.0.0.1:${address.port}`;
 
   try {
-    const response = await fetch(`${base}/threads/th_timeline/timeline`, {
-      method: "PATCH",
+    const specResponse = await fetch(`${base}/threads/th_timeline/spec`);
+    assert.equal(specResponse.status, 200);
+    const rawSpec = (await specResponse.json()) as { id: string; chapters: unknown[] };
+    assert.equal(rawSpec.id, spec.id);
+    assert.equal(rawSpec.chapters.length, 1);
+
+    const response = await fetch(`${base}/threads/th_timeline/timeline`, {      method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         expectRevision: spec.revision,
