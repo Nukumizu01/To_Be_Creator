@@ -77,7 +77,7 @@ export function checkScript(text: string, targetDurationSec: number): ScriptChec
     issues.push({
       code: "SCRIPT_RATE",
       message: `语速不在目标区间：${charsPerSecond.toFixed(2)} 字/秒（${hanChars} 汉字 / ${targetDurationSec} 秒）`,
-      detail: `expected ${AGENT_LIMITS.scriptCharsPerSecMin}–${AGENT_LIMITS.scriptCharsPerSecMax}`,
+      detail: !minOk ? "direction=short" : "direction=long",
     });
   }
 
@@ -138,7 +138,11 @@ export function formatScriptIssuesForPrompt(issues: ScriptRuleIssue[]): string {
         messages.add("稿件为空：请按大纲写出完整的口播旁白。");
         break;
       case "SCRIPT_RATE":
-        messages.add("整体篇幅与目标时长不匹配：请增删内容，让口播节奏落在目标时长上。");
+        messages.add(
+          issue.detail === "direction=short"
+            ? "整体篇幅偏短：请补充具体信息（原因、步骤或例子），不要用空话凑字数。"
+            : "整体篇幅偏长：请删掉重复表达，每一节只保留一个信息增量。",
+        );
         break;
       case "SCRIPT_ARABIC_NUMERALS":
         messages.add("出现了阿拉伯数字：请改成中文读法。");
