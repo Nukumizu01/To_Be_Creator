@@ -541,3 +541,18 @@ Spec schema 未改；AI 生图仍为 P3。
 
 **影响**：只新增纯函数/库入口，未改现有 verify 规则；Director 工具接入在后续提交。
 
+---
+
+## ASSET-1. 本地资产 Provider v1（2026-12-08，跨目录：Agent + Worker + 根 README）
+
+**原因**：Phase 1-6 需要图片 / BGM 本地登记、license 元数据、Spec assetId 引用与渲染解析。
+
+**已改动**：
+- `apps/agent/src/assets/store.ts`：内容寻址 `sha256:<64>`，`index.json + files/`；license 硬前置（user-owned / cc0 / cc-by / licensed）；图片 20MB、Logo 5MB、BGM 50MB；同内容去重。
+- `apps/agent/src/server.ts`：`GET /assets`、`POST /assets`、`GET /assets/:id/file`；`AssetView` 增加 license / previewUrl。
+- `apps/agent/scripts/assets.ts`：register / list CLI。
+- `services/worker/src/assets.ts` + `render-job.ts`：从 `AGENT_ASSET_DIR` 按 sha256 复制到 job `public/assets`，供 render AssetResolver 使用。
+- `README.md`：登记 `AGENT_ASSET_DIR`（API 与 worker 必须指向同一目录）。
+
+**影响**：Spec schema 未改，assetId 仍走既有 `sha256:` 约束；未配置 `AGENT_ASSET_DIR` 时各进程使用自己的 `.data/assets`。
+
