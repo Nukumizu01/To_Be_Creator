@@ -180,6 +180,7 @@ pnpm e2e:m1
 | `AGENT_LLM_TIMEOUT_MS` | `120000` | 单次 LLM HTTP 超时 |
 | `AGENT_PORT` | `8788` | API 端口 |
 | `AGENT_M1_DEMO` | `1` | validate 后把 data-viz/code-demo 映射为两套 M1 模板 |
+| `AGENT_RUNTIME` | `legacy` | `director` 时 `POST /threads` 走 Director loop（无中途确认）；`legacy` 为现有交互图 |
 | `AGENT_CREDITS` | `10000` | 本地账本初始积分 |
 | `AGENT_THREADS_FILE` | `.data/agent/threads.json` | 会话快照 + resume 幂等缓存 |
 | `AGENT_TTS_BASE_URL` / `AGENT_TTS_PROFILE` / `AGENT_TTS_CACHE` | `:9880` / `firefly` / `D:\cache\vibe-video\tts` | TTS runtime |

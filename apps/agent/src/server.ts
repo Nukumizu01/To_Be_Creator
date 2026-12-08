@@ -41,6 +41,8 @@ import {
 import { ThreadStore, newThread, resumeCacheKey, type ThreadRecord } from "./server/store.js";
 import { meView, messageUsage, toProject, toSnapshot, toUsageView } from "./server/view.js";
 import { applySpecPatch, SpecPatchHttpError } from "./server/specPatch.js";
+import { runDirectorServer, type DirectorServerConfig } from "./director/index.js";
+import { resolveRuntimeMode, type RuntimeMode } from "./director/fallback.js";
 import {
   AssetError,
   AssetStore,
@@ -101,6 +103,8 @@ export interface Ctx {
   store: ThreadStore;
   jobs: JobStore;
   assets: AssetStore;
+  runtimeMode: RuntimeMode;
+  director?: DirectorServerConfig;
   settings: PipelineSettingsView;
   subscribers: Map<string, Set<ServerResponse>>;
 }
@@ -405,6 +409,64 @@ async function runIntake(ctx: Ctx, thread: ThreadRecord, input: string): Promise
   }
   applyRunResult(ctx, thread, result, takeUsage(ctx.ledger, before));
   return resultView(thread, result);
+}
+
+/**
+ * Director 模式的一次 run（Phase 1-1）：
+ * 不支持中途确认；跑完把 trace / summary 写回 thread，旧图仍在 legacy 模式。
+ */
+async function runDirectorThread(
+  ctx: Ctx,
+  thread: ThreadRecord,
+  input: string,
+): Promise<RunResultView> {
+  thread.messages.push({ id: messageId(), role: "me", text: input, at: Date.now() });
+  appendTrace(ctx, thread, { kind: "run", title: "Director 启动", status: "start" });
+  let result;
+  try {
+    result = await runDirectorServer({
+      deps: ctx.runtime.deps,
+      ledger: ctx.ledger,
+      threadId: thread.id,
+      input: { userInput: input },
+      ...(ctx.director ?? {}),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    thread.lastError = message;
+    appendTrace(ctx, thread, { kind: "run", title: "Director 异常", detail: message, status: "error" });
+    ctx.store.put(thread);
+    broadcast(ctx, thread.id);
+    return { status: "aborted", message, thread: toSnapshot(thread) };
+  }
+
+  for (const event of result.trace) {
+    appendTrace(ctx, thread, {
+      kind: "node",
+      title: event.tool ?? event.decision?.tool ?? "director",
+      ...(event.errorCode ? { detail: event.errorCode } : {}),
+      status: event.result === "ok" ? "ok" : event.result === "error" ? "error" : "start",
+    });
+  }
+
+  const completed = result.status === "completed" || result.status === "completed_with_warnings";
+  thread.status = completed ? "done" : "draft";
+  thread.lastStage = "review";
+  if (completed) delete thread.lastError;
+  else thread.lastError = result.error?.message ?? result.status;
+  thread.messages.push({
+    id: messageId(),
+    role: "ai",
+    text: result.finalSummary ?? `Director 停止：${result.status}`,
+    at: Date.now(),
+  });
+  ctx.store.put(thread);
+  broadcast(ctx, thread.id);
+  return {
+    status: completed ? "completed" : "aborted",
+    ...(result.finalSummary ? { message: result.finalSummary } : {}),
+    thread: toSnapshot(thread),
+  };
 }
 
 function insufficientOrThrow(ctx: Ctx, thread: ThreadRecord, error: unknown): RunResultView {
@@ -787,7 +849,10 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
     }
     const thread = newThread(newThreadId(), titleFromInput(body.input));
     ctx.store.put(thread);
-    const result = await runIntake(ctx, thread, body.input);
+    const result =
+      ctx.runtimeMode === "director"
+        ? await runDirectorThread(ctx, thread, body.input)
+        : await runIntake(ctx, thread, body.input);
     json(res, 200, result);
     return;
   }
@@ -857,6 +922,9 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
 
   const resumeMatch = /^\/threads\/([^/]+)\/resume$/u.exec(pathname);
   if (method === "POST" && resumeMatch) {
+    if (ctx.runtimeMode === "director") {
+      return fail(res, 409, "DIRECTOR_NO_RESUME", "Director 模式没有中途确认；请新建 run");
+    }
     if (rejectIfRendering(ctx, res)) return;
     const thread = threadOr404(ctx, res, decodeURIComponent(resumeMatch[1]!));
     if (!thread) return;
@@ -880,6 +948,9 @@ async function handle(ctx: Ctx, req: IncomingMessage, res: ServerResponse): Prom
 
   const chatMatch = /^\/threads\/([^/]+)\/chat$/u.exec(pathname);
   if (method === "POST" && chatMatch) {
+    if (ctx.runtimeMode === "director") {
+      return fail(res, 409, "DIRECTOR_NO_CHAT", "Director 模式不支持中途聊天；请新建 run");
+    }
     const thread = threadOr404(ctx, res, decodeURIComponent(chatMatch[1]!));
     if (!thread) return;
     const body = (await parseBody(req)) as { text?: unknown };
@@ -1116,6 +1187,8 @@ export interface AgentServerOptions {
   store?: ThreadStore;
   jobs?: JobStore;
   assets?: AssetStore;
+  runtimeMode?: RuntimeMode;
+  director?: DirectorServerConfig;
   settings?: PipelineSettingsView;
 }
 
@@ -1155,6 +1228,8 @@ export function createAgentHttpServer(options: AgentServerOptions = {}) {
       new AssetStore({
         dir: process.env["AGENT_ASSET_DIR"] ?? path.join(process.cwd(), ".data", "assets"),
       }),
+    runtimeMode: options.runtimeMode ?? resolveRuntimeMode(),
+    ...(options.director ? { director: options.director } : {}),
     settings,
     subscribers: new Map(),
   };

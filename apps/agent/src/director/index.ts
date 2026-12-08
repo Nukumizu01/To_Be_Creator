@@ -31,6 +31,11 @@ export type { LlmDirectorPlannerOptions, ScriptedStep } from "./planner.js";
 export { DIRECTOR_SYSTEM_PROMPT, buildDecisionMessages } from "./prompt.js";
 export { ToolRegistry, estimateToolCost, mergeCost, validateToolContract } from "./registry.js";
 export { createDirectorAgent, createDirectorRuntime, DirectorRuntime } from "./runtime.js";
+export {
+  runDirectorServer,
+  type DirectorServerConfig,
+  type RunDirectorServerOptions,
+} from "./server.js";
 export type {
   CreateDirectorAgentOptions,
   CreateDirectorRuntimeOptions,
