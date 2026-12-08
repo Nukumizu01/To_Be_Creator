@@ -55,6 +55,7 @@ export function createSplitNode(deps: AgentDeps) {
       splitSegments,
       voice: deps.voice,
       sampleRate: deps.sampleRate,
+      ...(deps.size ? { size: deps.size } : {}),
     });
 
     return {

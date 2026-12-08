@@ -8,6 +8,7 @@ import { Command, INTERRUPT } from "@langchain/langgraph";
 import type { VideoSpec, Voice } from "@video/spec";
 import type { AgentInterrupt, Resume } from "./contracts.js";
 import { parseAgentInterrupt, parseRenderResume } from "./contracts.js";
+import type { Size } from "@video/spec";
 import type { AgentDeps, AgentTools } from "./deps.js";
 import { buildAgentGraph, type AgentGraph } from "./graph.js";
 import { MockLedger, type CreditPricing, type Ledger } from "./ledger/ledger.js";
@@ -51,6 +52,8 @@ export interface CreateAgentOptions {
   assetDir?: string;
   voice?: Voice;
   sampleRate?: number;
+  /** 输出画幅；不传按 9:16。 */
+  size?: Size;
   creditPricing?: CreditPricing;
   m1Demo?: boolean;
   renderScale?: number;
@@ -227,6 +230,7 @@ export function createAgentDeps(options: CreateAgentOptions = {}): AgentDeps {
     tools,
     assetDir,
     voice,
+    size: options.size,
     sampleRate,
     pcmCache: new Map<string, Int16Array>(),
     validatedSpecs: new Map<string, VideoSpec>(),

@@ -95,6 +95,15 @@ export interface CreateSpecDraftInput {
   voice?: Voice;
   sampleRate?: number;
   revision?: number;
+  /** 画幅；不传时 9:16。 */
+  size?: Size;
+}
+
+/** 画幅 → 物理尺寸（1080p 档）。 */
+export function sizeForRatio(ratio: "9:16" | "16:9"): Size {
+  return ratio === "16:9"
+    ? { width: 1920, height: 1080, fps: 30 }
+    : { width: 1080, height: 1920, fps: 30 };
 }
 
 export function createSpecDraft(input: CreateSpecDraftInput): SpecDraft {
@@ -102,7 +111,7 @@ export function createSpecDraft(input: CreateSpecDraftInput): SpecDraft {
     id: input.id,
     revision: input.revision ?? 1,
     title: input.title,
-    size: { ...DEFAULT_SIZE },
+    size: input.size ? { ...input.size } : { ...DEFAULT_SIZE },
     theme: structuredClone(DEFAULT_THEME),
     audio: structuredClone(DEFAULT_AUDIO),
     voice: input.voice ?? { ...DEFAULT_VOICE },

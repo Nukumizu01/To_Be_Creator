@@ -27,6 +27,7 @@ import {
 } from "./lib/chatPatch.js";
 import { callStructured } from "./llm/structured.js";
 import { makeLlmCallBudget } from "./budgets.js";
+import { sizeForRatio } from "./spec/draft.js";
 import type { VideoSpec } from "@video/spec";
 import { MockLedger, InsufficientCreditsError, type Ledger } from "./ledger/ledger.js";
 import {
@@ -1051,12 +1052,20 @@ export interface AgentServerOptions {
 /** 创建 HTTP 服务（不做 listen）；测试/脚本可注入 runtime、ledger 与存储。 */
 export function createAgentHttpServer(options: AgentServerOptions = {}) {
   const ledger = options.ledger ?? new MockLedger({ initialBalance: Number(process.env["AGENT_CREDITS"] ?? 10_000) });
+  const settings =
+    options.settings ?? {
+      ratio: "9:16" as const,
+      resolution: "1080p" as const,
+      fps: 30 as const,
+      voiceProfileId: "vp_firefly",
+    };
   const runtime =
     options.runtime ??
     createAgent({
       ledger: ledger as Ledger,
       m1Demo: M1_DEMO,
       renderScale: Number(process.env["AGENT_RENDER_SCALE"] ?? 1),
+      size: sizeForRatio(settings.ratio),
       tools: {
         tts: new RuntimeTtsTool(),
         align: new HttpAlignTool(),
@@ -1071,7 +1080,7 @@ export function createAgentHttpServer(options: AgentServerOptions = {}) {
     ledger,
     store: options.store ?? new ThreadStore(),
     jobs: options.jobs ?? openJobStore(process.env["WORKER_DB"]),
-    settings: options.settings ?? { ratio: "9:16", resolution: "1080p", fps: 30, voiceProfileId: "vp_firefly" },
+    settings,
     subscribers: new Map(),
   };
 
