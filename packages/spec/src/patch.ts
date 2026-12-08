@@ -252,9 +252,27 @@ function normalizeOp(raw: unknown, index: number): PatchOp {
  * 应用 patch。失败抛 SpecPatchError（路径/权限）或 SpecValidationError（结果不合法）。
  * 永远不会修改传入的 spec。
  */
-export function applyPatch(spec: VideoSpec, patch: SpecPatch): VideoSpec {
+export interface ApplyPatchOptions {
+  /**
+   * 乐观并发：调用方基于哪个 revision 生成 patch。
+   * 不匹配直接拒绝，不静默覆盖别人的修改。
+   */
+  expectRevision?: number;
+}
+
+export function applyPatch(
+  spec: VideoSpec,
+  patch: SpecPatch,
+  options: ApplyPatchOptions = {},
+): VideoSpec {
   if (!Array.isArray(patch)) {
     throw new SpecPatchError("PATCH_NOT_AN_ARRAY", "patch 必须是数组");
+  }
+  if (options.expectRevision !== undefined && options.expectRevision !== spec.revision) {
+    throw new SpecPatchError(
+      "PATCH_REVISION_CONFLICT",
+      `revision 冲突：期望 ${options.expectRevision}，实际 ${spec.revision}`,
+    );
   }
 
   const draft = structuredClone(spec) as VideoSpec;
@@ -287,6 +305,8 @@ export function applyPatch(spec: VideoSpec, patch: SpecPatch): VideoSpec {
     chapter.shots = resolved.shots;
   });
 
+  /* 每次成功 patch 产生新 revision；派生量已重算。 */
+  draft.revision = spec.revision + 1;
   return parseSpec(draft);
 }
 

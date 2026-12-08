@@ -304,3 +304,30 @@ test("patch：0.3 → 0.4 migrate 后仍可 patch scene 与元数据", () => {
   assert.equal(patched.chapters[0]!.shots[0]!.intent, "迁移后补 scene");
   assert.equal(validateSpec(patched).length, 0);
 });
+
+test("patch revision：成功一次 +1，expectRevision 匹配才写入", () => {
+  const spec = baseSpec();
+  const before = spec.revision;
+  const patched = applyPatch(
+    spec,
+    [{ op: "replace", path: "title", value: "新标题" }],
+    { expectRevision: before },
+  );
+  assert.equal(patched.revision, before + 1);
+  assert.equal(patched.title, "新标题");
+  assert.equal(spec.revision, before, "原 spec 不被修改");
+});
+
+test("patch revision 冲突：不匹配直接拒绝", () => {
+  const spec = baseSpec();
+  assert.throws(
+    () =>
+      applyPatch(
+        spec,
+        [{ op: "replace", path: "title", value: "x" }],
+        { expectRevision: spec.revision + 1 },
+      ),
+    (error: unknown) =>
+      error instanceof SpecPatchError && error.code === "PATCH_REVISION_CONFLICT",
+  );
+});
