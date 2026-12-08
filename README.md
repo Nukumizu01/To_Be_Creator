@@ -190,6 +190,7 @@ pnpm e2e:m1
 | `WORKER_DB` | `<repo>/.data/worker/jobs.db` | API 与 worker 共用的 job 表；默认锚定仓库根，不随 cwd 漂移 |
 | `WORKER_JOB_TIMEOUT_MS` | `900000` | 单次渲染硬超时；到点 kill 后重试 |
 | `WORKER_POLL_MS` | `1000` | 空队列轮询间隔 |
+| `WORKER_SHOT_CACHE` | `<cwd>/.data/render-cache/shots` | 跨 job 共享的逐镜缓存；改一镜只重渲该镜 |
 | `WORKER_CALLBACK_TOKEN` | `m1-local-worker` | worker → API 回调令牌 |
 | `API_BASE_URL` | `http://127.0.0.1:8788` | worker 回调地址 |
 

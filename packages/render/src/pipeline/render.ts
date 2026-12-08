@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   makeCancelSignal,
@@ -91,6 +91,49 @@ export function shotCacheKey(props: Props, shot: ShotProps, publicDigest?: strin
     ...(publicDigest ? { publicDigest } : {}),
     shot,
   });
+}
+
+/** 跨 job 共享的镜头缓存文件名：shotId + 内容哈希前 12 位。 */
+export function shotCacheName(shotId: string, key: string): string {
+  return `${shotId}-${key.slice(0, 12)}.mp4`;
+}
+
+export function shotCachePath(cacheDir: string, shotId: string, key: string): string {
+  return path.join(cacheDir, shotCacheName(shotId, key));
+}
+
+/**
+ * 从共享镜头缓存复制到当前 job 的 shots 目录。
+ * 只做文件复制，命中时不再进 Remotion；返回是否命中。
+ */
+export function reuseShotCache(
+  cacheDir: string | undefined,
+  output: string,
+  shotId: string,
+  key: string,
+): boolean {
+  if (!cacheDir) return false;
+  const cached = shotCachePath(cacheDir, shotId, key);
+  if (!pathExists(cached)) return false;
+  mkdirSync(path.dirname(output), { recursive: true });
+  copyFileSync(cached, output);
+  return true;
+}
+
+/** 镜头渲染完成后写回共享缓存；先写 tmp 再 rename，避免半截文件被复用。 */
+export function storeShotCache(
+  cacheDir: string | undefined,
+  source: string,
+  shotId: string,
+  key: string,
+): void {
+  if (!cacheDir) return;
+  mkdirSync(cacheDir, { recursive: true });
+  const target = shotCachePath(cacheDir, shotId, key);
+  if (pathExists(target)) return;
+  const tmp = `${target}.tmp`;
+  copyFileSync(source, tmp);
+  renameSync(tmp, target);
 }
 
 export async function renderShotFile(options: {
@@ -200,6 +243,8 @@ export async function renderChapter(options: {
   label: string;
   publicDir: string;
   force?: boolean;
+  /** 跨 job 共享的镜头缓存目录；缺省只复用当前 outDir。 */
+  shotCacheDir?: string;
   log?: (message: string) => void;
   /** 外部取消 / 超时；中止后删除未完成章产物，已完成的镜头缓存保留。 */
   signal?: AbortSignal;
@@ -232,17 +277,23 @@ export async function renderChapter(options: {
         fromCache += 1;
         continue;
       }
-      results.push(
-        await renderShotFile({
-          serveUrl,
-          publicDir,
-          props,
-          shot,
-          output: file,
-          log: options.log,
-          ...(signal ? { signal } : {}),
-        }),
-      );
+      if (!options.force && reuseShotCache(options.shotCacheDir, file, shot.id, key)) {
+        log(`  ${shot.id} 命中跨任务缓存`);
+        results.push({ id: shot.id, file, frames: shot.durationInFrames, ms: 0, cached: true, key });
+        fromCache += 1;
+        continue;
+      }
+      const rendered = await renderShotFile({
+        serveUrl,
+        publicDir,
+        props,
+        shot,
+        output: file,
+        log: options.log,
+        ...(signal ? { signal } : {}),
+      });
+      storeShotCache(options.shotCacheDir, rendered.file, shot.id, key);
+      results.push(rendered);
     }
 
     throwIfAborted(signal, { stage: `${stage}:before-concat` });

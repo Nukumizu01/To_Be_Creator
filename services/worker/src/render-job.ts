@@ -17,6 +17,8 @@ export interface RenderJobOptions {
   cacheDir?: string;
   /** 与 Agent 共享的资产库目录；缺省读 AGENT_ASSET_DIR。 */
   assetDir?: string;
+  /** 跨 job 共享的镜头缓存；缺省读 WORKER_SHOT_CACHE。 */
+  shotCacheDir?: string;
   log?: (message: string) => void;
   onProgress?: (status: "rendering" | "encoding", progress: number) => void;
 }
@@ -97,6 +99,10 @@ export async function renderJob(
     name: `job-${job.id}`,
     chapters: [props],
     outDir: renderDir,
+    shotCacheDir:
+      options.shotCacheDir ??
+      process.env["WORKER_SHOT_CACHE"] ??
+      path.join(process.cwd(), ".data", "render-cache", "shots"),
     ...(options.cacheDir ? { cacheDir: path.resolve(options.cacheDir) } : {}),
     publicDir,
     log,

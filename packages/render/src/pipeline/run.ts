@@ -25,6 +25,8 @@ export interface RunOptions {
   chapters: Props[];
   outDir: string;
   cacheDir?: string;
+  /** 跨 job 共享的镜头缓存目录。 */
+  shotCacheDir?: string;
   publicDir?: string;
   force?: boolean;
   freshBundle?: boolean;
@@ -103,6 +105,7 @@ export async function runProject(options: RunOptions): Promise<RunResult> {
         label,
         publicDir,
         force: options.force,
+        ...(options.shotCacheDir ? { shotCacheDir: options.shotCacheDir } : {}),
         log,
         ...(signal ? { signal } : {}),
       }),

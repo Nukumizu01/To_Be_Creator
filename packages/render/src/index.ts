@@ -27,6 +27,10 @@ export {
   renderShotStill,
   renderChapter,
   shotCacheKey,
+  shotCacheName,
+  shotCachePath,
+  reuseShotCache,
+  storeShotCache,
   SHOT_RENDER_VERSION,
   CONCURRENCY,
 } from "./pipeline/render";
