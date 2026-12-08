@@ -5,7 +5,7 @@
  */
 
 import { openJobStore, type JobStatus } from "./jobs.js";
-import { renderJob } from "./render-job.js";
+import { renderChapteredJob } from "./chapter-jobs.js";
 
 const id = process.argv[2];
 if (!id) {
@@ -25,7 +25,7 @@ if (job.status !== "rendering" && job.status !== "encoding") {
 }
 
 try {
-  const result = await renderJob(job, {
+  const result = await renderChapteredJob(job, {
     outRoot: process.env["WORKER_OUT_ROOT"] ?? undefined,
     cacheDir: process.env["WORKER_RENDER_CACHE"] ?? undefined,
     log: (message) => console.error(message),

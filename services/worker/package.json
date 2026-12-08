@@ -14,7 +14,7 @@
     "worker": "tsx src/worker.ts",
     "render:job": "tsx src/render-child.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/jobs.test.ts test/assets.test.ts",
+    "test": "tsx --test test/jobs.test.ts test/assets.test.ts test/chapter-jobs.test.ts",
     "clean": "node -e \"require('node:fs').rmSync('.data',{recursive:true,force:true})\""
   },
   "dependencies": {
