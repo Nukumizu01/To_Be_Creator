@@ -233,3 +233,14 @@ export {
 } from "./tools/index.js";
 
 export { fixStillIssues } from "./lib/stillFixer.js";
+export {
+  runBatch,
+  type BatchExecuteContext,
+  type BatchExecuteResult,
+  type BatchItem,
+  type BatchItemResult,
+  type BatchItemStatus,
+  type BatchOptions,
+  type BatchProgress,
+  type BatchRunResult,
+} from "./lib/batch.js";
