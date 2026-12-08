@@ -158,6 +158,9 @@ importers:
       '@remotion/renderer':
         specifier: 4.0.547
         version: 4.0.547(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@video/style':
+        specifier: workspace:*
+        version: link:../style
       '@video/tts':
         specifier: workspace:*
         version: link:../tts
