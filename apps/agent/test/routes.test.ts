@@ -6,14 +6,18 @@ import {
   afterConcat,
   afterConfirmBrief,
   afterConfirmOutline,
+  afterDiscuss,
   afterIntake,
   afterOutline,
   afterResolve,
+  afterRender,
+  afterScenes,
   afterScript,
   afterShots,
   afterSplit,
   afterSynth,
   afterValidate,
+  wantsToStart,
   type AgentStateType,
   type SpecDraft,
 } from "../src/index.js";
@@ -21,6 +25,12 @@ import {
 function state(patch: Partial<AgentStateType>): AgentStateType {
   return {
     userInput: "",
+    discussion: [],
+    directives: [],
+    discussRounds: 0,
+    startRequested: null,
+    intakeReply: null,
+    scriptPreview: null,
     briefDraft: null,
     briefQuestions: [],
     briefUnresolved: [],
@@ -47,6 +57,13 @@ function state(patch: Partial<AgentStateType>): AgentStateType {
     segmentCount: 0,
     wordCount: 0,
     shotCount: 0,
+    renderJobId: null,
+    renderMp4: null,
+    renderTimeline: [],
+    renderStatus: "idle",
+    verifyIssues: [],
+    verifyScore: null,
+    m1Substitutions: [],
     budget: { renders: 0, fixes: 0, turns: 0, ttsCalls: 0, llmCalls: 0 },
     intakeAttempts: 0,
     lastResumeKey: null,
@@ -75,10 +92,49 @@ const outline = {
 test("abort 一律去 END", () => {
   const aborted = state({ abortReason: "X" });
   assert.equal(afterIntake(aborted), END);
+  assert.equal(afterDiscuss(aborted), END);
   assert.equal(afterConfirmBrief(aborted), END);
   assert.equal(afterOutline(aborted), END);
   assert.equal(afterConfirmOutline(aborted), END);
   assert.equal(afterScript(aborted), END);
+});
+
+test("首轮需求先进讨论，只有明确说开始才先出文稿", () => {
+  const draft = { topic: "雨夜的车站", durationSec: 60, tone: "安静", audience: "普通观众" };
+  assert.equal(afterIntake(state({ userInput: "雨夜的车站", briefDraft: draft })), "discuss");
+  assert.equal(
+    afterIntake(state({ userInput: "雨夜的车站，直接开始生成", briefDraft: draft })),
+    "previewScript",
+  );
+  assert.equal(
+    afterIntake(
+      state({
+        userInput: "雨夜的车站",
+        discussion: [{ role: "me", text: "不用问了，开始吧" }],
+        briefDraft: draft,
+      }),
+    ),
+    "previewScript",
+  );
+  assert.equal(wantsToStart(state({ userInput: "先讨论一下" })), false);
+  // 首条消息说过「直接开始生成」，后续讨论里改主意时不能继续跳过讨论。
+  assert.equal(
+    afterIntake(
+      state({
+        userInput: "雨夜的车站，直接开始生成",
+        discussion: [{ role: "me", text: "先等等，主题改成白天" }],
+        briefDraft: draft,
+      }),
+    ),
+    "discuss",
+  );
+});
+
+test("讨论回复：同意开始先出文稿，继续讨论回 intake", () => {
+  const draft = { topic: "雨夜的车站", durationSec: 60, tone: "安静", audience: "普通观众" };
+  assert.equal(afterDiscuss(state({ briefDraft: draft, startRequested: true })), "previewScript");
+  assert.equal(afterDiscuss(state({ briefDraft: draft, startRequested: false })), "intake");
+  assert.equal(afterDiscuss(state({ briefDraft: draft })), "intake");
 });
 
 test("brief 批准去 outline，拒绝回 confirmBrief", () => {
@@ -123,7 +179,10 @@ test("中段顺序：script → split → synth → concat → align → shots �
   assert.equal(afterSynth(state({ specDraft: draft })), "concat");
   assert.equal(afterConcat(state({ specDraft: draft })), "align");
   assert.equal(afterAlign(state({ specDraft: draft })), "shots");
-  assert.equal(afterShots(state({ specDraft: draft })), "resolve");
+  assert.equal(afterShots(state({ specDraft: draft })), "scenes");
+  assert.equal(afterScenes(state({ specDraft: draft })), "resolve");
   assert.equal(afterResolve(state({ specDraft: draft })), "validate");
   assert.equal(afterValidate(state({ specDraft: draft })), END);
+  assert.equal(afterValidate(state({ specDraft: draft, specId: "sp_abcdef" })), "render");
+  assert.equal(afterRender(state({ specId: "sp_abcdef", renderMp4: "final.mp4" })), END);
 });

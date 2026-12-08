@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { spokenText } from "@video/spec";
+
 import {
   MAX_SPOKEN_CHARS,
   PAUSE_TABLE,
   assertLosslessSplit,
+  isSoftSplit,
   splitText,
 } from "../src/index.js";
 
@@ -38,19 +41,40 @@ test("无损切句：引号 / 省略号 / 英文混排 / emoji / 空白", () => 
   }
 });
 
-test("标点断句：每个标点留在段尾，停顿逐标点命中表", () => {
+test("句末断句：只在 。！？ 断，句内标点留在段内", () => {
   const segments = splitText("甲。乙！丙？丁；戊：己，庚、辛");
   assert.deepEqual(
     segments.map((segment) => segment.text),
-    ["甲。", "乙！", "丙？", "丁；", "戊：", "己，", "庚、", "辛"],
+    ["甲。", "乙！", "丙？", "丁；戊：己，庚、辛"],
   );
   assert.deepEqual(
     segments.map((segment) => segment.pauseKind),
-    ["。", "！", "？", "；", "：", "，", "、", "none"],
+    ["。", "！", "？", "、"],
   );
   assert.deepEqual(
     segments.map((segment) => segment.pauseAfterMs),
-    [600, 600, 450, 350, 200, 180, 150, 0],
+    [600, 600, 450, 0],
+  );
+});
+
+test("短句不按逗号切：整句交给模型处理句内停顿", () => {
+  const segments = splitText(
+    "很多人以为，效率是把时间塞满。其实，真正拉开差距的，是你敢不敢停下来。",
+  );
+  assert.deepEqual(
+    segments.map((segment) => segment.text),
+    [
+      "很多人以为，效率是把时间塞满。",
+      "其实，真正拉开差距的，是你敢不敢停下来。",
+    ],
+  );
+  assert.deepEqual(
+    segments.map((segment) => segment.pauseKind),
+    ["。", "。"],
+  );
+  assert.deepEqual(
+    segments.map((segment) => segment.pauseAfterMs),
+    [600, 0],
   );
 });
 
@@ -107,7 +131,7 @@ test("32 字硬上限：恰好 32 不断，33 断成 32+1，64 断成 32+32，65
   );
 });
 
-test("32 字后紧跟标点：标点留在前段，并采用该标点的停顿", () => {
+test("32 字后紧跟标点：在句内标点软切，外部停顿 0", () => {
   const segments = splitText(`${"字".repeat(32)}，后面`);
   assert.deepEqual(
     segments.map((segment) => segment.text),
@@ -117,8 +141,30 @@ test("32 字后紧跟标点：标点留在前段，并采用该标点的停顿",
     segments.map((segment) => segment.pauseKind),
     ["，", "none"],
   );
-  assert.equal(segments[0]!.pauseAfterMs, 180);
-  assert.equal(segments[1]!.pauseAfterMs, 0);
+  assert.deepEqual(
+    segments.map((segment) => segment.pauseAfterMs),
+    [0, 0],
+  );
+  assert.equal(isSoftSplit(segments[0]!), true);
+});
+
+test("超过 32 字的长句：在逗号处软切，段内不超过 32 字", () => {
+  const text =
+    "这是前半句大约有二十个字需要慢慢说，这是后半句也有二十个字需要慢慢说。";
+  const segments = splitText(text);
+
+  assert.equal(segments.map((segment) => segment.text).join(""), text);
+  assert.ok(segments.length >= 2);
+  for (const segment of segments) {
+    assert.ok(
+      spokenText(segment.text).length <= MAX_SPOKEN_CHARS,
+      `段超 32 字：${segment.text}`,
+    );
+  }
+  const soft = segments[0]!;
+  assert.ok(soft.text.endsWith("，"));
+  assert.equal(soft.pauseAfterMs, 0);
+  assert.equal(isSoftSplit(soft), true);
 });
 
 test("单字句 / 空输入 / 纯标点 / 纯空白", () => {
@@ -156,19 +202,19 @@ test("连续标点 + 右引号归并到一个断点", () => {
   assert.equal(run.length, 1);
   assert.equal(run[0]!.pauseKind, "！");
 
-  // 冒号本身也是断点（200ms），所以「说：」与后面的引语分开。
+  // 冒号是句内标点，不再单独切段；整句交给模型处理「说：」的停顿。
   const quoted = splitText("他说：「走。」然后");
   assert.deepEqual(
     quoted.map((segment) => segment.text),
-    ["他说：", "「走。」", "然后"],
+    ["他说：「走。」", "然后"],
   );
   assert.deepEqual(
     quoted.map((segment) => segment.pauseKind),
-    ["：", "。", "none"],
+    ["。", "none"],
   );
   assert.deepEqual(
     quoted.map((segment) => segment.pauseAfterMs),
-    [200, 600, 0],
+    [600, 0],
   );
 
   const nested = splitText("（示例。）继续");
@@ -198,6 +244,15 @@ test("省略号不参与断句（表里没有），英文标点也不误伤", ()
     mixed.map((segment) => segment.pauseKind),
     ["。", "none"],
   );
+});
+
+test("段首空白挂到前一段：TTS 请求不以换行开头", () => {
+  const segments = splitText("第一句。\n第二句。");
+  assert.deepEqual(
+    segments.map((segment) => segment.text),
+    ["第一句。\n", "第二句。"],
+  );
+  assert.equal(segments.map((segment) => segment.text).join(""), "第一句。\n第二句。");
 });
 
 test("末段 pause=0，但 pauseKind 保留原句信息", () => {

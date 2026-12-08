@@ -1,0 +1,384 @@
+{
+  "schemaVersion": "storyboard@1",
+  "blockManifestVersion": "1.0.0",
+  "chapterId": "ch01",
+  "fps": 30,
+  "size": {
+    "width": 1080,
+    "height": 1920
+  },
+  "durationInFrames": 1800,
+  "propsHash": "7fd333ad75de684aa77c8d75873899b7aa73427012e7a25596b8e816d77f901a",
+  "shots": [
+    {
+      "shotId": "sh01",
+      "block": "hero-statement",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh01-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh01-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh01-f0128.png"
+        }
+      ],
+      "anchorPct": 19.44,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l03"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh02",
+      "block": "split-compare",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh02-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh02-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh02-f0128.png"
+        }
+      ],
+      "anchorPct": 21.73,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l01"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh03",
+      "block": "stat-slam",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh03-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh03-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh03-f0128.png"
+        }
+      ],
+      "anchorPct": 28.82,
+      "anchorPath": "chart",
+      "anchorLayers": [
+        "l01"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh04",
+      "block": "data-chart",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh04-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh04-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh04-f0128.png"
+        }
+      ],
+      "anchorPct": 48.03,
+      "anchorPath": "chart",
+      "anchorLayers": [
+        "l02"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh05",
+      "block": "hero-statement",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh05-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh05-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh05-f0128.png"
+        }
+      ],
+      "anchorPct": 19.44,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l03"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh06",
+      "block": "list-reveal",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh06-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh06-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh06-f0128.png"
+        }
+      ],
+      "anchorPct": 20.15,
+      "anchorPath": "group",
+      "anchorLayers": [
+        "l02",
+        "l03",
+        "l04",
+        "l06",
+        "l08"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh07",
+      "block": "title-card",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh07-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh07-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh07-f0128.png"
+        }
+      ],
+      "anchorPct": 20.13,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l01"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh08",
+      "block": "split-compare",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh08-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh08-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh08-f0128.png"
+        }
+      ],
+      "anchorPct": 21.73,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l01"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh09",
+      "block": "list-reveal",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh09-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh09-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh09-f0128.png"
+        }
+      ],
+      "anchorPct": 20.15,
+      "anchorPath": "group",
+      "anchorLayers": [
+        "l02",
+        "l03",
+        "l04",
+        "l06",
+        "l08"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh10",
+      "block": "hero-statement",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh10-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh10-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh10-f0128.png"
+        }
+      ],
+      "anchorPct": 19.44,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l03"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh11",
+      "block": "hero-statement",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh11-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh11-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh11-f0128.png"
+        }
+      ],
+      "anchorPct": 19.44,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l03"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    },
+    {
+      "shotId": "sh12",
+      "block": "title-card",
+      "durationInFrames": 150,
+      "stills": [
+        {
+          "fraction": 0.1,
+          "frame": 15,
+          "file": "out/kit/storyboard/stills/sh12-f0015.png"
+        },
+        {
+          "fraction": 0.5,
+          "frame": 75,
+          "file": "out/kit/storyboard/stills/sh12-f0075.png"
+        },
+        {
+          "fraction": 0.85,
+          "frame": 128,
+          "file": "out/kit/storyboard/stills/sh12-f0128.png"
+        }
+      ],
+      "anchorPct": 20.13,
+      "anchorPath": "single",
+      "anchorLayers": [
+        "l01"
+      ],
+      "errors": [],
+      "warnings": [],
+      "pass": true
+    }
+  ],
+  "pass": true,
+  "acceptedWithWarnings": []
+}

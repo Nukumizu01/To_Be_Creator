@@ -161,6 +161,30 @@ test("自定义停顿表：只改表就改拼接结果", () => {
   assert.equal(result.segments[0]!.pauseSamples, roundDiv(181 * SAMPLE_RATE, 1000));
 });
 
+test("显式 pauseAfterMs 覆盖停顿表：软切 0ms，不再加表值", () => {
+  const result = concatSegments(
+    [
+      { text: "甲，", pauseKind: "，", pauseAfterMs: 0, samples: pcmOf(100, 1) },
+      { text: "乙。", pauseKind: "。", samples: pcmOf(100, 2) },
+    ],
+    { sampleRate: SAMPLE_RATE },
+  );
+
+  assert.equal(result.segments[0]!.pauseAfterMs, 0);
+  assert.equal(result.segments[0]!.pauseSamples, 0);
+  assert.equal(result.segments[1]!.startSample, 100);
+  assert.equal(result.durationSamples, 200);
+
+  assert.throws(
+    () =>
+      concatSegments(
+        [{ text: "甲，", pauseKind: "，", pauseAfterMs: -1, samples: pcmOf(10, 1) }],
+        { sampleRate: SAMPLE_RATE },
+      ),
+    /pauseAfterMs/,
+  );
+});
+
 test("空输入：空账本、空 PCM", () => {
   const result = concatSegments([], { sampleRate: SAMPLE_RATE });
   assert.deepEqual(result.segments, []);

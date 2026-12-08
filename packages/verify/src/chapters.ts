@@ -3,6 +3,8 @@
  * 任何 Issue 都带 chapterId，长视频的 issue 才能被「只改一章」的修复流程消费。
  */
 
+import type { VideoSpec } from "@video/spec";
+
 import type { Chapter, Shot } from "./types";
 import type { CutPoint } from "./shots";
 
@@ -30,6 +32,56 @@ export function buildShots(cuts: readonly CutPoint[], options: ShotBuildOptions)
     });
   }
   return shots;
+}
+
+/**
+ * 有 timed Spec 时，镜头边界以 Spec 为准。
+ *
+ * 像素切镜只适合外部参考片/无 Spec 的场景；对自己的成片再用像素反推，
+ * 会把“两个暗色镜头切点不明显”误判成一个长镜，进而逼生成侧加 flash 骗机检。
+ * 这里把投影层 `startFrame / durationInFrames` 直接换成毫秒窗口。
+ */
+export function buildShotsFromSpec(spec: VideoSpec): { shots: Shot[]; chapters: Chapter[] } {
+  const fps = Math.max(1, spec.size.fps);
+  const shots: Shot[] = [];
+  const byChapter = new Map<string, Chapter>();
+  /** 章内 startFrame 从 0 开始；成片是章节串接，评审要用绝对帧。 */
+  let chapterOffsetFrames = 0;
+
+  for (const chapter of spec.chapters) {
+    const ordered = [...chapter.shots].sort((left, right) => left.startFrame - right.startFrame);
+    for (const shot of ordered) {
+      const absoluteStart = chapterOffsetFrames + shot.startFrame;
+      const startMs = Math.max(0, Math.round((absoluteStart * 1000) / fps));
+      const endMs = Math.max(
+        startMs + 1,
+        Math.round(((absoluteStart + shot.durationInFrames) * 1000) / fps),
+      );
+      shots.push({
+        id: shot.id,
+        chapterId: chapter.id,
+        startMs,
+        endMs,
+        durationMs: endMs - startMs,
+      });
+    }
+    const first = shots.find((shot) => shot.chapterId === chapter.id);
+    const last = [...shots].reverse().find((shot) => shot.chapterId === chapter.id);
+    if (first && last) {
+      byChapter.set(chapter.id, {
+        id: chapter.id,
+        startMs: first.startMs,
+        endMs: last.endMs,
+        shotIds: shots.filter((shot) => shot.chapterId === chapter.id).map((shot) => shot.id),
+      });
+    }
+    chapterOffsetFrames += ordered.reduce((sum, shot) => sum + shot.durationInFrames, 0);
+  }
+
+  return {
+    shots,
+    chapters: [...byChapter.values()].sort((left, right) => left.startMs - right.startMs),
+  };
 }
 
 export function chapterIdAt(timeMs: number, chapterMs = 90_000): string {

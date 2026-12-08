@@ -11,12 +11,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/*.test.ts",
     "test:with-spec": "pnpm --filter @video/spec build && pnpm test",
+    "gen:storyboard": "tsx scripts/gen-storyboard.ts",
     "check:tokens": "node scripts/check-tokens.mjs",
     "check:copy": "node scripts/check-copy.mjs",
     "check:contract": "pnpm --filter @video/spec build && tsc -p test/tsconfig.contracts.json",
     "check": "node scripts/check-tokens.mjs && node scripts/check-copy.mjs && pnpm check:contract"
   },
   "dependencies": {
+    "@remotion/player": "4.0.547",
     "@video/render": "workspace:*",
     "react": "19.2.0",
     "react-dom": "19.2.0"

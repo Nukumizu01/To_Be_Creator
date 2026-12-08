@@ -72,6 +72,7 @@ export function createConfirmOutlineNode() {
         outlineApproved: true,
         outlineEdits: resume.edits ?? null,
         lastResumeKey: resume.idempotencyKey,
+        ...(resume.notes ? { directives: resume.notes } : {}),
         budget: { ...state.budget, turns },
       };
     }
@@ -81,6 +82,7 @@ export function createConfirmOutlineNode() {
       outlineEdits: ensureOutlineRegenerationPatch(resume.edits),
       outlineRejections: state.outlineRejections + 1,
       lastResumeKey: resume.idempotencyKey,
+      ...(resume.notes ? { directives: resume.notes } : {}),
       budget: { ...state.budget, turns },
     };
   };

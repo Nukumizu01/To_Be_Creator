@@ -24,6 +24,14 @@ const briefInterrupt: AgentInterrupt = {
   questions: [QUESTION_BANK.tone, QUESTION_BANK.audience],
 };
 
+const discussInterrupt: AgentInterrupt = {
+  kind: "discuss",
+  message: "我先复述一下理解……",
+  questions: [QUESTION_BANK.tone],
+  ready: false,
+  round: 1,
+};
+
 const outlineInterrupt: AgentInterrupt = {
   kind: "confirm_outline",
   outline: OUTLINE,
@@ -32,8 +40,8 @@ const outlineInterrupt: AgentInterrupt = {
 
 const renderInterrupt: AgentInterrupt = { kind: "await_render", jobId: "job_01", progress: 0.35 };
 
-test("三个 interrupt 载荷都能通过后端严格校验", () => {
-  for (const payload of [briefInterrupt, outlineInterrupt, renderInterrupt]) {
+test("四个 interrupt 载荷都能通过后端严格校验", () => {
+  for (const payload of [discussInterrupt, briefInterrupt, outlineInterrupt, renderInterrupt]) {
     const parsed = AgentInterruptSchema.parse(payload);
     assert.equal(parsed.kind, payload.kind);
   }
@@ -55,6 +63,12 @@ test("interrupt 拒绝越界 progress 与多余字段（strictObject）", () => 
 });
 
 test("brief / outline resume 与后端一致（含 idempotencyKey）", () => {
+  const discussResume: Resume = {
+    kind: "discuss",
+    text: "开始生成",
+    start: true,
+    idempotencyKey: "k_discuss_1",
+  };
   const briefResume: Resume = {
     kind: "brief",
     approved: true,
@@ -69,6 +83,7 @@ test("brief / outline resume 与后端一致（含 idempotencyKey）", () => {
   };
   assert.equal(ResumeSchema.parse(briefResume).kind, "brief");
   assert.equal(ResumeSchema.parse(outlineResume).kind, "outline");
+  assert.equal(ResumeSchema.parse(discussResume).kind, "discuss");
 
   // 缺 idempotencyKey / 空串都必须被拒
   assert.throws(() => ResumeSchema.parse({ kind: "brief", approved: true }));

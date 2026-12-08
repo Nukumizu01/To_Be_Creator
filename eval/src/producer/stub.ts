@@ -258,7 +258,7 @@ export function produceStub(caseItem: GoldenCase): ProducedArtifact {
 
   const palette = PALETTE[caseItem.domain];
   const draft = {
-    schemaVersion: "0.3.0",
+    schemaVersion: "0.4.0",
     id: `sp_${sha256(`stub-spec:${caseItem.id}`).slice(0, 12)}`,
     revision: 1,
     status: "timed",
@@ -273,7 +273,7 @@ export function produceStub(caseItem: GoldenCase): ProducedArtifact {
         placement: "outro",
         opacity: 0.9,
       },
-      caption: { maxCharsPerLine: 12, maxLines: 2, safeBottomPx: 240, style: "brand" },
+      caption: { maxCharsPerLine: 12, maxLines: 1, safeBottomPx: 240, style: "brand" },
       motion: "subtle",
     },
     audio: { bgm: null, targetLufs: -14 },

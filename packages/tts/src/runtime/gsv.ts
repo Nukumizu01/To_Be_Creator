@@ -51,6 +51,7 @@ export interface GsvSynthResult {
   readonly level: GsvRetryStep["level"];
   readonly levelName: GsvRetryStep["name"];
   readonly repetitionSuspected: boolean;
+  readonly truncationSuspected: boolean;
   readonly attempts: readonly GsvAttemptRecord[];
   readonly httpCalls: number;
   readonly elapsedMs: number;
@@ -72,6 +73,8 @@ export interface GsvClientOptions {
   readonly maxLevel?: GsvRetryStep["level"];
   /** 四级都判定重复时是否仍接受最后一条（默认 false，宁可报错）。 */
   readonly acceptRepetition?: boolean;
+  /** 判定过短时是否仍接受（默认 false；测试可用合成短音开）。 */
+  readonly acceptTruncation?: boolean;
   /** 测试时钟。 */
   readonly now?: () => number;
 }
@@ -107,7 +110,8 @@ export interface RepetitionVerdict {
  * 为什么不用 ASR：TTS runtime 不加载对齐模型（显存留给合成）。
  * 两个信号足够触发**重试**（不是直接判死）：
  * 1. 时长远超「字数 × 350ms + 1.2s」的 1.5 倍；
- * 2. 段内出现 ≥600ms 静音（cut0 下段内不应有停顿，通常是复读造成的大间隙）。
+ * 2. 段内出现 ≥600ms 静音（仅当文本里没有 `，、：；…` 这类句内停顿标点；
+ *    整句合成时，逗号后的长停顿是合法的，不能当复读）。
  */
 export function detectRepetition(
   pcm: Int16Array,
@@ -115,6 +119,7 @@ export function detectRepetition(
   text: string,
 ): RepetitionVerdict {
   const spokenChars = spokenText(text).length;
+  const hasPausePunctuation = /[，、：；…]/.test(text);
   const expectedMaxSamples = roundDiv(
     (spokenChars * REPETITION_MAX_MS_PER_SPOKEN_CHAR + REPETITION_BASE_MS) * sampleRate,
     1000,
@@ -165,7 +170,7 @@ export function detectRepetition(
     }
 
     // 整条都是静音：交给 empty 检查，不在这里报“重复”。
-    if (soundFrames > 0) {
+    if (soundFrames > 0 && !hasPausePunctuation) {
       const minGapSamples = roundDiv(REPETITION_MIN_INTERNAL_GAP_MS * sampleRate, 1000);
       if (maxInternalGapSamples >= minGapSamples) {
         reasons.push(`段内出现 ${maxInternalGapSamples} 样本静音（阈值 ${minGapSamples}）`);
@@ -184,6 +189,54 @@ export function detectRepetition(
 }
 
 /* ------------------------------------------------------------------ *
+ * 截断检测（吞字 / 提前结束）
+ * ------------------------------------------------------------------ */
+
+/** 正常中文口播的下限：约 90ms/字，再加 250ms 起音。 */
+export const TRUNCATION_MIN_MS_PER_SPOKEN_CHAR = 90;
+export const TRUNCATION_BASE_MS = 250;
+/** 时长 < 预期下限的 1/2 判截断。 */
+export const TRUNCATION_RATIO_NUM = 1;
+export const TRUNCATION_RATIO_DEN = 2;
+/** 太短的语气词（嗯/啊）不判截断，避免误伤。 */
+export const TRUNCATION_MIN_SPOKEN_CHARS = 4;
+
+export interface TruncationVerdict {
+  readonly suspected: boolean;
+  readonly durationSamples: number;
+  readonly expectedMinSamples: number;
+  readonly spokenChars: number;
+}
+
+/**
+ * 判断音频是否明显短于文本下限。
+ *
+ * 真实案例：同一句 16 字，seed=20261129 只生成了 520ms，
+ * seed=1/2 是 4.0–4.3s。没有这个检查，吞字会被当成正常音频写进整轨。
+ */
+export function detectTruncation(
+  pcm: Int16Array,
+  sampleRate: number,
+  text: string,
+): TruncationVerdict {
+  const spokenChars = spokenText(text).length;
+  const expectedMinSamples = roundDiv(
+    (spokenChars * TRUNCATION_MIN_MS_PER_SPOKEN_CHAR + TRUNCATION_BASE_MS) * sampleRate,
+    1000,
+  );
+  const suspected =
+    spokenChars >= TRUNCATION_MIN_SPOKEN_CHARS &&
+    pcm.length * TRUNCATION_RATIO_DEN < expectedMinSamples * TRUNCATION_RATIO_NUM;
+
+  return {
+    suspected,
+    durationSamples: pcm.length,
+    expectedMinSamples,
+    spokenChars,
+  };
+}
+
+/* ------------------------------------------------------------------ *
  * 句内再切（第 3 级）
  * ------------------------------------------------------------------ */
 
@@ -191,7 +244,7 @@ export function detectRepetition(
 export const RESPLIT_MAX_SPOKEN_CHARS = 16;
 
 /**
- * 第 3 级用：按标点切成 ≤16 字的块。
+ * 第 3 级用：先把句子按句内标点摊开，再合并到 ≤16 字。
  * 原文没有标点时按 code point 对半切，**不劈开代理对**。
  */
 export function splitForRetry(
@@ -202,18 +255,22 @@ export function splitForRetry(
     throw new RangeError(`maxSpokenChars 必须是正整数，实际 ${String(maxSpokenChars)}`);
   }
 
-  const pieces = splitText(text);
+  const pieces = splitText(text).flatMap((piece) => {
+    if (spokenText(piece.text).length <= maxSpokenChars) return [piece.text];
+    const chunks = piece.text.split(/(?<=[，、：；])/u).filter((chunk) => chunk.length > 0);
+    return chunks.length > 1 ? chunks : [piece.text];
+  });
   const merged: string[] = [];
   let current = "";
   for (const piece of pieces) {
     if (
       current.length > 0 &&
-      spokenText(current + piece.text).length > maxSpokenChars
+      spokenText(current + piece).length > maxSpokenChars
     ) {
       merged.push(current);
-      current = piece.text;
+      current = piece;
     } else {
-      current += piece.text;
+      current += piece;
     }
   }
   if (current.length > 0) merged.push(current);
@@ -253,6 +310,7 @@ export class GsvClient {
   readonly expectedSampleRate: number;
   readonly maxLevel: GsvRetryStep["level"];
   readonly acceptRepetition: boolean;
+  readonly acceptTruncation: boolean;
 
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -265,6 +323,7 @@ export class GsvClient {
     this.expectedSampleRate = options.expectedSampleRate ?? 32_000;
     this.maxLevel = options.maxLevel ?? 3;
     this.acceptRepetition = options.acceptRepetition ?? false;
+    this.acceptTruncation = options.acceptTruncation ?? false;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.now = options.now ?? Date.now;
 
@@ -342,28 +401,43 @@ export class GsvClient {
         const pcm = joinPcm(chunks);
         const requests = this.requestCount - before;
         const verdict = detectRepetition(pcm, this.expectedSampleRate, text);
+        const truncation = detectTruncation(pcm, this.expectedSampleRate, text);
+        const repetitionBad = verdict.suspected && !this.acceptRepetition;
+        const truncationBad = truncation.suspected && !this.acceptTruncation;
 
-        if (verdict.suspected && !this.acceptRepetition) {
+        if (repetitionBad || truncationBad) {
+          const reasons = [...verdict.reasons];
+          if (truncationBad) {
+            reasons.push(
+              `时长 ${pcm.length} 样本低于截断下限 ${truncation.expectedMinSamples} 的 50%`,
+            );
+          }
           attempts.push({
             level: step.level,
             name: step.name,
             requests,
             ok: false,
-            repetition: true,
+            repetition: verdict.suspected,
+            truncated: truncation.suspected,
             durationSamples: pcm.length,
-            errorMessage: verdict.reasons.join("；"),
+            errorMessage: reasons.join("；"),
           });
-          lastError = new GsvError("GSV_REPETITION", `第 ${step.level} 级音频疑似复读：${verdict.reasons.join("；")}`, {
-            retryable: true,
-            detail: {
-              text,
-              profileId: request.voice.profileId,
-              level: step.level,
-              durationSamples: pcm.length,
-              expectedMaxSamples: verdict.expectedMaxSamples,
-              maxInternalGapSamples: verdict.maxInternalGapSamples,
+          lastError = new GsvError(
+            truncationBad ? "GSV_TRUNCATED" : "GSV_REPETITION",
+            `第 ${step.level} 级音频不合格：${reasons.join("；")}`,
+            {
+              retryable: true,
+              detail: {
+                text,
+                profileId: request.voice.profileId,
+                level: step.level,
+                durationSamples: pcm.length,
+                expectedMaxSamples: verdict.expectedMaxSamples,
+                expectedMinSamples: truncation.expectedMinSamples,
+                maxInternalGapSamples: verdict.maxInternalGapSamples,
+              },
             },
-          });
+          );
           continue;
         }
 
@@ -373,6 +447,7 @@ export class GsvClient {
           requests,
           ok: true,
           repetition: verdict.suspected,
+          truncated: truncation.suspected,
           durationSamples: pcm.length,
         });
 
@@ -384,6 +459,7 @@ export class GsvClient {
           level: step.level,
           levelName: step.name,
           repetitionSuspected: verdict.suspected,
+          truncationSuspected: truncation.suspected,
           attempts,
           httpCalls: this.requestCount - callsAtStart,
           elapsedMs: Math.round(this.now() - startedAt),

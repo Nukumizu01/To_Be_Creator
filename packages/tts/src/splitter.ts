@@ -1,12 +1,13 @@
 /**
- * 切句：标点断句 + 32 个朗读字硬上限。
+ * 切句：按句子断，不再按每个逗号断。
  *
- * 契约（AGENTS 铁律 1 / design §6.1 / T1 §一）：
+ * 契约（AGENTS 铁律 1 / design §6.1）：
  * - **无损**：`segments.map(s => s.text).join("") === 原文`，一个 code unit 都不丢；
- * - 标点保留在它所属的段尾，段尾 `pauseKind` 就是它；
- * - 连续标点/右引号/右括号归同一段（不会切出「只有标点」的碎片）；
- * - 朗读字（去掉标点/空白）超过 32 就在第 32 个字后强制断，
- *   紧跟的标点仍归前段，避免下一段以标点开头；
+ * - 句末 `。！？` 才成段，标点（含连续标点/右引号/右括号）保留在段尾；
+ * - 句内 `，、：；` 不切段，留给模型做句内停顿和重音；
+ * - 只有朗读字超过 32 才切：
+ *   1. 优先在句内标点处**软切**，软切段 `pauseAfterMs = 0`（模型已经停过，外部不再加静音）；
+ *   2. 没有可用标点才在第 32 个字后硬切（`pauseKind = "none"`，`pauseAfterMs = 0`）；
  * - 最后一段 `pauseAfterMs = 0`，但 `pauseKind` 保留，便于回溯原句。
  *
  * 输出类型只取 spec 的 `Segment` 字段（text / pauseKind / pauseAfterMs），
@@ -25,10 +26,15 @@ import { PAUSE_PUNCTUATIONS, pauseMsFor } from "./pause-table.js";
 /** 朗读字硬上限（来自 spec 的唯一常量，不复制数字）。 */
 export const MAX_SPOKEN_CHARS = MAX_SEGMENT_CHARS;
 
+/** 软切时左侧至少要有几个朗读字；太短（如「甲，」）宁可硬切。 */
+export const MIN_SOFT_CHUNK_SPOKEN_CHARS = 2;
+
 /** 段尾标点 + 该段停顿毫秒；与 spec.Segment 的同名字段对齐。 */
 export type SplitSegment = Pick<Segment, "text" | "pauseKind" | "pauseAfterMs">;
 
 const PUNCTUATION_SET: ReadonlySet<string> = new Set<string>(PAUSE_PUNCTUATIONS);
+const SENTENCE_ENDINGS: ReadonlySet<string> = new Set<string>(["。", "！", "？"]);
+const INTERNAL_PUNCTUATIONS: ReadonlySet<string> = new Set<string>(["；", "：", "，", "、"]);
 
 /** 标点之后的右引号/右括号：属于同一个断点，不能甩到下一段开头。 */
 const CLOSERS: ReadonlySet<string> = new Set<string>([
@@ -56,6 +62,14 @@ function isPunctuation(ch: string): boolean {
   return PUNCTUATION_SET.has(ch);
 }
 
+function isSentenceEnd(ch: string): boolean {
+  return SENTENCE_ENDINGS.has(ch);
+}
+
+function isInternalPunctuation(ch: string): boolean {
+  return INTERNAL_PUNCTUATIONS.has(ch);
+}
+
 function isCloser(ch: string): boolean {
   return CLOSERS.has(ch);
 }
@@ -81,6 +95,30 @@ function consumeTrailing(chars: readonly string[], start: number): number {
   return i;
 }
 
+/** 最后一个句内标点之后的 code unit 下标；没有则 -1。 */
+function lastInternalBoundaryIndex(text: string): number {
+  let offset = 0;
+  let last = -1;
+  for (const ch of text) {
+    offset += ch.length;
+    if (isInternalPunctuation(ch)) last = offset;
+  }
+  return last;
+}
+
+/** 软切段：句内标点结尾且外部停顿为 0；拼接时不要裁掉模型自带的句内停顿。 */
+export function isSoftSplit(
+  segment: Pick<Segment, "pauseKind" | "pauseAfterMs">,
+): boolean {
+  return (
+    segment.pauseAfterMs === 0 &&
+    (segment.pauseKind === "，" ||
+      segment.pauseKind === "、" ||
+      segment.pauseKind === "：" ||
+      segment.pauseKind === "；")
+  );
+}
+
 /**
  * 切句。空串返回 `[]`；其余输入保证 `join("") === text`。
  *
@@ -94,26 +132,53 @@ export function splitText(text: string): SplitSegment[] {
   let buffer = "";
   let spokenChars = 0;
   let started = false;
+  let lastSoftBoundary = -1;
 
-  const flush = (kind: PauseKind): void => {
+  const push = (kind: PauseKind, pauseMs: number): void => {
     if (buffer.length === 0) return;
-    segments.push({ text: buffer, pauseKind: kind, pauseAfterMs: pauseMsFor(kind) });
+    segments.push({ text: buffer, pauseKind: kind, pauseAfterMs: pauseMs });
     buffer = "";
     spokenChars = 0;
     started = false;
+    lastSoftBoundary = -1;
+  };
+
+  const flushCurrent = (): void => {
+    const kind = lastPauseKindIn(buffer);
+    push(kind, pauseMsFor(kind));
   };
 
   let i = 0;
   while (i < chars.length) {
     const ch = chars[i]!;
 
-    // 句首的标点没有可挂靠的前段，先攒着，等第一个朗读字一起成段。
-    if (isPunctuation(ch) && started) {
+    // 句末标点：连同连续标点/右引号一起成段。
+    if (isSentenceEnd(ch) && started) {
       buffer += ch;
       i += 1;
       const end = consumeTrailing(chars, i);
       for (; i < end; i += 1) buffer += chars[i]!;
-      flush(lastPauseKindIn(buffer));
+      flushCurrent();
+      continue;
+    }
+
+    // 句内标点：留在当前段，只记一个软切点。
+    if (isInternalPunctuation(ch) && started) {
+      buffer += ch;
+      i += 1;
+      // 紧跟的右引号/右括号归到软切点左侧。
+      while (i < chars.length && isCloser(chars[i]!)) {
+        buffer += chars[i]!;
+        i += 1;
+      }
+      lastSoftBoundary = buffer.length;
+      continue;
+    }
+
+    // 句首标点：挂到后一个朗读段。
+    if ((isPunctuation(ch) || isCloser(ch)) && !started) {
+      buffer += ch;
+      i += 1;
       continue;
     }
 
@@ -123,7 +188,26 @@ export function splitText(text: string): SplitSegment[] {
 
     // 加入这个字会越界时，先在本段结束（不能把代理对劈开）。
     if (spokenDelta > 0 && started && spokenChars + spokenDelta > MAX_SPOKEN_CHARS) {
-      flush("none");
+      const leftText = lastSoftBoundary > 0 ? buffer.slice(0, lastSoftBoundary) : "";
+      const leftSpoken = leftText.length > 0 ? spokenText(leftText).length : 0;
+
+      if (lastSoftBoundary > 0 && leftSpoken >= MIN_SOFT_CHUNK_SPOKEN_CHARS) {
+        const rightText = buffer.slice(lastSoftBoundary);
+        // 软切：左侧以句内标点结尾，外部不再补静音（模型已经在标点处停过）。
+        segments.push({
+          text: leftText,
+          pauseKind: lastPauseKindIn(leftText),
+          pauseAfterMs: 0,
+        });
+        buffer = rightText;
+        spokenChars = spokenText(rightText).length;
+        started = spokenChars > 0;
+        lastSoftBoundary = lastInternalBoundaryIndex(rightText);
+        continue;
+      }
+
+      // 没有可用软切点：在本段末尾硬切，外部停顿 0。
+      push("none", 0);
       continue;
     }
 
@@ -134,23 +218,30 @@ export function splitText(text: string): SplitSegment[] {
       spokenChars += spokenDelta;
       started = true;
     }
-
-    if (spokenChars === MAX_SPOKEN_CHARS && i < chars.length) {
-      // 第 32 个字后面若正好跟着标点，让它留在本段（并采用它的停顿）。
-      const end = consumeTrailing(chars, i);
-      if (end > i) {
-        for (; i < end; i += 1) buffer += chars[i]!;
-        flush(lastPauseKindIn(buffer));
-      } else {
-        flush("none");
-      }
-    }
   }
 
-  flush(lastPauseKindIn(buffer));
+  flushCurrent();
 
+  // 段首空白挂到前一段末尾，避免 TTS 请求以换行/空格开头。
+  for (let index = 1; index < segments.length; index += 1) {
+    const segment = segments[index]!;
+    const match = /^\s+/.exec(segment.text);
+    if (match === null || match[0].length === segment.text.length) continue;
+    const previous = segments[index - 1]!;
+    previous.text += match[0];
+    segment.text = segment.text.slice(match[0].length);
+  }
+
+  // 纯空白/纯标点的尾段（没有可朗读的字）挂到前一段，避免生成空音频。
   const last = segments[segments.length - 1];
-  if (last !== undefined) last.pauseAfterMs = 0;
+  if (last !== undefined && segments.length > 1 && spokenText(last.text).length === 0) {
+    const previous = segments[segments.length - 2]!;
+    previous.text += last.text;
+    segments.pop();
+  }
+
+  const final = segments[segments.length - 1];
+  if (final !== undefined) final.pauseAfterMs = 0;
 
   return segments;
 }

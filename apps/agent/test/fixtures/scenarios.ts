@@ -349,6 +349,52 @@ export function scenarioHandlers(scenario: Scenario): Record<string, FakeHandler
       return validScript;
     },
     ShotDraftList: () => shots,
+    FreeformSceneDraft: freeformSceneHandler,
+  };
+}
+
+/** 测试用的自由画面：每个镜头交替两种构图，证明不依赖固定 slot 模板。 */
+export function freeformSceneHandler(
+  request: Parameters<FakeHandler>[0],
+): { shots: Array<Record<string, unknown>> } {
+  const content = String(request.messages.at(-1)?.content ?? "");
+  const match = content.match(/镜头清单（JSON）：\n(\[[\s\S]*?\])\n\n/u);
+  const shots = match
+    ? (JSON.parse(match[1]!) as Array<{ id: string; fromWord: number; title?: string }>)
+    : [];
+  return {
+    shots: shots.map((shot, index) => {
+      const top = index % 2 === 0;
+      return {
+        shotId: shot.id,
+        backdrop: { variant: "halo", intensity: 0.35 },
+        camera: { preset: "push-in", intensity: "subtle" },
+        transitionIn: { preset: index % 2 === 0 ? "fade" : "mask-wipe" },
+        layers: [
+          {
+            region: top ? [0.08, 0.16, 0.84, 0.2] : [0.08, 0.6, 0.84, 0.2],
+            kind: "text",
+            text: shot.title ?? `第${index + 1}镜`,
+            size: "title",
+            motion: { preset: "fade", atWord: shot.fromWord },
+          },
+          {
+            region: top ? [0.58, 0.42, 0.3, 0.28] : [0.12, 0.24, 0.3, 0.28],
+            kind: "shape",
+            shape: index % 2 === 0 ? "rect" : "circle",
+            fill: "accent",
+            alpha: 0.3,
+            motion: { preset: "rise", atWord: shot.fromWord },
+          },
+          {
+            region: top ? [0.1, 0.48, 0.12, 0.1] : [0.74, 0.3, 0.12, 0.1],
+            kind: "icon",
+            icon: "spark",
+            motion: { preset: "pop", atWord: shot.fromWord },
+          },
+        ],
+      };
+    }),
   };
 }
 

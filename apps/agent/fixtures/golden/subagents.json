@@ -1,0 +1,702 @@
+[
+  {
+    "version": 1,
+    "id": "writer-load",
+    "description": "writer 子 Agent（load）确定性基线",
+    "input": "加载 writer 子 Agent",
+    "runId": "run_writer_load",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "writer"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden writer load"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden writer load",
+      "planRevision": null,
+      "steps": 2,
+      "toolCalls": 2,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "writer-rules",
+    "description": "writer 子 Agent（rules）确定性基线",
+    "input": "writer 子 Agent 硬规则",
+    "runId": "run_writer_rules",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "writer"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "writer",
+          "section": "硬规则"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden writer rules"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden writer rules",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "writer-playbook",
+    "description": "writer 子 Agent（playbook）确定性基线",
+    "input": "writer 子 Agent 失败 Playbook",
+    "runId": "run_writer_playbook",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "writer"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "writer",
+          "section": "失败 Playbook"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden writer playbook"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden writer playbook",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "storyboard-load",
+    "description": "storyboard 子 Agent（load）确定性基线",
+    "input": "加载 storyboard 子 Agent",
+    "runId": "run_storyboard_load",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "storyboard"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden storyboard load"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden storyboard load",
+      "planRevision": null,
+      "steps": 2,
+      "toolCalls": 2,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "storyboard-rules",
+    "description": "storyboard 子 Agent（rules）确定性基线",
+    "input": "storyboard 子 Agent 硬规则",
+    "runId": "run_storyboard_rules",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "storyboard"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "storyboard",
+          "section": "硬规则"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden storyboard rules"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden storyboard rules",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "storyboard-playbook",
+    "description": "storyboard 子 Agent（playbook）确定性基线",
+    "input": "storyboard 子 Agent 失败 Playbook",
+    "runId": "run_storyboard_playbook",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "storyboard"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "storyboard",
+          "section": "失败 Playbook"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden storyboard playbook"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden storyboard playbook",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "critic-load",
+    "description": "critic 子 Agent（load）确定性基线",
+    "input": "加载 critic 子 Agent",
+    "runId": "run_critic_load",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "critic"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden critic load"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden critic load",
+      "planRevision": null,
+      "steps": 2,
+      "toolCalls": 2,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "critic-rules",
+    "description": "critic 子 Agent（rules）确定性基线",
+    "input": "critic 子 Agent 硬规则",
+    "runId": "run_critic_rules",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "critic"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "critic",
+          "section": "硬规则"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden critic rules"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden critic rules",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "critic-playbook",
+    "description": "critic 子 Agent（playbook）确定性基线",
+    "input": "critic 子 Agent 失败 Playbook",
+    "runId": "run_critic_playbook",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "critic"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "critic",
+          "section": "失败 Playbook"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden critic playbook"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden critic playbook",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "fixer-load",
+    "description": "fixer 子 Agent（load）确定性基线",
+    "input": "加载 fixer 子 Agent",
+    "runId": "run_fixer_load",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "fixer"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden fixer load"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden fixer load",
+      "planRevision": null,
+      "steps": 2,
+      "toolCalls": 2,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "fixer-rules",
+    "description": "fixer 子 Agent（rules）确定性基线",
+    "input": "fixer 子 Agent 硬规则",
+    "runId": "run_fixer_rules",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "fixer"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "fixer",
+          "section": "硬规则"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden fixer rules"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden fixer rules",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "fixer-playbook",
+    "description": "fixer 子 Agent（playbook）确定性基线",
+    "input": "fixer 子 Agent 失败 Playbook",
+    "runId": "run_fixer_playbook",
+    "projectId": "p_golden",
+    "decisions": [
+      {
+        "tool": "skill.load",
+        "input": {
+          "name": "fixer"
+        }
+      },
+      {
+        "tool": "skill.read",
+        "input": {
+          "name": "fixer",
+          "section": "失败 Playbook"
+        }
+      },
+      {
+        "tool": "finish",
+        "input": {
+          "verdict": "failed",
+          "summary": "golden fixer playbook"
+        }
+      }
+    ],
+    "expected": {
+      "status": "unrecoverable",
+      "stopReason": "unrecoverable",
+      "finalSummary": "golden fixer playbook",
+      "planRevision": null,
+      "steps": 3,
+      "toolCalls": 3,
+      "llmCalls": 0,
+      "trace": [
+        {
+          "loopIndex": 1,
+          "tool": "skill.load",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 2,
+          "tool": "skill.read",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        },
+        {
+          "loopIndex": 3,
+          "tool": "finish",
+          "result": "ok",
+          "preconditions": "pass",
+          "artifacts": []
+        }
+      ],
+      "artifacts": []
+    }
+  }
+]

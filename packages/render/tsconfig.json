@@ -10,7 +10,8 @@
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
-      "@video/spec": ["../spec/src/index.ts"]
+      "@video/spec": ["../spec/src/index.ts"],
+      "@video/style": ["../style/src/index.ts"]
     }
   },
   "include": [

@@ -1,0 +1,53 @@
+{
+  "id": "m1-01",
+  "title": "光年不是时间，是距离",
+  "kind": "numeric",
+  "input": "很多人以为光年是时间单位，它到底有多远？",
+  "brief": {
+    "targetSeconds": 75,
+    "audience": "对天文好奇的普通观众",
+    "tone": "反常识科普",
+    "aspect": "9:16",
+    "voice": "vp_firefly"
+  },
+  "durationSec": { "min": 60, "max": 90 },
+  "beats": [
+    { "type": "hook", "intent": "光年常被误认为时间单位", "block": "hero-statement" },
+    { "type": "claim", "intent": "光年其实是距离单位", "block": "hero-statement" },
+    { "type": "evidence", "intent": "一光年约九点四六万亿公里", "block": "stat-slam" },
+    { "type": "contrast", "intent": "日地距离在光年面前很小", "block": "split-compare" },
+    { "type": "example", "intent": "最近的恒星也要四点多年才能到", "block": "list-reveal" },
+    { "type": "payoff", "intent": "宇宙尺度下光速也显得很慢", "block": "hero-statement" }
+  ],
+  "requiredBlocks": ["hero-statement", "stat-slam", "split-compare", "list-reveal"],
+  "evidence": [
+    {
+      "claim": "一光年约等于九点四六零七万亿公里",
+      "values": [9.4607],
+      "unit": "万亿公里",
+      "source": "IAU 光年定义（真空光速 × 儒略年）",
+      "license": "public-domain（定义值，可自由引用）"
+    },
+    {
+      "claim": "日地平均距离约一点四九六亿公里",
+      "values": [1.496],
+      "unit": "亿公里",
+      "source": "IAU 2012 天文单位定义",
+      "license": "public-domain（定义值，可自由引用）"
+    },
+    {
+      "claim": "太阳光到地球约需八分十九秒",
+      "values": [499],
+      "unit": "秒",
+      "source": "由天文单位与真空光速推导",
+      "license": "public-domain（可由定义复算）"
+    }
+  ],
+  "assets": {
+    "images": [],
+    "bgm": null,
+    "license": "M1 不使用外部图片与 BGM；只使用公开定义与自有文案，无第三方素材"
+  },
+  "acceptance": { "requireAllBeats": true, "minShots": 6, "maxShots": 40 },
+  "notes": "数字全部来自定义值，可在评测时复算；不接受“某处看来的”数字。"
+}

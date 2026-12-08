@@ -7,6 +7,7 @@ import {
   GsvError,
   RETRY_LADDER,
   detectRepetition,
+  detectTruncation,
   encodeWav,
   splitForRetry,
   type SynthVoice,
@@ -283,6 +284,56 @@ test("detectRepetition：正常短句不误判，段内长静音/超长判复读
     "这是四个字。",
   );
   assert.equal(overlong.suspected, true);
+});
+
+test("detectRepetition：文本里有逗号时，句内长停顿不误判为复读", () => {
+  const gapped = detectRepetition(
+    gappedTone(5 * SAMPLE_RATE, SAMPLE_RATE, SAMPLE_RATE),
+    SAMPLE_RATE,
+    "这是一句，带逗号的文本。",
+  );
+  assert.equal(gapped.suspected, false);
+});
+
+test("detectTruncation：16 字只回 520ms 判截断，正常 4s 不判", () => {
+  const text = "真正拉开差距的是你敢不敢停下来。";
+  const short = detectTruncation(tone(16_640), SAMPLE_RATE, text);
+  assert.equal(short.suspected, true);
+
+  const normal = detectTruncation(tone(4 * SAMPLE_RATE), SAMPLE_RATE, text);
+  assert.equal(normal.suspected, false);
+
+  // 语气词太短，不误伤。
+  const interjection = detectTruncation(tone(500), SAMPLE_RATE, "嗯。");
+  assert.equal(interjection.suspected, false);
+});
+
+test("截断：第 1 级只回 520ms → 第 2 级重试后成功", async () => {
+  const server = await startMockServer((_request, response, index) => {
+    if (index === 0) {
+      sendWav(response, tone(16_640), SAMPLE_RATE);
+      return;
+    }
+    sendWav(response, tone(4 * SAMPLE_RATE), SAMPLE_RATE);
+  });
+
+  try {
+    const client = new GsvClient({ baseUrl: server.url, attemptTimeoutMs: 2_000 });
+    const result = await client.synthesize({
+      text: "真正拉开差距的是你敢不敢停下来。",
+      voice: VOICE,
+    });
+
+    assert.equal(result.level, 1);
+    assert.equal(result.levelName, "penalty-temperature");
+    assert.equal(result.truncationSuspected, false);
+    assert.equal(result.attempts[0]!.ok, false);
+    assert.equal(result.attempts[0]!.truncated, true);
+    assert.equal(result.attempts[1]!.ok, true);
+    assert.equal(result.httpCalls, 2);
+  } finally {
+    await server.close();
+  }
 });
 
 test("splitForRetry：无标点按 code point 对半切，拼回原文", () => {

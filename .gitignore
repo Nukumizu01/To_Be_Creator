@@ -13,13 +13,18 @@ cookies.txt
 videos/
 *.mp4
 assets/
+# 源码里的 assets/ 模块不是媒体素材，需单独放行
+!apps/agent/src/assets/
+!apps/agent/src/assets/**
 .venv/
 
 # 私有资料：只保留在本地，不进 git（历史已于 2026-11-30 重写剔除）
-# 前端样式参考/ 是设计参考稿；docs/ 只公开唯一权威规格 design-v1.0.md
+# 前端样式参考/ 是设计参考稿；docs/ 只公开权威规格 design-v1.0.md 与 agent-runtime-v1.0.md
 /前端样式参考/
 /docs/*
 !/docs/design-v1.0.md
+!/docs/agent-runtime-v1.0.md
+!/docs/visual-generation-v1.1.md
 
 # 工具与系统
 .DS_Store
@@ -28,3 +33,9 @@ Thumbs.db
 coverage/
 .pnpm-store/
 .tmp/
+
+# M1 运行时产物 / job 表（本机，不入库）
+out/
+.data/
+
+TODOlist.md

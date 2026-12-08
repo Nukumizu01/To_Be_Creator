@@ -37,6 +37,20 @@ test("切镜：颜色突变 + 像素差同时满足才算剪切", () => {
   assert.equal(cuts[0]?.index, 2);
 });
 
+test("切镜：flash 转场的进出两次切点合并成一次，不产生 0.17s 假镜头", () => {
+  const frames = [
+    frame(0, [20, 20, 20], 0),
+    frame(1, [245, 180, 40], 0.8), // 进入闪白
+    frame(2, [30, 40, 50], 0.8), // 闪白结束，新镜头
+    frame(3, [30, 40, 50], 0.01),
+  ];
+  const cuts = detectCuts(frames);
+  assert.equal(cuts.length, 1);
+  assert.equal(cuts[0]?.index, 2);
+  // 开场 flash：第一个采样点还是闪白，切点落在大约 0.17s，不能算成片头镜头。
+  assert.equal(detectCuts([frame(0, [245, 180, 40], 0), frame(1, [30, 40, 50], 0.8)]).length, 0);
+});
+
 test("切镜：渐变不产生密集假剪切", () => {
   const frames = Array.from({ length: 20 }, (_, index) => {
     const step = Math.round((index / 19) * 255);

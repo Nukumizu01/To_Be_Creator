@@ -201,8 +201,8 @@ function checkShots(spec: VideoSpec): Issue[] {
     if (caption.maxCharsPerLine < 6 || caption.maxCharsPerLine > 16) {
       issues.push(minor("M3_CAPTION_CONFIG", `maxCharsPerLine=${caption.maxCharsPerLine} 超出 6–16 的移动端可读区间`));
     }
-    if (caption.maxLines > 2) {
-      issues.push(minor("M3_CAPTION_LINES", `maxLines=${caption.maxLines} > 2，9:16 下会遮挡主体`));
+    if (caption.maxLines > 1) {
+      issues.push(minor("M3_CAPTION_LINES", `maxLines=${caption.maxLines} > 1，字幕应保持单行`));
     }
     if (caption.safeBottomPx < 120) {
       issues.push(minor("M3_CAPTION_SAFE_AREA", `safeBottomPx=${caption.safeBottomPx} < 120，字幕压到平台 UI 区`));

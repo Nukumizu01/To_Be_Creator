@@ -55,12 +55,15 @@ export {
   ConfirmBriefInterruptSchema,
   ConfirmOutlineInterruptSchema,
   ContractValidationError,
+  DiscussInterruptSchema,
+  DiscussResumeSchema,
   OutlineResumeSchema,
   RenderResumeSchema,
   ResumeSchema,
   TimelineEntrySchema,
   parseAgentInterrupt,
   parseBriefResume,
+  parseDiscussResume,
   parseOutlineResume,
   parseRenderResume,
   type AgentInterrupt,
@@ -68,6 +71,8 @@ export {
   type BriefResume,
   type ConfirmBriefInterrupt,
   type ConfirmOutlineInterrupt,
+  type DiscussInterrupt,
+  type DiscussResume,
   type OutlineResume,
   type RenderResume,
   type Resume,
@@ -93,7 +98,9 @@ export {
   StructuredOutputError,
   LlmHttpError,
   LlmOutputError,
+  buildOpenCodeGoHeaders,
   createChatModelFromEnv,
+  isOpenCodeGoEnv,
   isRecoverableLlmError,
   requireChatModelFromEnv,
   type ChatCompletionRequest,
@@ -151,6 +158,7 @@ export { buildAgentGraph, type AgentGraph } from "./graph.js";
 export {
   AgentRuntime,
   createAgent,
+  createAgentDeps,
   type AgentRunResult,
   type CreateAgentOptions,
 } from "./runtime.js";
@@ -159,23 +167,33 @@ export {
   afterConcat,
   afterConfirmBrief,
   afterConfirmOutline,
+  afterDiscuss,
   afterIntake,
   afterOutline,
   afterResolve,
+  afterRender,
+  afterScenes,
   afterScript,
+  afterScriptPreview,
   afterShots,
   afterSplit,
   afterSynth,
   afterValidate,
+  wantsToStart,
   type RouteTarget,
 } from "./routes.js";
 export {
   AgentState,
   type AgentStateType,
   type AgentStateUpdate,
+  type DiscussionTurn,
   type SpecStatus,
 } from "./state.js";
 export type { AgentDeps, AgentTools } from "./deps.js";
+
+export * from "./director/index.js";
+export * from "./generation/index.js";
+export * from "./render/chapter-enqueue.js";
 
 export {
   FakeAlignTool,
@@ -183,6 +201,10 @@ export {
   FakeRenderTool,
   FakeTtsTool,
   FakeVerifyTool,
+  HttpAlignTool,
+  QueueRenderTool,
+  RuntimeTtsTool,
+  RuntimeVerifyTool,
   type AlignChecks,
   type AlignRequest,
   type AlignResult,
@@ -210,3 +232,68 @@ export {
   type VerifyTool,
   type VoiceProfileRef,
 } from "./tools/index.js";
+
+export { fixStillIssues } from "./lib/stillFixer.js";
+export {
+  runBatch,
+  type BatchExecuteContext,
+  type BatchExecuteResult,
+  type BatchItem,
+  type BatchItemResult,
+  type BatchItemStatus,
+  type BatchOptions,
+  type BatchProgress,
+  type BatchRunResult,
+} from "./lib/batch.js";
+export {
+  applyTimelineCommands,
+  TimelineError,
+  type TimelineCommand,
+  type TimelineEditOptions,
+  type TimelineEditResult,
+  type TimelineErrorCode,
+  type TimelineShotUpdate,
+} from "./lib/timeline.js";
+export {
+  buildPublishManifest,
+  buildHashtags,
+  sanitizePublishFileName,
+  PUBLISH_TITLE_MAX,
+  PUBLISH_DESC_MAX,
+  PUBLISH_TAGS_MAX,
+  type PublishManifest,
+  type PublishFiles,
+  type PublishBriefInput,
+  type BuildPublishInput,
+} from "./publish.js";
+export {
+  AssetGenerationError,
+  FakeImageProvider,
+  P3_NEGATIVE_PROMPT,
+  attachHeroImage,
+  generateAssets,
+  generateProjectAssets,
+  planAssets,
+  registerGeneratedAssets,
+  type AssetGenerationErrorCode,
+  type AssetPlan,
+  type AssetPlanItem,
+  type AssetRole,
+  type GeneratedImage,
+  type ImageGenerationProvider,
+  type ProjectAssetResult,
+  type RegisteredGeneratedAsset,
+} from "./assets/generate.js";
+export {
+  MEMORY_KINDS,
+  MEMORY_SOURCES,
+  MemoryError,
+  MemoryStore,
+  type MemoryEntry,
+  type MemoryErrorCode,
+  type MemoryKind,
+  type MemoryQuery,
+  type MemorySource,
+  type MemoryStoreOptions,
+  type PutMemoryInput,
+} from "./memory/index.js";

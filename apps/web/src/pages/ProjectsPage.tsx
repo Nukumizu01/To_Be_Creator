@@ -56,6 +56,17 @@ export function ProjectsPage({ onNavigate }: { onNavigate: (hash: string) => voi
   const doneCount = projects.filter((project) => project.status === "已完成").length;
   const low = me ? me.credits < me.lowWaterMark : false;
 
+  const removeProject = async (project: ProjectSummary) => {
+    if (!window.confirm(`删除「${project.title}」？删除后不可恢复。`)) return;
+    try {
+      await api.deleteProject(project.threadId);
+      setProjects((current) => current.filter((item) => item.id !== project.id));
+      toast("项目已删除");
+    } catch (cause) {
+      toast(cause instanceof Error ? cause.message : "删除失败");
+    }
+  };
+
   return (
     <Shell active="projects" crumb="项目" sub={`全部作品 · ${projects.length} 个`}>
       <header className="page-head">
@@ -124,37 +135,47 @@ export function ProjectsPage({ onNavigate }: { onNavigate: (hash: string) => voi
         ) : (
           <div className="proj-grid">
             {projects.map((project) => (
-              <a className="proj" key={project.id} href={`#/agent/${project.threadId}`}>
-                <div className={`frame plain r169`}>
-                  <div
-                    className="stage-bg"
-                    style={{
-                      background: [
-                        `radial-gradient(110% 80% at 20% 10%, ${project.poster.palette[2] ?? project.poster.palette[1]}66, transparent 62%)`,
-                        `linear-gradient(150deg, ${project.poster.palette[0]}, ${project.poster.palette[2] ?? project.poster.palette[1]})`,
-                      ].join(", "),
-                    }}
-                  />
-                  <div className="stage" style={{ justifyContent: "flex-end" }}>
-                    <p className="stage-kicker" style={{ color: project.poster.palette[1] }}>
-                      {project.poster.kicker}
-                    </p>
-                    <h3 className="stage-title" style={{ color: project.poster.palette[1] }}>
-                      {project.poster.title}
-                    </h3>
+              <div className="proj-wrap" key={project.id}>
+                <a className="proj" href={`#/agent/${project.threadId}`}>
+                  <div className={`frame plain r169`}>
+                    <div
+                      className="stage-bg"
+                      style={{
+                        background: [
+                          `radial-gradient(110% 80% at 20% 10%, ${project.poster.palette[2] ?? project.poster.palette[1]}66, transparent 62%)`,
+                          `linear-gradient(150deg, ${project.poster.palette[0]}, ${project.poster.palette[2] ?? project.poster.palette[1]})`,
+                        ].join(", "),
+                      }}
+                    />
+                    <div className="stage" style={{ justifyContent: "flex-end" }}>
+                      <p className="stage-kicker" style={{ color: project.poster.palette[1] }}>
+                        {project.poster.kicker}
+                      </p>
+                      <h3 className="stage-title" style={{ color: project.poster.palette[1] }}>
+                        {project.poster.title}
+                      </h3>
+                    </div>
+                    <span className="badge tag">
+                      {project.ratio} · {project.durationSec}s
+                    </span>
                   </div>
-                  <span className="badge tag">
-                    {project.ratio} · {project.durationSec}s
-                  </span>
-                </div>
-                <div className="proj-meta">
-                  <h3>{project.title}</h3>
-                  <span className={`tag ${STATUS_TAG[project.status]}`}>{project.status}</span>
-                </div>
-                <p>
-                  {project.shots} 个镜头 · {formatRelative(project.updatedAt)}编辑
-                </p>
-              </a>
+                  <div className="proj-meta">
+                    <h3>{project.title}</h3>
+                    <span className={`tag ${STATUS_TAG[project.status]}`}>{project.status}</span>
+                  </div>
+                  <p>
+                    {project.shots} 个镜头 · {formatRelative(project.updatedAt)}编辑
+                  </p>
+                </a>
+                <button
+                  className="proj-del"
+                  title="删除项目"
+                  aria-label={`删除 ${project.title}`}
+                  onClick={() => void removeProject(project)}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </div>
             ))}
             <button className="proj-new drop" style={{ minHeight: 230 }} onClick={() => onNavigate("#/agent")}>
               <span className="up-thumb" style={{ width: 52, height: 52, borderRadius: "50%" }}>

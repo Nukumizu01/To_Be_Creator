@@ -4,7 +4,12 @@
  * 下游只允许从这里拿类型与函数；不允许自己 `JSON.parse` 后直接用 spec。
  */
 
-export { SCHEMA_VERSION, PREVIOUS_SCHEMA_VERSION, type SchemaVersion } from "./version.js";
+export {
+  SCHEMA_VERSION,
+  PREVIOUS_SCHEMA_VERSION,
+  LEGACY_SCENE_TTS_VERSION,
+  type SchemaVersion,
+} from "./version.js";
 
 export {
   VIDEO_ID_PATTERN,
@@ -46,6 +51,54 @@ export {
   type Size,
   type Fps,
 } from "./primitives.js";
+
+export {
+  SCENE_ARCHETYPES,
+  M1_SCENE_ARCHETYPES,
+  M2_SCENE_ARCHETYPES,
+  SCENE_LAYER_KINDS,
+  MOTION_PRESETS,
+  LOOP_PRESETS,
+  EMPHASIS_PRESETS,
+  TRANSITION_PRESETS,
+  CAMERA_PRESETS,
+  BACKDROP_VARIANTS,
+  ICON_NAMES,
+  BEAT_TYPES,
+  RegionSchema,
+  MotionSchema,
+  TextLayerSchema,
+  ShapeLayerSchema,
+  IconLayerSchema,
+  ChartLayerSchema,
+  ImageLayerSchema,
+  LayerSchema,
+  SceneChartSchema,
+  SceneSchema,
+  BeatTypeSchema,
+  collectSceneAtWords,
+  type SceneArchetype,
+  type SceneLayerKind,
+  type MotionPreset,
+  type LoopPreset,
+  type EmphasisPreset,
+  type TransitionPreset,
+  type CameraPreset,
+  type BackdropVariant,
+  type IconName,
+  type Region,
+  type Motion,
+  type TextLayer,
+  type ShapeLayer,
+  type IconLayer,
+  type ChartLayer,
+  type ImageLayer,
+  type SceneLayer,
+  type SceneChart,
+  type Scene,
+  type BeatType,
+  type SceneAtWordRef,
+} from "./scene.js";
 
 export {
   ScriptSchema,

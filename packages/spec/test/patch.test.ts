@@ -8,6 +8,7 @@ import {
   applyPatch,
   describePatchPath,
   isPatchable,
+  migrateSpec,
   parseSpec,
   sampleToFrame,
   validateSpec,
@@ -145,6 +146,30 @@ test("patch：白名单内路径 isPatchable 为 true", () => {
   assert.equal(isPatchable("chapters[2].shots[7].recipe"), true);
   assert.equal(isPatchable("chapters[ch03].shots[sh07].bullets"), true);
   assert.equal(isPatchable("$.theme.caption.maxLines"), true);
+  assert.equal(isPatchable("chapters[0].shots[0].block"), true);
+});
+
+test("patch：白名单包含 scene 与四个生成元数据字段（M1 只允许整镜替换）", () => {
+  for (const path of [
+    "chapters[*].shots[*].scene",
+    "chapters[*].shots[*].intent",
+    "chapters[*].shots[*].beatType",
+    "chapters[*].shots[*].visualClaim",
+    "chapters[*].shots[*].textRole",
+  ]) {
+    assert.ok(PATCHABLE_PATHS.includes(path as (typeof PATCHABLE_PATHS)[number]), `白名单缺少 ${path}`);
+    assert.equal(isPatchable(path), true, path);
+  }
+
+  /* M1 不做逐个 layer 路径；scene 只能整镜替换。 */
+  for (const path of [
+    "chapters[*].shots[*].scene.layers",
+    "chapters[*].shots[*].scene.layers[*].id",
+    "chapters[*].shots[*].scene.layers[*].motion.atWord",
+    "chapters[*].shots[*].scene.archetype",
+  ]) {
+    assert.equal(isPatchable(path), false, `不该允许逐 layer：${path}`);
+  }
 });
 
 test("patch：路径不存在 → PATCH_TARGET_NOT_FOUND", () => {
@@ -181,4 +206,129 @@ test("patch：describePatchPath 把 id 与通配保留成可读片段", () => {
     "caption",
     "maxLines",
   ]);
+});
+
+test("patch：scene 整对象可替换，帧号仍由代码重算，原 spec 不被污染", () => {
+  const spec = parseSpec(loadValid("spec-scene-60s.json"));
+  const shot = spec.chapters[0]!.shots[0]!;
+  const originalScene = structuredClone(shot.scene!);
+  const originalFrames = [shot.startFrame, shot.durationInFrames] as const;
+
+  const nextScene = structuredClone(shot.scene!);
+  nextScene.label = "改过的角标";
+
+  const patched = applyPatch(spec, [
+    { op: "replace", path: "chapters[0].shots[0].scene", value: nextScene },
+  ]);
+
+  assert.equal(patched.chapters[0]!.shots[0]!.scene!.label, "改过的角标");
+  assert.deepEqual(
+    [patched.chapters[0]!.shots[0]!.startFrame, patched.chapters[0]!.shots[0]!.durationInFrames],
+    [...originalFrames],
+  );
+  assert.equal(validateSpec(patched).length, 0);
+  assert.deepStrictEqual(spec.chapters[0]!.shots[0]!.scene, originalScene, "applyPatch 不能修改入参");
+});
+
+test("patch：四个生成元数据字段可分别 patch", () => {
+  const spec = parseSpec(loadValid("spec-scene-60s.json"));
+
+  const patched = applyPatch(spec, [
+    { op: "replace", path: "chapters[0].shots[0].intent", value: "改过的意图" },
+    { op: "replace", path: "chapters[0].shots[0].beatType", value: "contrast" },
+    { op: "replace", path: "chapters[0].shots[0].visualClaim", value: "观众知道：对比成立" },
+    { op: "replace", path: "chapters[0].shots[0].textRole", value: "出处" },
+  ]);
+
+  const shot = patched.chapters[0]!.shots[0]!;
+  assert.equal(shot.intent, "改过的意图");
+  assert.equal(shot.beatType, "contrast");
+  assert.equal(shot.visualClaim, "观众知道：对比成立");
+  assert.equal(shot.textRole, "出处");
+  assert.equal(validateSpec(patched).length, 0);
+});
+
+test("patch：scene 内 atFrame / startFrame / durationInFrames 即使整对象替换也被拒", () => {
+  const spec = parseSpec(loadValid("spec-scene-60s.json"));
+
+  for (const field of ["atFrame", "startFrame", "durationInFrames"] as const) {
+    const badScene = structuredClone(spec.chapters[0]!.shots[0]!.scene!) as unknown as {
+      layers: Array<{ motion: Record<string, unknown> }>;
+      [key: string]: unknown;
+    };
+    if (field === "atFrame") badScene.layers[0]!.motion[field] = 0;
+    else badScene[field] = 0;
+
+    assert.throws(
+      () => applyPatch(spec, [{ op: "replace", path: "chapters[0].shots[0].scene", value: badScene }]),
+      (error: unknown) =>
+        error instanceof SpecValidationError &&
+        error.issues.some((issue) => issue.code === "SCHEMA_UNRECOGNIZED_KEYS"),
+      `${field} 必须被 parseSpec strict 拒绝`,
+    );
+  }
+});
+
+test("patch：时间字段 / scene 内部路径 / 未知路径一律不在白名单", () => {
+  const spec = parseSpec(loadValid("spec-scene-60s.json"));
+  const forbidden = [
+    "chapters[0].shots[0].startFrame",
+    "chapters[0].shots[0].durationInFrames",
+    "chapters[0].shots[0].startMs",
+    "chapters[0].shots[0].endMs",
+    "chapters[0].shots[0].startSample",
+    "chapters[0].shots[0].endSample",
+    "chapters[0].shots[0].atFrame",
+    "chapters[0].shots[0].scene.layers[0].motion.atFrame",
+    "chapters[0].shots[0].scene.unknownField",
+    "chapters[0].shots[0].unknownField",
+  ];
+
+  for (const path of forbidden) {
+    assert.equal(isPatchable(path), false, `不该允许：${path}`);
+    expectPatchError(spec, [{ op: "replace", path, value: 1 }], "PATCH_PATH_NOT_ALLOWED");
+  }
+});
+
+test("patch：0.3 → 0.4 migrate 后仍可 patch scene 与元数据", () => {
+  const current = loadValid("spec-1ch-60s.json") as Record<string, unknown>;
+  const migrated = parseSpec(migrateSpec({ ...current, schemaVersion: "0.3.0" }));
+  const scene = parseSpec(loadValid("spec-scene-60s.json")).chapters[0]!.shots[0]!.scene!;
+
+  const patched = applyPatch(migrated, [
+    { op: "replace", path: "chapters[0].shots[0].scene", value: structuredClone(scene) },
+    { op: "replace", path: "chapters[0].shots[0].intent", value: "迁移后补 scene" },
+  ]);
+
+  assert.equal(patched.schemaVersion, "0.4.0");
+  assert.ok(patched.chapters[0]!.shots[0]!.scene);
+  assert.equal(patched.chapters[0]!.shots[0]!.intent, "迁移后补 scene");
+  assert.equal(validateSpec(patched).length, 0);
+});
+
+test("patch revision：成功一次 +1，expectRevision 匹配才写入", () => {
+  const spec = baseSpec();
+  const before = spec.revision;
+  const patched = applyPatch(
+    spec,
+    [{ op: "replace", path: "title", value: "新标题" }],
+    { expectRevision: before },
+  );
+  assert.equal(patched.revision, before + 1);
+  assert.equal(patched.title, "新标题");
+  assert.equal(spec.revision, before, "原 spec 不被修改");
+});
+
+test("patch revision 冲突：不匹配直接拒绝", () => {
+  const spec = baseSpec();
+  assert.throws(
+    () =>
+      applyPatch(
+        spec,
+        [{ op: "replace", path: "title", value: "x" }],
+        { expectRevision: spec.revision + 1 },
+      ),
+    (error: unknown) =>
+      error instanceof SpecPatchError && error.code === "PATCH_REVISION_CONFLICT",
+  );
 });

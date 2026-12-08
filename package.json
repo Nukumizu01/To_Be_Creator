@@ -19,9 +19,14 @@
     "fixtures:gen": "pnpm --filter @video/spec fixtures:gen",
     "fixtures:audio": "pnpm --filter @video/spec fixtures:audio",
     "render:demo": "pnpm --filter @video/render demo",
+    "e2e:m1": "pnpm build:spec && tsx scripts/e2e-m1.ts",
     "clean": "pnpm -r clean"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@video/render": "workspace:*",
+    "@video/spec": "workspace:*",
+    "tsx": "^4.20.0",
     "typescript": "^5.9.3"
   }
 }

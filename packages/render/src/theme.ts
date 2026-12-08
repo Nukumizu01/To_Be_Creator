@@ -7,7 +7,13 @@
  * - 同一份组件同时服务 9:16 与 16:9
  */
 
-import type { SizeProps, ThemeCaption, ThemeLogo, ThemeProps } from "./types";
+import type {
+  CaptionHighlightMode,
+  SizeProps,
+  ThemeCaption,
+  ThemeLogo,
+  ThemeProps,
+} from "./types";
 
 export interface Rgb {
   r: number;
@@ -22,6 +28,17 @@ export function hexToRgb(hex: string): Rgb {
     g: Number.parseInt(clean.slice(2, 4), 16),
     b: Number.parseInt(clean.slice(4, 6), 16),
   };
+}
+
+/** 线性混色，用于同一强调色的高光/阴影档位。只接受 #rrggbb。 */
+export function mixHex(hex: string, target: string, amount: number): string {
+  const a = hexToRgb(hex);
+  const b = hexToRgb(target);
+  const mix = (from: number, to: number) =>
+    Math.round(from + (to - from) * amount)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${mix(a.r, b.r)}${mix(a.g, b.g)}${mix(a.b, b.b)}`;
 }
 
 export function withAlpha(hex: string, alpha: number): string {
@@ -41,12 +58,19 @@ export function luminance(hex: string): number {
 
 export interface CaptionTokens {
   fontSize: number;
+  /** 单行字号上限（短边 3.6%）。 */
+  baseFontSize: number;
+  /** 单行字号下限（短边 3%）；到下限仍放不下才分页。 */
+  minFontSize: number;
+  /** 单页可容纳的字宽单位；用于「先缩字号、再分页」。 */
+  maxUnitsPerPage: number;
   lineHeight: number;
   bottom: number;
   maxWidth: number;
   maxCharsPerLine: number;
   maxLines: number;
   style: ThemeCaption["style"];
+  highlight: CaptionHighlightMode;
   paddingX: number;
   paddingY: number;
   radius: number;
@@ -101,14 +125,25 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
 
   const captionMaxWidth = size.width - safeX * 2;
   const maxChars = Math.max(4, theme.caption.maxCharsPerLine);
-  // 双约束：横向按「一行 N 个字」反推，纵向不超过画面高度的 6.2%。
-  const captionFont = Math.max(
-    12,
+  // 参考片的字幕是「安静的一行白字」，不是占满屏幕的大字卡片。
+  // 单行策略（P0-5）：先按短边 3.6% 给基准字号，长句优先缩字号；
+  // 缩到短边 3% 仍放不下才分页。
+  const baseCaptionFont = Math.max(
+    28,
     Math.min(
+      44,
+      Math.round(minSide * 0.036),
       Math.floor(captionMaxWidth / (maxChars * 1.02)),
-      Math.round(size.height * 0.062),
     ),
   );
+  const minCaptionFont = Math.min(
+    baseCaptionFont,
+    Math.max(24, Math.round(minSide * 0.03)),
+  );
+  const widthUnits = Math.floor(captionMaxWidth / (minCaptionFont * 1.02));
+  // 单页最多放到基准字数的 2 倍，避免 16:9 上出现铺满整行的长句。
+  const captionMaxUnits = Math.max(maxChars, Math.min(widthUnits, maxChars * 2));
+  const captionFont = baseCaptionFont;
 
   return {
     colors: {
@@ -130,8 +165,10 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
     },
     type: {
       kicker: Math.round(minSide * 0.026),
-      title: Math.round(minSide * 0.078),
-      hero: Math.round(minSide * 0.108),
+      // 参考片的标题更接近 150–170px（1080 短边）；旧值 0.108 约 116px，
+      // 会让画面重心偏小、字幕反而抢戏。
+      title: Math.round(minSide * 0.09),
+      hero: Math.round(minSide * 0.145),
       body: Math.round(minSide * 0.036),
       chip: Math.round(minSide * 0.03),
       caption: captionFont,
@@ -142,12 +179,16 @@ export function resolveTheme(theme: ThemeProps, size: SizeProps): ThemeTokens {
     logoHeight: Math.round(minSide * 0.048),
     caption: {
       fontSize: captionFont,
+      baseFontSize: baseCaptionFont,
+      minFontSize: minCaptionFont,
+      maxUnitsPerPage: captionMaxUnits,
       lineHeight: 1.32,
       bottom: captionBottom,
       maxWidth: captionMaxWidth,
       maxCharsPerLine: maxChars,
       maxLines: theme.caption.maxLines,
       style: theme.caption.style,
+      highlight: theme.caption.highlight ?? "char",
       paddingX: Math.round(captionFont * 0.5),
       paddingY: Math.round(captionFont * 0.22),
       radius: Math.round(captionFont * 0.28),

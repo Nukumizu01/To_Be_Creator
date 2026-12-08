@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Props } from "../types";
+import { throwIfAborted } from "./abort";
 import { assertFile, measureLoudness, probe, runFfmpeg, type LoudnessReport } from "./ffmpeg";
 
 /** 合成链：章内 concat → 章与章 concat → 终混（BGM + loudnorm -14）。 */
@@ -66,24 +67,34 @@ function writeConcatList(file: string, inputs: string[]): void {
   writeFileSync(file, `${body}\n`, "utf8");
 }
 
-export async function concatChapters(inputs: string[], output: string, workDir: string): Promise<string> {
+export async function concatChapters(
+  inputs: string[],
+  output: string,
+  workDir: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<string> {
   if (inputs.length === 1) return inputs[0]!;
+  throwIfAborted(options.signal, { stage: "mix:concat-start" });
   const listFile = path.join(workDir, "chapters-concat.txt");
   writeConcatList(listFile, inputs);
-  await runFfmpeg([
-    "-y",
-    "-f",
-    "concat",
-    "-safe",
-    "0",
-    "-i",
-    listFile,
-    "-c",
-    "copy",
-    "-movflags",
-    "+faststart",
-    output,
-  ]);
+  await runFfmpeg(
+    [
+      "-y",
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      listFile,
+      "-c",
+      "copy",
+      "-movflags",
+      "+faststart",
+      output,
+    ],
+    { signal: options.signal, stage: "mix:concat" },
+  );
+  throwIfAborted(options.signal, { stage: "mix:concat-after" });
   assertFile(output);
   return output;
 }
@@ -110,10 +121,12 @@ export async function finalMix(options: {
   workDir: string;
   output: string;
   log?: (message: string) => void;
+  signal?: AbortSignal;
 }): Promise<FinalMixResult> {
-  const { input, chapters, publicDir, workDir, output } = options;
+  const { input, chapters, publicDir, workDir, output, signal } = options;
   const log = options.log ?? (() => undefined);
   const started = Date.now();
+  throwIfAborted(signal, { stage: "mix:final-start" });
   const first = chapters[0]!;
   const target = first.targetLufs;
   const bgm = first.bgm;
@@ -121,7 +134,11 @@ export async function finalMix(options: {
 
   if (!inputInfo.hasAudio && !bgm) {
     mkdirSync(path.dirname(output), { recursive: true });
-    await runFfmpeg(["-y", "-i", input, "-c", "copy", "-movflags", "+faststart", output]);
+    await runFfmpeg(["-y", "-i", input, "-c", "copy", "-movflags", "+faststart", output], {
+      signal,
+      stage: "mix:final-copy",
+    });
+    throwIfAborted(signal, { stage: "mix:final-copy-after" });
     return {
       file: output,
       ms: Date.now() - started,
@@ -163,33 +180,37 @@ export async function finalMix(options: {
   mkdirSync(path.dirname(output), { recursive: true });
   const totalFrames = chapters.reduce((sum, chapter) => sum + chapter.durationInFrames, 0);
   const totalSeconds = (totalFrames / first.fps).toFixed(6);
-  await runFfmpeg([
-    "-y",
-    "-i",
-    input,
-    ...bgmArgs,
-    "-filter_complex_script",
-    graphFile,
-    "-map",
-    "0:v:0",
-    "-map",
-    "[aout]",
-    "-c:v",
-    "copy",
-    "-c:a",
-    "aac",
-    "-b:a",
-    "192k",
-    "-ar",
-    "48000",
-    "-ac",
-    "2",
-    "-t",
-    totalSeconds,
-    "-movflags",
-    "+faststart",
-    output,
-  ]);
+  await runFfmpeg(
+    [
+      "-y",
+      "-i",
+      input,
+      ...bgmArgs,
+      "-filter_complex_script",
+      graphFile,
+      "-map",
+      "0:v:0",
+      "-map",
+      "[aout]",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-t",
+      totalSeconds,
+      "-movflags",
+      "+faststart",
+      output,
+    ],
+    { signal, stage: "mix:final" },
+  );
+  throwIfAborted(signal, { stage: "mix:final-after" });
   assertFile(output);
 
   const loudness = await measureLoudness(output, target);

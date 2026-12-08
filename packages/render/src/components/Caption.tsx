@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { beatFrames, ramp } from "../anim";
-import { activeWordIndex, layoutCaption, pageForFrame } from "../text/caption";
+import { activeWordIndex, fitCaptionFont, layoutCaption, pageForFrame } from "../text/caption";
+import { buildPhraseGroups, inGroup, phraseGroupAt } from "../text/highlight";
 import type { Word } from "../types";
 import type { ThemeTokens } from "../theme";
 
@@ -24,21 +25,44 @@ export const Caption: React.FC<{
       layoutCaption(words, {
         maxCharsPerLine: caption.maxCharsPerLine,
         maxLines: caption.maxLines,
+        maxUnitsPerPage: caption.maxUnitsPerPage,
       }),
-    [words, caption.maxCharsPerLine, caption.maxLines],
+    [words, caption.maxCharsPerLine, caption.maxLines, caption.maxUnitsPerPage],
   );
 
-  if (layout.pages.length === 0) return null;
+  const pageIndex = layout.pages.length > 0 ? pageForFrame(words, layout, frame) : -1;
+  const page = pageIndex >= 0 ? layout.pages[pageIndex] : undefined;
+  const pageFontSize = page
+    ? fitCaptionFont(
+        Math.max(...page.lines.map((line) => line.units)),
+        caption.maxWidth,
+        caption.baseFontSize,
+        caption.minFontSize,
+      )
+    : caption.fontSize;
+  const active = activeWordIndex(words, frame);
+  const mode = caption.highlight;
 
-  const pageIndex = pageForFrame(words, layout, frame);
-  const page = layout.pages[pageIndex];
+  const phraseGroups = useMemo(() => buildPhraseGroups(words), [words]);
+  const activeGroup = useMemo(
+    () => (mode === "phrase" ? phraseGroupAt(phraseGroups, active) : undefined),
+    [mode, phraseGroups, active],
+  );
+  const activeLine = useMemo(() => {
+    if (mode !== "line" || !page) return -1;
+    return page.lines.findIndex((line) =>
+      line.segments.some((segment) => segment.wordIndex === active),
+    );
+  }, [mode, page, active]);
+
   if (!page) return null;
 
-  const active = activeWordIndex(words, frame);
   const pageStart = words[page.firstWord]?.f ?? 0;
   const enter = pageIndex === 0 ? 1 : ramp(frame, pageStart, beatFrames(durationInFrames, 0.05));
 
-  const boxed = caption.style !== "plain";
+  // brand 不再等于「带底板卡片」：参考片的品牌感来自字体、字距和一层暗角，
+  // 不是一块半透明色块。只有显式 boxed 才画底板。
+  const boxed = caption.style === "boxed";
   const branded = caption.style === "brand";
 
   return (
@@ -61,7 +85,7 @@ export const Caption: React.FC<{
             padding: boxed ? `${caption.paddingY}px ${caption.paddingX}px` : 0,
             borderRadius: caption.radius,
             background: boxed ? colors.surfaceStrong : "transparent",
-            border: branded ? `1px solid ${colors.line}` : "none",
+            border: boxed ? `1px solid ${colors.line}` : "none",
             boxShadow: boxed ? `0 ${Math.round(caption.fontSize * 0.12)}px ${Math.round(
               caption.fontSize * 0.6,
             )}px rgba(0,0,0,0.35)` : "none",
@@ -69,7 +93,7 @@ export const Caption: React.FC<{
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            gap: Math.round(caption.fontSize * 0.08),
+            gap: Math.round(pageFontSize * 0.08),
           }}
         >
           {page.lines.map((line, li) => (
@@ -81,16 +105,24 @@ export const Caption: React.FC<{
                 alignItems: "baseline",
                 whiteSpace: "pre",
                 fontFamily: tokens.fontFamily,
-                fontSize: caption.fontSize,
+                fontSize: pageFontSize,
                 lineHeight: caption.lineHeight,
-                fontWeight: 700,
+                fontWeight: branded ? 600 : 500,
+                letterSpacing: branded ? "0.02em" : "0em",
                 color: colors.fg,
-                textShadow: boxed ? "none" : `0 2px 18px rgba(0,0,0,0.85)`,
+                textShadow: boxed ? "none" : `0 2px 22px rgba(0,0,0,0.92)`,
                 maxWidth: caption.maxWidth,
               }}
             >
               {line.segments.map((segment, si) => {
-                const isActive = segment.wordIndex === active;
+                const isActive =
+                  mode === "none"
+                    ? false
+                    : mode === "line"
+                      ? li === activeLine
+                      : mode === "phrase"
+                        ? inGroup(activeGroup, segment.wordIndex)
+                        : segment.wordIndex === active;
                 return (
                   <span
                     key={si}

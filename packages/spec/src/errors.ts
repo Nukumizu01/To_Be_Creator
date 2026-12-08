@@ -77,7 +77,8 @@ export type PatchErrorCode =
   | "PATCH_PATH_INVALID"
   | "PATCH_PATH_NOT_ALLOWED"
   | "PATCH_TARGET_NOT_FOUND"
-  | "PATCH_INDEX_OUT_OF_RANGE";
+  | "PATCH_INDEX_OUT_OF_RANGE"
+  | "PATCH_REVISION_CONFLICT";
 
 export class SpecPatchError extends Error {
   override readonly name = "SpecPatchError";

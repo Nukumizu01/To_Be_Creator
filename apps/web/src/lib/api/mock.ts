@@ -2,7 +2,7 @@
  * Mock API：用内存 + localStorage 复刻真实图的行为。
  *
  * 复刻的四件事（design §8.5 / §15）：
- *  1. 只有三种 interrupt：confirm_brief / confirm_outline / await_render
+ *  1. 只有四种 interrupt：discuss / confirm_brief / confirm_outline / await_render
  *  2. resume 必须带 idempotencyKey，重复 resume 返回同一结果、不重复扣费
  *  3. 余额不足停在“下一个 LLM 调用之前”，草稿保留，充值后原地续跑
  *  4. 每次扣费都留 usage event（token + 积分 + 余额）
@@ -25,6 +25,7 @@ import type {
   Ratio,
   Resume,
   RunResult,
+  StoryboardManifestView,
   ThreadSnapshot,
   UsageEventView,
   VideoSpecView,
@@ -32,7 +33,9 @@ import type {
   VerifyIssue,
 } from "../contracts";
 import { idempotencyKey as makeKey, clamp, uid } from "../format";
+import { wantsStart } from "../intent";
 import { resetTrace, traceSpecDegradations } from "../trace";
+import storyboard916 from "./storyboard-916.json";
 import {
   CRITIQUE,
   DEFAULT_BRIEF,
@@ -62,11 +65,15 @@ interface ThreadRecord {
   outline: Outline | null;
   spec: VideoSpecView | null;
   issues: VerifyIssue[];
+  /** render.storyboard 的产物（mock 预生成；真实接口由后端返回）。 */
+  storyboard: StoryboardManifestView | null;
   critique: ThreadSnapshot["critique"];
   messages: ChatMessage[];
   jobId?: string;
   renderStartedAt?: number;
   renderMaterialized?: boolean;
+  /** 讨论轮次；0 表示还没进入讨论。 */
+  discussRound?: number;
   /** 渲染时的画幅快照；没有就用当前设置（设置改了不重渲旧片）。 */
   renderRatio?: Ratio;
   savedAt: number;
@@ -228,6 +235,7 @@ function newThread(id: string, title: string): ThreadRecord {
     outline: null,
     spec: null,
     issues: [],
+    storyboard: null,
     critique: null,
     messages: [],
     savedAt: Date.now(),
@@ -255,6 +263,9 @@ function materializeRender(thread: ThreadRecord): void {
   thread.spec = spec;
   traceSpecDegradations(spec, thread.jobId);
   thread.issues = ISSUES;
+  // M1 只提供 9:16 的静帧门产物；16:9 保持旧路径（storyboard 为空）。
+  thread.storyboard =
+    spec.size.height > spec.size.width ? (storyboard916 as unknown as StoryboardManifestView) : null;
   thread.critique = CRITIQUE;
   thread.status = "rendering";
   thread.renderMaterialized = true;
@@ -297,6 +308,7 @@ function snapshot(thread: ThreadRecord): ThreadSnapshot {
     outline: thread.outline,
     spec: thread.spec,
     issues: thread.issues,
+    storyboard: thread.storyboard ?? null,
     critique: thread.critique,
     estimates: estimatesFor(thread),
     renderProgress: progress,
@@ -375,6 +387,13 @@ export const mockApi = {
     return store.projects.map((project) => ({ ...project }));
   },
 
+  async deleteProject(threadId: string): Promise<void> {
+    await sleep(150);
+    store.projects = store.projects.filter((project) => project.threadId !== threadId);
+    delete store.threads[threadId];
+    save();
+  },
+
   listAssets(): Asset[] {
     return store.assets.map((asset) => ({ ...asset }));
   },
@@ -448,15 +467,35 @@ export const mockApi = {
     thread.brief = { ...DEFAULT_BRIEF, topic: input };
     const brief = { ...thread.brief };
     const questions: Question[] = [QUESTION_BANK.tone, QUESTION_BANK.audience];
-    aiMessage(thread, "我先复述需求，再列大纲。有两个地方想跟你确认。", {
+
+    // 用户明确说「开始生成」才跳过讨论；否则先聊清楚。
+    if (wantsStart(input)) {
+      aiMessage(thread, "需求我理解清楚了，确认一下就可以继续。", {
+        usage: { tokensIn: COST.understand.tokensIn, tokensOut: COST.understand.tokensOut, credits: COST.understand.credits },
+        interrupt: { kind: "confirm_brief", brief, questions: [] },
+        interruptState: "pending",
+      });
+      store.threads[threadId] = thread;
+      save();
+      return {
+        status: "interrupt",
+        interrupt: { kind: "confirm_brief", brief, questions: [] },
+        thread: snapshot(thread),
+      };
+    }
+
+    const message = `我先复述一下理解：主题「${input}」，约 ${brief.durationSec} 秒。开始前想确认一下口吻和受众，避免做偏。`;
+    const interrupt = { kind: "discuss" as const, message, questions, ready: false, round: 1 };
+    thread.discussRound = 1;
+    aiMessage(thread, message, {
       usage: { tokensIn: COST.understand.tokensIn, tokensOut: COST.understand.tokensOut, credits: COST.understand.credits },
-      interrupt: { kind: "confirm_brief", brief, questions },
+      interrupt,
       interruptState: "pending",
     });
 
     store.threads[threadId] = thread;
     save();
-    return { status: "interrupt", interrupt: { kind: "confirm_brief", brief, questions }, thread: snapshot(thread) };
+    return { status: "interrupt", interrupt, thread: snapshot(thread) };
   },
 
   async resume(threadId: string, resume: Resume): Promise<RunResult> {
@@ -482,6 +521,35 @@ export const mockApi = {
         const done = snapshot(thread);
         save();
         return { status: "completed", thread: done, message: "渲染完成" };
+      }
+
+      if (resume.kind === "discuss") {
+        thread.messages.push({ id: uid("m"), role: "me", text: resume.text, at: Date.now() });
+        collapsePending(thread, "approved");
+
+        if (resume.start || wantsStart(resume.text)) {
+          const brief = { ...thread.brief! };
+          const interrupt = { kind: "confirm_brief" as const, brief, questions: [] };
+          aiMessage(thread, "需求我理解清楚了，确认一下就可以写大纲。", { interrupt, interruptState: "pending" });
+          thread.applied.push(key);
+          save();
+          return { status: "interrupt", interrupt, thread: snapshot(thread) };
+        }
+
+        thread.discussRound = (thread.discussRound ?? 1) + 1;
+        const brief = thread.brief!;
+        const message = `收到，我把理解更新成：主题「${brief.topic}」，约 ${brief.durationSec} 秒，口吻「${brief.tone}」，面向「${brief.audience}」。要按这个方向开始吗？也可以继续补充。`;
+        const interrupt = {
+          kind: "discuss" as const,
+          message,
+          questions: [] as Question[],
+          ready: true,
+          round: thread.discussRound,
+        };
+        aiMessage(thread, message, { interrupt, interruptState: "pending" });
+        thread.applied.push(key);
+        save();
+        return { status: "interrupt", interrupt, thread: snapshot(thread) };
       }
 
       if (resume.kind === "brief") {
@@ -583,6 +651,30 @@ export const mockApi = {
       if (!(error instanceof InsufficientCredits)) throw error;
       return insufficient(thread, error, resume);
     }
+  },
+
+  async chat(threadId: string, text: string): Promise<RunResult> {
+    const thread = store.threads[threadId];
+    if (!thread) throw new Error("会话不存在");
+    const pending = [...thread.messages].reverse().find((message) => message.interruptState === "pending");
+    if (pending?.interrupt?.kind === "discuss") {
+      return mockApi.resume(threadId, {
+        kind: "discuss",
+        text,
+        start: false,
+        idempotencyKey: makeKey("discuss"),
+      });
+    }
+
+    await sleep(250);
+    thread.messages.push({ id: uid("m"), role: "me", text, at: Date.now() });
+    const reply =
+      pending?.interrupt?.kind === "await_render"
+        ? "成片还在渲染，等它出来我会把评审结论一起给你。"
+        : "收到补充。当前在确认阶段，你可以直接在卡片里改，或者说「确认」让我继续。";
+    aiMessage(thread, reply);
+    save();
+    return { status: "completed", thread: snapshot(thread), message: reply };
   },
 
   async confirmRender(threadId: string): Promise<RunResult> {

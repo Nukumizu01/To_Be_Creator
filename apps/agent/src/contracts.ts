@@ -18,10 +18,27 @@ import {
  * 图停住时发出去
  * ------------------------------------------------------------------ */
 
+/**
+ * 讨论中断：首轮需求先对话澄清，不直接弹确认卡。
+ *
+ * 讨论不限轮次；`ready=true` 表示 Agent 认为需求已清楚，可以询问用户
+ * 是否开始下一步。用户确认后才会进入 confirm_brief。
+ */
+export const DiscussInterruptSchema = z.strictObject({
+  kind: z.literal("discuss"),
+  message: z.string().min(1).max(2_000),
+  questions: z.array(QuestionSchema).max(3),
+  ready: z.boolean(),
+  round: z.number().int().min(1),
+});
+export type DiscussInterrupt = z.infer<typeof DiscussInterruptSchema>;
+
 export const ConfirmBriefInterruptSchema = z.strictObject({
   kind: z.literal("confirm_brief"),
   brief: BriefSchema,
   questions: z.array(QuestionSchema),
+  /** 需求确认前展示的完整文稿；没有生成成功时省略。 */
+  scriptPreview: z.string().min(1).max(8_000).optional(),
 });
 export type ConfirmBriefInterrupt = z.infer<typeof ConfirmBriefInterruptSchema>;
 
@@ -41,6 +58,7 @@ export const AwaitRenderInterruptSchema = z.strictObject({
 export type AwaitRenderInterrupt = z.infer<typeof AwaitRenderInterruptSchema>;
 
 export const AgentInterruptSchema = z.discriminatedUnion("kind", [
+  DiscussInterruptSchema,
   ConfirmBriefInterruptSchema,
   ConfirmOutlineInterruptSchema,
   AwaitRenderInterruptSchema,
@@ -55,14 +73,27 @@ export const BriefResumeSchema = z.strictObject({
   kind: z.literal("brief"),
   approved: z.boolean(),
   edits: BriefPatchSchema.optional(),
+  /** 聊天框里不适合转成字段的补充意见，带到后续分镜/成片阶段。 */
+  notes: z.array(z.string().min(1).max(500)).max(20).optional(),
   idempotencyKey: z.string().min(1),
 });
 export type BriefResume = z.infer<typeof BriefResumeSchema>;
+
+/** 讨论回复：text 是用户原话；start=true 表示同意开始下一步。 */
+export const DiscussResumeSchema = z.strictObject({
+  kind: z.literal("discuss"),
+  text: z.string().min(1).max(2_000),
+  start: z.boolean().default(false),
+  idempotencyKey: z.string().min(1),
+});
+export type DiscussResume = z.infer<typeof DiscussResumeSchema>;
 
 export const OutlineResumeSchema = z.strictObject({
   kind: z.literal("outline"),
   approved: z.boolean(),
   edits: OutlinePatchSchema.optional(),
+  /** 同 brief.notes：留给后续旁白/分镜的补充要求。 */
+  notes: z.array(z.string().min(1).max(500)).max(20).optional(),
   idempotencyKey: z.string().min(1),
 });
 export type OutlineResume = z.infer<typeof OutlineResumeSchema>;
@@ -108,6 +139,7 @@ export const RenderResumeSchema = z
 export type RenderResume = z.infer<typeof RenderResumeSchema>;
 
 export const ResumeSchema = z.discriminatedUnion("kind", [
+  DiscussResumeSchema,
   BriefResumeSchema,
   OutlineResumeSchema,
   RenderResumeSchema,
@@ -132,6 +164,10 @@ export function parseBriefResume(value: unknown): BriefResume {
   return parseResumeOfKind(BriefResumeSchema, "brief", value);
 }
 
+export function parseDiscussResume(value: unknown): DiscussResume {
+  return parseResumeOfKind(DiscussResumeSchema, "discuss", value);
+}
+
 export function parseOutlineResume(value: unknown): OutlineResume {
   return parseResumeOfKind(OutlineResumeSchema, "outline", value);
 }
@@ -142,7 +178,7 @@ export function parseRenderResume(value: unknown): RenderResume {
 
 function parseResumeOfKind<T>(
   schema: z.ZodType<T>,
-  kind: "brief" | "outline" | "render",
+  kind: "discuss" | "brief" | "outline" | "render",
   value: unknown,
 ): T {
   const result = schema.safeParse(value);

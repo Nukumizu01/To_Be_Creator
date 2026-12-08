@@ -6,8 +6,7 @@
  * - timed spec 放在 validatedSpecs（只存 parseSpec 通过的对象）
  */
 
-import type { VideoSpec, Voice } from "@video/spec";
-import type { CreditPricing, Ledger } from "./ledger/ledger.js";
+import type { Size, VideoSpec, Voice } from "@video/spec";import type { CreditPricing, Ledger } from "./ledger/ledger.js";
 import type { ChatModel } from "./llm/provider.js";
 import type {
   AlignTool,
@@ -34,8 +33,14 @@ export interface AgentDeps {
   /** 一个视频只用一个 voice。 */
   voice: Voice;
   sampleRate: number;
+  /** 输出画幅；不传按 9:16。 */
+  size?: Size;
   pcmCache: Map<string, Int16Array>;
   validatedSpecs: Map<string, VideoSpec>;
+  /** M1 E2E / demo：validate 后只保留 talking-card / keyword。 */
+  m1Demo?: boolean;
+  /** 正式 1，预览 0.5。 */
+  renderScale?: number;
   creditPricing?: CreditPricing;
   now?: () => number;
 }

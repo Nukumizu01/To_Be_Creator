@@ -9,11 +9,11 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { findSilences, measureLoudness, silenceRatio } from "./audio";
-import { buildChapters, buildShots, shotAt } from "./chapters";
+import { buildChapters, buildShots, buildShotsFromSpec, shotAt } from "./chapters";
 import { runChecks } from "./checks";
 import { confirmIssues } from "./confirm";
 import { decodeAudioWindows, decodeFrames } from "./decode";
-import { toRelativeEvidencePath } from "./evidencePath";
+import { isSafeEvidenceDir, toRelativeEvidencePath } from "./evidencePath";
 import { captureFrameFromVideo, captureSampleFrames } from "./evidence";
 import { probe } from "./ffmpeg";
 import { dominantColorsFromBins } from "./palette";
@@ -28,6 +28,7 @@ import type {
   VideoMetrics,
   VideoResult,
 } from "./types";
+import type { VideoSpec } from "@video/spec";
 
 export interface VerifyOptions {
   /** 采样帧率，默认 6（good-vido 同款） */
@@ -75,7 +76,12 @@ function measuredNumber(outcome: CheckOutcome | undefined, key: string): number 
 
 const SEVERITY_RANK: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
 
-export async function verifyVideo(file: string, videoId: string, options: VerifyOptions): Promise<VideoResult> {
+export async function verifyVideo(
+  file: string,
+  videoId: string,
+  options: VerifyOptions,
+  spec?: VideoSpec,
+): Promise<VideoResult> {
   const started = Date.now();
   const log = options.log ?? (() => undefined);
 
@@ -102,8 +108,11 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
   if (frames.length === 0) throw new Error(`解不出任何帧：${file}`);
 
   const cuts = detectCuts(frames);
-  const shots = buildShots(cuts, { durationMs: info.durationMs, sampleFps: options.sampleFps });
-  const chapters = buildChapters(shots, info.durationMs);
+  const fromSpec = spec ? buildShotsFromSpec(spec) : null;
+  const shots =
+    fromSpec?.shots ??
+    buildShots(cuts, { durationMs: info.durationMs, sampleFps: options.sampleFps });
+  const chapters = fromSpec?.chapters ?? buildChapters(shots, info.durationMs);
   const silences = findSilences(audioWindows, { minMs: 500 });
   const increments = findIncrements(
     frames,
@@ -169,6 +178,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
       ...rest,
       id: `${videoId}/${raw.rule}/${String(count).padStart(2, "0")}`,
       videoId,
+      stage: "video",
       evidenceFrame: null,
       evidencePath: null,
     };
@@ -265,6 +275,14 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
     issue.chapterId = shot.chapterId;
   }
 
+  const relativeEvidenceDir = path
+    .relative(path.resolve(options.outDir), path.resolve(evidenceDir))
+    .split(path.sep)
+    .join("/");
+  if (!isSafeEvidenceDir(relativeEvidenceDir)) {
+    throw new Error(`evidenceDir 不合法（必须是 evidence/<videoId> 的相对路径）：${relativeEvidenceDir}`);
+  }
+
   return {
     id: videoId,
     file,
@@ -274,7 +292,7 @@ export async function verifyVideo(file: string, videoId: string, options: Verify
     checks,
     issues,
     vlm,
-    evidenceDir: toRelativeEvidencePath(options.outDir, evidenceDir),
+    evidenceDir: relativeEvidenceDir,
     ms: Date.now() - started,
   };
 }

@@ -11,12 +11,14 @@ import {
   makeLlmCallBudget,
 } from "../budgets.js";
 import type { AgentDeps } from "../deps.js";
+import { answerProductQuestion } from "../lib/assistantReply.js";
 import { buildBriefDraft } from "../lib/brief.js";
+import type { BriefField } from "../schemas.js";
 import { INTAKE_SYSTEM, buildIntakeMessages } from "../llm/prompts/intake.js";
 import { callStructured } from "../llm/structured.js";
 import { IntakeOutputSchema } from "../schemas.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
-import { abort, errorMessage, getThreadId } from "./shared.js";
+import { abort, errorMessage, getThreadId, rethrowIfInsufficient } from "./shared.js";
 
 export function createIntakeNode(deps: AgentDeps) {
   return async (
@@ -43,6 +45,35 @@ export function createIntakeNode(deps: AgentDeps) {
 
     const llmBudget = makeLlmCallBudget(state.budget);
 
+    // 能力/操作类问题：不抽视频字段，不调 LLM，直接回答后继续讨论。
+    const latestText =
+      [...(state.discussion ?? [])].reverse().find((turn) => turn.role === "me")?.text ??
+      state.userInput;
+    const productAnswer = answerProductQuestion(latestText);
+    if (productAnswer) {
+      const allFields: BriefField[] = ["topic", "duration", "tone", "audience"];
+      return {
+        briefDraft:
+          state.briefDraft ??
+          buildBriefDraft({
+            topic: "",
+            durationSec: null,
+            tone: null,
+            audience: null,
+            missing: allFields,
+            questions: [],
+          }),
+        briefQuestions: [],
+        // 已经有 briefDraft 时保留当前的缺口（哪怕是空数组），不能用“全缺”把已完整的需求打回重问。
+        briefUnresolved: state.briefDraft ? state.briefUnresolved : allFields,
+        intakeReply: productAnswer,
+        budget: {
+          ...state.budget,
+          turns,
+        },
+      };
+    }
+
     try {
       const result = await callStructured({
         model: deps.model,
@@ -52,7 +83,7 @@ export function createIntakeNode(deps: AgentDeps) {
         round: 0,
         budget: llmBudget,
         system: INTAKE_SYSTEM,
-        messages: buildIntakeMessages(state.userInput),
+        messages: buildIntakeMessages(state.userInput, state.discussion),
         schema: IntakeOutputSchema,
         schemaName: "IntakeOutput",
         temperature: 0.2,
@@ -64,6 +95,7 @@ export function createIntakeNode(deps: AgentDeps) {
         briefDraft: buildBriefDraft(result.data),
         briefQuestions: result.data.questions,
         briefUnresolved: result.data.missing,
+        intakeReply: result.data.reply ?? null,
         intakeAttempts: result.attempts,
         budget: {
           ...state.budget,
@@ -72,6 +104,7 @@ export function createIntakeNode(deps: AgentDeps) {
         },
       };
     } catch (error) {
+      rethrowIfInsufficient(error);
       return {
         budget: {
           ...state.budget,

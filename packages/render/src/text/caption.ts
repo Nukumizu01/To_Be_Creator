@@ -32,6 +32,8 @@ export interface CaptionLayout {
   /** 每个字属于第几页（以字开始的那一页为准）。 */
   pageOfWord: number[];
   maxCharsPerLine: number;
+  /** 单页实际可容纳的字宽单位（先缩字号时的上限）。 */
+  maxUnitsPerPage: number;
   maxLines: number;
   totalWords: number;
 }
@@ -57,10 +59,16 @@ function splitToken(word: string, wordIndex: number, maxUnits: number): CaptionS
 
 export function layoutCaption(
   words: Word[],
-  options: { maxCharsPerLine: number; maxLines: number },
+  options: { maxCharsPerLine: number; maxLines: number; maxUnitsPerPage?: number },
 ): CaptionLayout {
   const maxCharsPerLine = Math.max(1, options.maxCharsPerLine);
   const maxLines = Math.max(1, options.maxLines);
+  // 单行字幕：先缩字号，再分页。maxUnitsPerPage 是缩到字号下限时仍能放下的字宽，
+  // 不传时退回旧的「按 maxCharsPerLine 直接分页」行为。
+  const maxUnitsPerPage = Math.max(
+    maxCharsPerLine,
+    options.maxUnitsPerPage ?? maxCharsPerLine,
+  );
 
   const pages: CaptionPage[] = [];
   const pageOfWord: number[] = [];
@@ -101,8 +109,8 @@ export function layoutCaption(
     if (pageId < 0) startPage(wordIndex);
     if (pageOfWord[wordIndex] === undefined) pageOfWord[wordIndex] = pageId;
 
-    for (const segment of splitToken(word.t, wordIndex, maxCharsPerLine)) {
-      if (lineUnits + segment.units > maxCharsPerLine && line.length > 0) {
+    for (const segment of splitToken(word.t, wordIndex, maxUnitsPerPage)) {
+      if (lineUnits + segment.units > maxUnitsPerPage && line.length > 0) {
         flushLine();
         if (lines.length >= maxLines) {
           flushPage();
@@ -117,7 +125,24 @@ export function layoutCaption(
 
   flushPage();
 
-  return { pages, pageOfWord, maxCharsPerLine, maxLines, totalWords: words.length };
+  return { pages, pageOfWord, maxCharsPerLine, maxUnitsPerPage, maxLines, totalWords: words.length };
+}
+
+/**
+ * 单行字幕自适应字号：
+ * - 短句保持基准字号；
+ * - 长句按实际字宽缩字号；
+ * - 缩到 minFontSize 仍不超宽时停在下限，由 layoutCaption 负责分页。
+ */
+export function fitCaptionFont(
+  units: number,
+  maxWidth: number,
+  baseFontSize: number,
+  minFontSize: number,
+): number {
+  if (units <= 0) return baseFontSize;
+  const fitted = Math.floor(maxWidth / (units * 1.02));
+  return Math.max(minFontSize, Math.min(baseFontSize, fitted));
 }
 
 /** 当前帧对应的词：优先返回正在读的字，停顿期间保留上一个字的高亮。 */

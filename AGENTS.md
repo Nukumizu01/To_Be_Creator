@@ -26,6 +26,7 @@ packages/spec     → 地基 Agent
 packages/tts      → TTS Core Agent
 services/align    → 对齐 Agent
 packages/render   → 渲染 Agent
+packages/style    → 渲染 Agent（Style Pack 视觉规格）
 apps/agent        → Agent Agent
 infra/            → 基础设施 Agent
 apps/web          → 前端 Agent

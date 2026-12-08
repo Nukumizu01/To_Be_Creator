@@ -10,6 +10,7 @@ import type {
   AgentInterrupt,
   Brief,
   BriefEdits,
+  CardKind,
   Estimates,
   Outline,
   OutlineEdits,
@@ -22,10 +23,8 @@ import { formatCredits, idempotencyKey } from "../lib/format";
 import { EvidenceFrame } from "./TimelineInspector";
 import { Icon } from "./Icon";
 
-type CardKind = "brief" | "outline" | "render";
-
-const STEP: Record<CardKind, string> = { brief: "1", outline: "2", render: "3" };
-const TITLE: Record<CardKind, { title: string; sub: string }> = {
+const STEP: Record<Exclude<CardKind, "discuss">, string> = { brief: "1", outline: "2", render: "3" };
+const TITLE: Record<Exclude<CardKind, "discuss">, { title: string; sub: string }> = {
   brief: { title: "确认需求", sub: "主题、时长、口吻、受众。越早确认越省返工。" },
   outline: { title: "确认大纲", sub: "章节与要点。可以逐节改，再交给后面的流程。" },
   render: { title: "确认成片", sub: "半分辨率预览 + 机检结论。确认后就可以导出。" },
@@ -52,7 +51,7 @@ function ConfirmShell({
   children,
   actions,
 }: {
-  kind: CardKind;
+  kind: Exclude<CardKind, "discuss">;
   busy: boolean;
   estimates: Estimates;
   blocked?: BlockedState | null;
@@ -62,8 +61,10 @@ function ConfirmShell({
   actions: React.ReactNode;
 }) {
   const meta = TITLE[kind];
+  // 卡片是辅助：需求/大纲默认收起，需要改时再展开；成片卡保留进度/评审信息。
+  const [collapsed, setCollapsed] = useState(kind !== "render");
   return (
-    <section className={`confirm is-${kind}`} aria-label={meta.title}>
+    <section className={`confirm is-${kind}${collapsed ? " is-collapsed" : ""}`} aria-label={meta.title}>
       <header className="confirm-head">
         <span className="confirm-step num">{STEP[kind]}</span>
         <div>
@@ -72,9 +73,12 @@ function ConfirmShell({
         </div>
         <span className="spacer" />
         {busy ? <span className="tag amber dot">处理中</span> : <span className="tag violet dot">待确认</span>}
+        <button className="mini-link" onClick={() => setCollapsed((value) => !value)}>
+          {collapsed ? "展开" : "收起"}
+        </button>
       </header>
 
-      <div className="confirm-body">{children}</div>
+      {collapsed ? null : <div className="confirm-body">{children}</div>}
 
       {blocked ? <RechargeGate blocked={blocked} onRecharge={onRecharge} /> : null}
 
@@ -128,6 +132,106 @@ export function RechargeGate({ blocked, onRecharge }: { blocked: BlockedState; o
         </button>
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 讨论：轻量提示，主输入仍在下方聊天框
+ * ------------------------------------------------------------------ */
+
+export function DiscussCard({
+  interrupt,
+  busy,
+  onResume,
+}: {
+  interrupt: Extract<AgentInterrupt, { kind: "discuss" }>;
+  busy: boolean;
+  onResume: (resume: Resume) => void;
+}) {
+  const [selected, setSelected] = useState<Partial<Record<FieldKey, string>>>({});
+  const selectedCount = Object.values(selected).filter(Boolean).length;
+  const hasSelection = selectedCount > 0;
+
+  const resume = (text: string, start: boolean) =>
+    onResume({
+      kind: "discuss",
+      text,
+      start,
+      idempotencyKey: idempotencyKey("discuss"),
+    });
+
+  const selectedText = () =>
+    interrupt.questions
+      .filter((question) => selected[question.field])
+      .map((question) => `${FIELD_LABEL[question.field]}：${selected[question.field]}`)
+      .join("；");
+
+  const send = (start: boolean) => {
+    const text = selectedText() || (start ? "开始生成" : "");
+    if (!text) return;
+    resume(text, start);
+  };
+
+  const choose = (field: FieldKey, option: string) => {
+    setSelected((current) => ({
+      ...current,
+      [field]: current[field] === option ? undefined : option,
+    }));
+  };
+
+  return (
+    <section className="discuss-card" aria-label="讨论">
+      <div className="discuss-head">
+        <span className="tag violet dot">讨论 · 第 {interrupt.round} 轮</span>
+        {interrupt.ready ? <span className="tag mint dot">需求已清楚</span> : null}
+      </div>
+
+      {interrupt.questions.length > 0 ? (
+        <div className="clarify">
+          {interrupt.questions.map((question) => (
+            <div className="clarify-q" key={question.field}>
+              <p>
+                <span className="tag violet">{FIELD_LABEL[question.field]}</span> {question.question}
+              </p>
+              <div className="clarify-opts">
+                {question.options.map((option) => (
+                  <button
+                    key={option}
+                    className={`chip ${selected[question.field] === option ? "is-on" : ""}`}
+                    disabled={busy}
+                    onClick={() => choose(question.field, option)}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="faint" style={{ fontSize: "var(--fs-sm)" }}>
+          继续在下方聊天框补充；说清楚后我会问你是否开始。
+        </p>
+      )}
+
+      {interrupt.questions.length > 0 || interrupt.ready ? (
+        <div className="discuss-actions">
+          {interrupt.questions.length > 0 ? (
+            <button className="btn btn-violet btn-sm" disabled={busy || !hasSelection} onClick={() => send(false)}>
+              发送选择{selectedCount > 0 ? `（${selectedCount}）` : ""}
+            </button>
+          ) : null}
+          {interrupt.ready && !hasSelection ? (
+            <button className="btn btn-line btn-sm" disabled={busy} onClick={() => send(true)}>
+              按这个方向开始生成
+            </button>
+          ) : null}
+          <span className="faint" style={{ fontSize: "var(--fs-xs)" }}>
+            选好后点发送；也可以直接在下方聊天框补充。
+          </span>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -671,6 +775,10 @@ export function ConfirmCard({
   onPickIssue: (issue: VerifyIssue) => void;
 }) {
   const kind = cardKindOf(interrupt);
+
+  if (interrupt.kind === "discuss") {
+    return <DiscussCard interrupt={interrupt} busy={rest.busy} onResume={rest.onResume} />;
+  }
 
   if (interrupt.kind === "confirm_brief") {
     return (

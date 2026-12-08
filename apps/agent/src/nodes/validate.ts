@@ -3,6 +3,7 @@
  */
 
 import { parseSpec, summarizeSpec, SpecValidationError } from "@video/spec";
+import { applyM1DemoSubstitution } from "@video/render/m1-demo";
 import type { AgentDeps } from "../deps.js";
 import { buildVideoSpec } from "../spec/draft.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
@@ -15,9 +16,17 @@ export function createValidateNode(deps: AgentDeps) {
     if (!draft) return abort("VALIDATE_INPUT_MISSING", "validate 需要 specDraft");
 
     let spec;
+    let m1Substitutions: string[] = [];
     try {
       const candidate = buildVideoSpec(draft);
       spec = parseSpec(candidate);
+      if (deps.m1Demo) {
+        const m1 = applyM1DemoSubstitution(spec);
+        spec = parseSpec(m1.spec);
+        m1Substitutions = m1.substitutions.map(
+          (item) => `${item.chapterId}/${item.shotId}:${item.from}→${item.to}`,
+        );
+      }
     } catch (error) {
       const detail =
         error instanceof SpecValidationError
@@ -36,6 +45,7 @@ export function createValidateNode(deps: AgentDeps) {
       segmentCount: summary.segments,
       wordCount: summary.words,
       shotCount: summary.shots,
+      m1Substitutions,
     };
   };
 }

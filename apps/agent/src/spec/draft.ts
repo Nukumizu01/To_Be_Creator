@@ -68,12 +68,12 @@ export const DEFAULT_THEME: Theme = {
   palette: ["#0E1116", "#F5F7FA", "#FFB020"],
   font: "Noto Sans SC",
   caption: {
-    maxCharsPerLine: 12,
-    maxLines: 2,
+    maxCharsPerLine: 14,
+    maxLines: 1,
     safeBottomPx: 240,
-    style: "brand",
+    style: "plain",
   },
-  motion: "fade-slide",
+  motion: "cine-slow",
 };
 
 export const DEFAULT_AUDIO: AudioPolicy = {
@@ -95,6 +95,15 @@ export interface CreateSpecDraftInput {
   voice?: Voice;
   sampleRate?: number;
   revision?: number;
+  /** 画幅；不传时 9:16。 */
+  size?: Size;
+}
+
+/** 画幅 → 物理尺寸（1080p 档）。 */
+export function sizeForRatio(ratio: "9:16" | "16:9" | "1:1"): Size {
+  if (ratio === "16:9") return { width: 1920, height: 1080, fps: 30 };
+  if (ratio === "1:1") return { width: 1080, height: 1080, fps: 30 };
+  return { width: 1080, height: 1920, fps: 30 };
 }
 
 export function createSpecDraft(input: CreateSpecDraftInput): SpecDraft {
@@ -102,7 +111,7 @@ export function createSpecDraft(input: CreateSpecDraftInput): SpecDraft {
     id: input.id,
     revision: input.revision ?? 1,
     title: input.title,
-    size: { ...DEFAULT_SIZE },
+    size: input.size ? { ...input.size } : { ...DEFAULT_SIZE },
     theme: structuredClone(DEFAULT_THEME),
     audio: structuredClone(DEFAULT_AUDIO),
     voice: input.voice ?? { ...DEFAULT_VOICE },

@@ -10,7 +10,7 @@
  */
 
 import type { VideoSpec } from "@video/spec";
-import type { Recipe as RenderRecipe } from "./types";
+import type { Recipe as RenderRecipe } from "./types.js";
 
 export const M1_DEMO_ONLY = "M1_DEMO_ONLY" as const;
 export const M1_RECIPE_SUBSTITUTED = "M1_RECIPE_SUBSTITUTED" as const;

@@ -91,6 +91,7 @@ function reportWith(evidencePath: string | null): VerifyReport {
             videoId: "002",
             chapterId: "ch01",
             shotId: "sh001",
+            stage: "video",
             timeMs: 0,
             severity: "error",
             rule: "loudness",

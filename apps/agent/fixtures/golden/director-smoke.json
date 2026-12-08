@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "id": "director-smoke",
+  "description": "skill.load → project.get_state → plan.update → finish 的最小确定性基线",
+  "input": "做一个 60 秒产品介绍视频",
+  "runId": "run_golden_smoke",
+  "projectId": "p_golden",
+  "decisions": [
+    {
+      "tool": "skill.load",
+      "input": {
+        "name": "video-production"
+      }
+    },
+    {
+      "tool": "project.get_state",
+      "input": {}
+    },
+    {
+      "tool": "plan.update",
+      "input": {
+        "expectedRevision": null,
+        "todos": [
+          {
+            "id": "t01",
+            "title": "读需求",
+            "status": "pending",
+            "acceptance": "需求摘要已确认"
+          },
+          {
+            "id": "t02",
+            "title": "写稿",
+            "status": "pending",
+            "acceptance": "脚本通过校验"
+          },
+          {
+            "id": "t03",
+            "title": "出片",
+            "status": "pending",
+            "acceptance": "成片通过 gate"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "finish",
+      "input": {
+        "verdict": "failed",
+        "summary": "golden smoke"
+      }
+    }
+  ],
+  "expected": {
+    "status": "unrecoverable",
+    "stopReason": "unrecoverable",
+    "finalSummary": "golden smoke",
+    "planRevision": 1,
+    "steps": 4,
+    "toolCalls": 4,
+    "llmCalls": 0,
+    "trace": [
+      {
+        "loopIndex": 1,
+        "tool": "skill.load",
+        "result": "ok",
+        "preconditions": "pass",
+        "artifacts": []
+      },
+      {
+        "loopIndex": 2,
+        "tool": "project.get_state",
+        "result": "ok",
+        "preconditions": "pass",
+        "artifacts": []
+      },
+      {
+        "loopIndex": 3,
+        "tool": "plan.update",
+        "result": "ok",
+        "preconditions": "pass",
+        "artifacts": [
+          {
+            "kind": "plan",
+            "revision": 1,
+            "hash": "sha256:5d0dee50001f9ce365c01252a7c6de2146bdcbb9ac5ad54438def5e01071ddee"
+          }
+        ]
+      },
+      {
+        "loopIndex": 4,
+        "tool": "finish",
+        "result": "ok",
+        "preconditions": "pass",
+        "artifacts": []
+      }
+    ],
+    "artifacts": [
+      {
+        "kind": "plan",
+        "revision": 1,
+        "hash": "sha256:5d0dee50001f9ce365c01252a7c6de2146bdcbb9ac5ad54438def5e01071ddee"
+      }
+    ]
+  }
+}

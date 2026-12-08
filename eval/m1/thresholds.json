@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "calibration": "M1 实测后校准（当前按 design §17 / visual-system §7.1 落值；只调数值，不改指标定义）",
+  "textOnlyShots": { "target": 0, "max": 0 },
+  "anchorPassRate": { "target": 1, "min": 0.98 },
+  "repetitionRate": { "target": 0, "max": 0.03 },
+  "blockDiversity": { "target": 3, "min": 2 },
+  "stillGateFirstPassRate": { "target": 0.8, "min": 0.6 },
+  "fixRounds": { "target": 1.5, "max": 2.5, "maxPerShot": 2 },
+  "toolCallsPer60s": { "target": 25, "max": 40 },
+  "tokensPer60s": { "target": null, "max": null },
+  "costPer60s": { "target": null, "max": null },
+  "renderMs": { "target": 240000, "max": 480000 }
+}

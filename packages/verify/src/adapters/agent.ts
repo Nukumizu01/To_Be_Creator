@@ -12,6 +12,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import type { VideoSpec } from "@video/spec";
+
 import { verifyVideo, DEFAULT_OPTIONS, type VerifyOptions } from "../pipeline";
 import { loadVlmConfig, type VlmConfig, type VlmConfigSource } from "../vlm";
 import { RULE_IDS, type Issue, type RuleId, type VideoResult } from "../types";
@@ -28,6 +30,13 @@ export const RULE_CODES: Record<RuleId, string> = {
   "hook-first-frame": "WEAK_HOOK",
   "ending-freeze": "ENDING_FREEZE",
   palette: "PALETTE_SPRAWL",
+  "visual-anchor": "VISUAL_ANCHOR",
+  "caption-duplication": "CAPTION_DUPLICATION",
+  "archetype-repeat": "ARCHETYPE_REPEAT",
+  "reveal-late": "REVEAL_LATE",
+  "data-integrity": "DATA_UNVERIFIED",
+  overflow: "TEXT_OVERFLOW",
+  "still-gate": "STILL_GATE",
 };
 
 export interface AgentVerifyIssue {
@@ -52,8 +61,12 @@ export interface AgentVerifyResult {
 
 export interface VerifyRunRequest {
   mp4: string;
-  /** agent 侧的 Spec；当前适配器不做 Spec 校验，仅保留参数形状 */
-  spec?: unknown;
+  /**
+   * agent 侧的 timed Spec。
+   * 有值时成片评审按 Spec 的 startFrame/durationInFrames 分镜；
+   * 不传时才退回像素切镜（用于外部参考片）。
+   */
+  spec?: VideoSpec;
 }
 
 export interface VerifyRunOptions {
@@ -142,7 +155,7 @@ export async function verifyRun(
   };
 
   try {
-    const video = await verifyVideo(request.mp4, id, verifyOptions);
+    const video = await verifyVideo(request.mp4, id, verifyOptions, request.spec);
     return toAgentResult(video);
   } catch (error) {
     return {

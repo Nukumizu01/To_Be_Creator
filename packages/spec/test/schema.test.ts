@@ -13,7 +13,7 @@ const schema = buildJsonSchema() as JsonSchema;
 test("JSON Schema：draft-2020-12、$id 与版本号正确", () => {
   assert.equal(schema["$schema"], "https://json-schema.org/draft/2020-12/schema");
   assert.equal(schema["$id"], JSON_SCHEMA_ID);
-  assert.match(JSON_SCHEMA_ID, /v0\.3\.0/);
+  assert.match(JSON_SCHEMA_ID, /v0\.4\.0/);
   assert.equal(schema["x-schema-version"], SCHEMA_VERSION);
   assert.equal(schema["type"], "object");
 });
@@ -62,6 +62,27 @@ test("JSON Schema：预算与门槛写在 x-limits 扩展里", () => {
   assert.equal(limits["maxDurationMs"], 600_000);
   assert.equal(limits["shotMinMs"], 800);
   assert.equal(limits["shotMaxMs"], 8000);
+});
+
+test("JSON Schema：Scene 约束写在 x-scene 扩展里（唯一真相源）", () => {
+  const scene = schema["x-scene"] as Record<string, unknown>;
+  assert.equal(scene["timeAnchor"], "atWord");
+  assert.equal(scene["maxLayers"], 12);
+  assert.equal(scene["minNonTextLayers"], 1);
+  assert.deepEqual(scene["layerKinds"], ["text", "shape", "icon", "chart", "image"]);
+  assert.deepEqual(scene["m1Archetypes"], [
+    "hero-statement",
+    "stat-slam",
+    "split-compare",
+    "list-reveal",
+    "data-chart",
+    "title-card",
+  ]);
+  assert.deepEqual(scene["m2Archetypes"], ["process", "diagram", "image-focus", "quote"]);
+  const forbidden = scene["forbiddenFields"] as string[];
+  for (const field of ["atFrame", "startFrame", "durationInFrames", "startMs", "endMs", "startSample", "endSample"]) {
+    assert.ok(forbidden.includes(field), `x-scene.forbiddenFields 缺少 ${field}`);
+  }
 });
 
 test("JSON Schema：导出是确定性的（同进程两次构建字节相同）", () => {

@@ -43,6 +43,15 @@ test("模型闸门：顶层多余字段被拒（防止塞字段绕过契约）",
   assert.ok(codes.includes("SCHEMA_UNRECOGNIZED_KEYS"), codes.join(", "));
 });
 
+test("模型闸门：shot.block 是可选字段且解析后保留", () => {
+  const spec = mutated((input) => {
+    const chapters = input["chapters"] as Array<{ shots: Array<Record<string, unknown>> }>;
+    chapters[0]!.shots[0]!["block"] = "hero-statement";
+  });
+  const parsed = parseSpec(spec);
+  assert.equal(parsed.chapters[0]!.shots[0]!.block, "hero-statement");
+});
+
 test("模型闸门：镜头内多余字段被拒", () => {
   const spec = mutated((draft) => {
     const chapters = draft["chapters"] as Array<{ shots: Array<Record<string, unknown>> }>;

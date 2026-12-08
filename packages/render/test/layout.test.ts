@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { layoutCaption, activeWordIndex, pageForFrame } from "../src/text/caption";
+import { layoutCaption, fitCaptionFont, activeWordIndex, pageForFrame } from "../src/text/caption";
 import { fitText, textUnits, wrapUnits } from "../src/text/fit";
 import { resolveTheme } from "../src/theme";
 import type { ThemeProps, Word } from "../src/types";
@@ -69,6 +69,65 @@ test("字幕分页对超长英文词也能断行", () => {
   for (const page of layout.pages) {
     for (const line of page.lines) assert.ok(line.units <= 8 + 1e-9);
   }
+});
+
+test("单行字幕：短句保持基准字号", () => {
+  const tokens = resolveTheme(
+    { ...theme, caption: { ...theme.caption, maxLines: 1 } },
+    { width: 1080, height: 1920 },
+  );
+  assert.equal(tokens.caption.maxLines, 1);
+  assert.ok(tokens.caption.minFontSize <= tokens.caption.baseFontSize);
+  assert.ok(tokens.caption.maxUnitsPerPage >= tokens.caption.maxCharsPerLine);
+  const font = fitCaptionFont(
+    10,
+    tokens.caption.maxWidth,
+    tokens.caption.baseFontSize,
+    tokens.caption.minFontSize,
+  );
+  assert.equal(font, tokens.caption.baseFontSize);
+});
+
+test("单行字幕：长句先缩字号，不换行", () => {
+  const tokens = resolveTheme(
+    { ...theme, caption: { ...theme.caption, maxLines: 1 } },
+    { width: 1080, height: 1920 },
+  );
+  const font = fitCaptionFont(
+    26,
+    tokens.caption.maxWidth,
+    tokens.caption.baseFontSize,
+    tokens.caption.minFontSize,
+  );
+  assert.ok(font < tokens.caption.baseFontSize, `font=${font} 应小于基准`);
+  assert.ok(font >= tokens.caption.minFontSize, `font=${font} 不应低于下限`);
+});
+
+test("单行字幕：到字号下限仍放不下才分页", () => {
+  const tokens = resolveTheme(
+    { ...theme, caption: { ...theme.caption, maxLines: 1 } },
+    { width: 1080, height: 1920 },
+  );
+  const chars = "一".repeat(tokens.caption.maxUnitsPerPage + 1);
+  const words: Word[] = Array.from(chars).map((t, index) => ({ t, f: index * 6, n: 6 }));
+  const layout = layoutCaption(words, {
+    maxCharsPerLine: tokens.caption.maxCharsPerLine,
+    maxLines: 1,
+    maxUnitsPerPage: tokens.caption.maxUnitsPerPage,
+  });
+  assert.equal(layout.pages.length, 2);
+  for (const page of layout.pages) {
+    assert.equal(page.lines.length, 1);
+    assert.ok(page.lines[0]!.units <= tokens.caption.maxUnitsPerPage + 1e-9);
+  }
+  const minFont = fitCaptionFont(
+    tokens.caption.maxUnitsPerPage,
+    tokens.caption.maxWidth,
+    tokens.caption.baseFontSize,
+    tokens.caption.minFontSize,
+  );
+  assert.ok(minFont >= tokens.caption.minFontSize);
+  assert.ok(minFont <= tokens.caption.baseFontSize);
 });
 
 test("当前词：区间内命中，停顿保留上一个字", () => {

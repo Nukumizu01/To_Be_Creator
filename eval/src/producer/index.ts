@@ -16,14 +16,14 @@ export interface Producer {
   /** 写进报告的标签（区分 stub / live 基线）。 */
   label: string;
   /** 开跑前检查；live 未就绪时在这里就失败。 */
-  ready(): void;
+  ready(): Promise<void>;
   produce(caseItem: GoldenCase): Promise<ProducedArtifact>;
 }
 
 const stubProducer: Producer = {
   name: "stub",
   label: `offline-${STUB_VERSION}（不调 LLM / TTS）`,
-  ready: () => undefined,
+  ready: async () => undefined,
   produce: async (caseItem) => produceStub(caseItem),
 };
 

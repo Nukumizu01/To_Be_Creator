@@ -59,15 +59,22 @@ export {
   REPETITION_MIN_INTERNAL_GAP_MS,
   REPETITION_MIN_SPOKEN_CHARS,
   RESPLIT_MAX_SPOKEN_CHARS,
+  TRUNCATION_BASE_MS,
+  TRUNCATION_MIN_MS_PER_SPOKEN_CHAR,
+  TRUNCATION_MIN_SPOKEN_CHARS,
+  TRUNCATION_RATIO_DEN,
+  TRUNCATION_RATIO_NUM,
   buildRequestBody,
   createGsvClient,
   detectRepetition,
+  detectTruncation,
   splitForRetry,
   type GsvClientOptions,
   type GsvSynthRequest,
   type GsvSynthResult,
   type RepetitionVerdict,
   type SynthVoice,
+  type TruncationVerdict,
 } from "./gsv.js";
 
 export {
@@ -82,6 +89,12 @@ export {
 } from "./wav.js";
 
 export {
+  EMOTIONS,
+  isEmotion,
+  type Emotion,
+} from "./emotion.js";
+
+export {
   VOICE_VERSION_ALGORITHM,
   assertSameRole,
   assertWeightJsonConsistent,
@@ -90,15 +103,20 @@ export {
   fireflyProfile,
   getVoiceProfile,
   hashFileSha256,
+  loadRefCatalog,
+  refVoicesOf,
   resolveVoiceProfile,
   roleOfWeightsFile,
   silverWolfProfile,
   type FileFingerprint,
   type GsvLanguage,
   type EngineVariant,
+  type RefCatalog,
   type ResolvedVoiceProfile,
+  type ResolvedVoiceRef,
   type VoiceHashReport,
   type VoiceProfileSpec,
+  type VoiceRefSpec,
   type WeightJson,
 } from "./voices.js";
 
@@ -110,6 +128,9 @@ export {
 
 export {
   CHAPTER_MANIFEST_VERSION,
+  DEFAULT_CHAPTER_TRIM_POLICY,
+  SOFT_SPLIT_MIN_PAUSE_MS,
+  TRUNCATION_SEED_ATTEMPTS,
   chapterAudioPath,
   synthesizeChapter,
   type ChapterSynthesisInput,

@@ -13,17 +13,30 @@
     }
   },
   "scripts": {
-    "pretest": "pnpm --filter @video/spec build",
-    "test": "tsx --test test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts",
+    "pretest": "pnpm --filter @video/spec build && pnpm --filter @video/style build",
+    "test": "tsx --test test/art-direction.test.ts test/scene-expand.test.ts test/budgets.test.ts test/contracts.test.ts test/ledger.test.ts test/provider.test.ts test/routes.test.ts test/script-rules.test.ts test/shots.test.ts test/structured.test.ts test/ten-inputs.test.ts test/outline-loop.test.ts test/mid-stage.test.ts test/replay.test.ts test/director-runtime.test.ts test/generation.test.ts test/server-view.test.ts test/server-e2e.test.ts test/visual-mode.test.ts test/spec-patch.test.ts test/spec-size.test.ts test/still-fixer.test.ts test/still-loop-integration.test.ts test/batch.test.ts test/assets.test.ts test/assets-server.test.ts test/director-server.test.ts test/timeline-edit.test.ts test/timeline-server.test.ts test/publish.test.ts test/asset-generate.test.ts test/memory.test.ts test/golden-task.test.ts test/skill-ab.test.ts test/chapter-parallel.test.ts test/subagents.test.ts test/subagent-golden.test.ts test/chapter-enqueue.test.ts test/number-parsing.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "pnpm --filter @video/spec build && tsc -p tsconfig.build.json",
+    "server": "tsx src/server.ts",
+    "tsx": "tsx",
+    "e2e:m1": "tsx scripts/m1-e2e.ts",
+    "e2e:m1:check": "tsx scripts/m1-e2e.ts --check",
+    "e2e:m1:real": "tsx scripts/m1-e2e.ts --real-media",
+    "e2e:m1:llm": "tsx scripts/m1-e2e-llm.ts",
+    "example:restyle": "tsx scripts/restyle-spec.ts",
+    "batch": "tsx scripts/batch.ts",
+    "assets": "tsx scripts/assets.ts",
+    "build": "pnpm --filter @video/spec build && pnpm --filter @video/style build && pnpm --filter @video/verify build && tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
     "@langchain/core": "^1.3.4",
     "@langchain/langgraph": "1.7.5",
+    "@video/render": "workspace:*",
     "@video/spec": "workspace:*",
+    "@video/style": "workspace:*",
     "@video/tts": "workspace:*",
+    "@video/verify": "workspace:*",
+    "@video/worker": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

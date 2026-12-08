@@ -8,6 +8,7 @@
 import { Annotation } from "@langchain/langgraph";
 import type { SpecSummary } from "@video/spec";
 import { initialBudget, type BudgetState } from "./budgets.js";
+import type { TimelineEntry } from "./contracts.js";
 import type {
   Brief,
   BriefField,
@@ -18,8 +19,15 @@ import type {
   Script,
 } from "./schemas.js";
 import type { SpecDraft } from "./spec/draft.js";
+import type { VerifyIssue } from "./tools/verify.js";
 
 export type SpecStatus = "none" | "draft" | "timed";
+
+/** 讨论轮次：只记录用户说过的话，供 intake 重新抽取时使用。 */
+export interface DiscussionTurn {
+  role: "me" | "ai";
+  text: string;
+}
 
 export const AgentState = Annotation.Root({
   /* 输入 */
@@ -29,6 +37,33 @@ export const AgentState = Annotation.Root({
   }),
 
   /* 对话阶段 */
+  discussion: Annotation<DiscussionTurn[]>({
+    reducer: (previous, next) => [...previous, ...next],
+    default: () => [],
+  }),
+  /** 聊天框里不适合转成字段的补充意见，带到后续旁白/分镜。 */
+  directives: Annotation<string[]>({
+    reducer: (previous, next) => [...previous, ...next],
+    default: () => [],
+  }),
+  discussRounds: Annotation<number>({
+    reducer: (_previous, next) => next,
+    default: () => 0,
+  }),
+  startRequested: Annotation<boolean | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  /** intake 模型给用户的一句自然回应；discuss 优先用它，避免模板感。 */
+  intakeReply: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  /** 需求确认前展示的完整文稿预览。 */
+  scriptPreview: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
   briefDraft: Annotation<Brief | null>({
     reducer: (_previous, next) => next,
     default: () => null,
@@ -137,6 +172,36 @@ export const AgentState = Annotation.Root({
   shotCount: Annotation<number>({
     reducer: (_previous, next) => next,
     default: () => 0,
+  }),
+
+  /* 后段：render → await_render → verify */
+  renderJobId: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  renderMp4: Annotation<string | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  renderTimeline: Annotation<TimelineEntry[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
+  }),
+  renderStatus: Annotation<"idle" | "waiting" | "done" | "failed">({
+    reducer: (_previous, next) => next,
+    default: () => "idle",
+  }),
+  verifyIssues: Annotation<VerifyIssue[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
+  }),
+  verifyScore: Annotation<number | null>({
+    reducer: (_previous, next) => next,
+    default: () => null,
+  }),
+  m1Substitutions: Annotation<string[]>({
+    reducer: (_previous, next) => next,
+    default: () => [],
   }),
 
   /* 预算 */

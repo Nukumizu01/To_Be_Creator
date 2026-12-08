@@ -6,6 +6,7 @@ import { roundDiv } from "@video/spec";
 import {
   DEFAULT_TRIM_POLICY,
   TRIM_POLICY_VERSION,
+  measureResidualSilence,
   resolveTrimPolicy,
   trimSilence,
 } from "../src/index.js";
@@ -80,9 +81,86 @@ test("没有静音可裁时返回等长拷贝（仍是新数组）", () => {
   const result = trimSilence(input, SAMPLE_RATE);
   assert.equal(result.headTrimmedSamples, 0);
   assert.equal(result.tailTrimmedSamples, 0);
+  assert.equal(result.internalPausesCompressed, 0);
+  assert.equal(result.internalSamplesRemoved, 0);
   assert.deepEqual(result.samples, snapshot);
   assert.notEqual(result.samples, input);
   assert.deepEqual(input, snapshot);
+});
+
+function buildInternalGapClip(gapMs: number, toneMs = 1_000): Int16Array {
+  const gap = roundDiv(gapMs * SAMPLE_RATE, 1000);
+  const tone = roundDiv(toneMs * SAMPLE_RATE, 1000);
+  const input = new Int16Array(tone + gap + tone);
+  for (let i = 0; i < tone; i += 1) input[i] = i % 40 < 20 ? 10_000 : -10_000;
+  for (let i = tone + gap; i < input.length; i += 1) {
+    input[i] = (i - tone - gap) % 40 < 20 ? 10_000 : -10_000;
+  }
+  return input;
+}
+
+test("句内 1s 静音：默认压到 300ms，首尾不动", () => {
+  const input = buildInternalGapClip(1_000);
+  const snapshot = Int16Array.from(input);
+  const result = trimSilence(input, SAMPLE_RATE);
+
+  assert.equal(result.headTrimmedSamples, 0);
+  assert.equal(result.tailTrimmedSamples, 0);
+  assert.equal(result.internalPausesCompressed, 1);
+  assert.equal(result.internalSamplesRemoved, roundDiv(700 * SAMPLE_RATE, 1000));
+  assert.equal(
+    result.headTrimmedSamples +
+      result.samples.length +
+      result.tailTrimmedSamples +
+      result.internalSamplesRemoved,
+    input.length,
+  );
+  assert.deepEqual(input, snapshot);
+});
+
+test("句内压缩可关：maxInternalPauseMs=0 时原样返回", () => {
+  const input = buildInternalGapClip(1_000);
+  const result = trimSilence(input, SAMPLE_RATE, { maxInternalPauseMs: 0 });
+  assert.equal(result.internalPausesCompressed, 0);
+  assert.equal(result.internalSamplesRemoved, 0);
+  assert.equal(result.samples.length, input.length);
+});
+
+test("句内静音低于 minInternalPauseMs 不动", () => {
+  const input = buildInternalGapClip(300);
+  const result = trimSilence(input, SAMPLE_RATE);
+  assert.equal(result.internalPausesCompressed, 0);
+  assert.equal(result.internalSamplesRemoved, 0);
+});
+
+test("多个句内长静音：逐段压缩", () => {
+  const tone = roundDiv(1_000 * SAMPLE_RATE, 1000);
+  const gap = roundDiv(1_000 * SAMPLE_RATE, 1000);
+  const input = new Int16Array(tone + gap + tone + gap + tone);
+  const fill = (start: number, length: number): void => {
+    for (let i = 0; i < length; i += 1) {
+      input[start + i] = i % 40 < 20 ? 10_000 : -10_000;
+    }
+  };
+  fill(0, tone);
+  fill(tone + gap, tone);
+  fill(tone + gap + tone + gap, tone);
+
+  const result = trimSilence(input, SAMPLE_RATE);
+  assert.equal(result.internalPausesCompressed, 2);
+  assert.equal(result.internalSamplesRemoved, roundDiv(1_400 * SAMPLE_RATE, 1000));
+});
+
+test("measureResidualSilence：量首尾残余静音", () => {
+  const head = roundDiv(200 * SAMPLE_RATE, 1000);
+  const tone = roundDiv(1_000 * SAMPLE_RATE, 1000);
+  const tail = roundDiv(300 * SAMPLE_RATE, 1000);
+  const input = new Int16Array(head + tone + tail);
+  for (let i = head; i < head + tone; i += 1) input[i] = 10_000;
+
+  const result = measureResidualSilence(input, SAMPLE_RATE);
+  assert.equal(result.headSamples, head);
+  assert.equal(result.tailSamples, tail);
 });
 
 test("全零输入：不裁剪，原样返回", () => {
@@ -148,9 +226,13 @@ test("策略解析：默认值、幂等、版本号、非法参数", () => {
   assert.equal(custom.frameMs, 5);
   assert.equal(custom.maxTailTrimMs, 150);
   assert.equal(custom.maxHeadTrimMs, 300);
+  assert.equal(custom.maxInternalPauseMs, 300);
+  assert.equal(custom.minInternalPauseMs, 350);
+  assert.equal(resolveTrimPolicy({ maxInternalPauseMs: 0 }).maxInternalPauseMs, 0);
 
   assert.throws(() => resolveTrimPolicy({ frameMs: 0 }), /frameMs/);
   assert.throws(() => resolveTrimPolicy({ relativeThresholdPermille: 1001 }), /relativeThreshold/);
+  assert.throws(() => resolveTrimPolicy({ maxInternalPauseMs: -1 }), /maxInternalPauseMs/);
   assert.throws(() => trimSilence(new Int16Array(10), 8_000.5), /sampleRate/);
   assert.throws(
     () => trimSilence(new Float32Array(10) as unknown as Int16Array, SAMPLE_RATE),

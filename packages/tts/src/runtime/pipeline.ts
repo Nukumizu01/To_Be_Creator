@@ -16,24 +16,50 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { LIMITS, type AssetId, type Segment } from "@video/spec";
+import { LIMITS, roundDiv, type AssetId, type Segment } from "@video/spec";
 
-import { assertLosslessSplit, splitText } from "../splitter.js";
+import { assertLosslessSplit, isSoftSplit, splitText } from "../splitter.js";
 import { chapterKey, segmentKey } from "../cache.js";
 import { concatSegments, sumSegmentSamples } from "../concat.js";
 import {
+  measureResidualSilence,
   resolveTrimPolicy,
   trimSilence,
   type ResolvedTrimPolicy,
   type TrimPolicy,
 } from "../trim.js";
-import { TtsRuntimeError } from "./errors.js";
-import type { GsvClient, SynthVoice } from "./gsv.js";
+import { GsvError, TtsRuntimeError } from "./errors.js";
+import { isEmotion, type Emotion } from "./emotion.js";
+import type { GsvClient, GsvSynthResult, SynthVoice } from "./gsv.js";
 import { cacheParamsOf, resolveBaseParams, type GsvBaseParams } from "./params.js";
 import { withGpuLock } from "./lock.js";
 import { parseWav, writeWav } from "./wav.js";
 
-export const CHAPTER_MANIFEST_VERSION = "tts-chapter-manifest.v1";
+/**
+ * chapter 账本版本。
+ * v2：软切接缝改为「最小总静音」计算，旧账本/音频必须失效重建。
+ */
+export const CHAPTER_MANIFEST_VERSION = "tts-chapter-manifest.v2";
+
+/**
+ * chapter 级的 trim 策略：GPT-SoVITS 每段开头常带 ~1s 低能量静音，
+ * 默认 300ms 封顶不够，会把“停顿太长”留给听众。
+ * 低层 `DEFAULT_TRIM_POLICY` 保持保守；这里只给 TTS 管线用更紧的口径。
+ */
+export const DEFAULT_CHAPTER_TRIM_POLICY: TrimPolicy = Object.freeze({
+  relativeThresholdPermille: 40,
+  padMs: 30,
+  maxHeadTrimMs: 1_000,
+  maxTailTrimMs: 300,
+  maxInternalPauseMs: 250,
+  minInternalPauseMs: 250,
+});
+
+/** 截断兜底：base seed 失败后最多再试 +1 / +2 两个 seed。 */
+export const TRUNCATION_SEED_ATTEMPTS = 3;
+
+/** 软切接缝的最小总静音：模型没停够时补到这个值，够了就不补。 */
+export const SOFT_SPLIT_MIN_PAUSE_MS = 200;
 
 export interface ChapterSynthesisInput {
   /** 章 id（ch01…），只用于日志与文件名提示，不进缓存键。 */
@@ -46,6 +72,15 @@ export interface ChapterSynthesisInput {
   readonly seed?: number;
   readonly trimPolicy?: TrimPolicy | ResolvedTrimPolicy;
   readonly params?: Partial<GsvBaseParams>;
+  /**
+   * 情绪 → 该参考音的 SynthVoice（`refVoicesOf()` 的产物）。
+   * 不传时所有段都用 `voice`，保持旧行为。
+   */
+  readonly voiceRefs?: Partial<Record<Emotion, SynthVoice>>;
+  /** 按段选参考音；返回 undefined 时用 `defaultEmotion`。 */
+  readonly emotionFor?: (text: string, index: number) => Emotion | undefined;
+  /** `emotionFor` 返回 undefined 时的兜底；缺省 `neutral`。 */
+  readonly defaultEmotion?: Emotion;
 }
 
 export type PipelineProgress =
@@ -58,6 +93,12 @@ export type PipelineProgress =
       readonly segmentKey: AssetId;
       readonly level: number;
       readonly httpCalls: number;
+      /** 实际生成用的 seed；截断兜底时可能 ≠ base seed。 */
+      readonly seed: number;
+      /** 本段句内长静音被压缩的段数。 */
+      readonly compressedPauses: number;
+      /** 本段句内压缩删掉的样本数。 */
+      readonly removedPauseSamples: number;
     };
 
 export interface ChapterSynthesisOptions {
@@ -84,11 +125,15 @@ export interface ChapterSynthesisResult {
   readonly dirtySegmentIds: readonly string[];
   readonly synthCalls: number;
   readonly segmentCacheHits: number;
+  /** 本次实际收到的 fragment 总数；每个响应都已断言为 1 fragment。 */
+  readonly fragmentCount: number;
   readonly httpCalls: number;
   /** 仅本次真正发出的合成请求墙钟总和（含重试），不是纯 GPU 内核时间。 */
   readonly synthElapsedMs: number;
   readonly elapsedMs: number;
   readonly levelCounts: Readonly<Record<string, number>>;
+  /** 与 `segments` 一一对应的参考音情绪。 */
+  readonly refIds: readonly Emotion[];
 }
 
 interface ChapterManifest {
@@ -99,6 +144,10 @@ interface ChapterManifest {
   readonly durationSamples: number;
   readonly segments: Segment[];
   readonly segmentKeys: AssetId[];
+  /** 与 segments 一一对应；旧 manifest 可能没有这个字段。 */
+  readonly refIds?: readonly Emotion[];
+  /** 软切接缝最小总静音；改这个值必须让旧账本失效。 */
+  readonly softSplitMinPauseMs?: number;
   readonly createdAt: string;
   readonly lastRun: {
     readonly synthCalls: number;
@@ -147,6 +196,8 @@ function readChapterCache(
     readonly texts: readonly string[];
     readonly segmentKeys: readonly AssetId[];
     readonly sampleRate: number;
+    readonly refIds: readonly Emotion[];
+    readonly softSplitMinPauseMs: number;
   },
 ): { readonly pcm: Int16Array; readonly manifest: ChapterManifest } | null {
   const wavPath = chapterWavPath(cacheDir, key, expected.sampleRate);
@@ -171,6 +222,14 @@ function readChapterCache(
     if (manifest.segments.some((segment, index) => segment.text !== expected.texts[index])) {
       return null;
     }
+    if (manifest.refIds !== undefined) {
+      if (!Array.isArray(manifest.refIds)) return null;
+      if (manifest.refIds.length !== expected.refIds.length) return null;
+      if (manifest.refIds.some((emotion, index) => emotion !== expected.refIds[index])) {
+        return null;
+      }
+    }
+    if (manifest.softSplitMinPauseMs !== expected.softSplitMinPauseMs) return null;
     if (manifest.durationSamples !== wav.pcm.length) return null;
     if (manifest.durationSamples !== sumSegmentSamples(manifest.segments)) return null;
 
@@ -220,13 +279,47 @@ export async function synthesizeChapter(
 
   const seed = input.seed ?? input.params?.seed ?? 20261129;
   const baseParams = resolveBaseParams({ ...input.params, seed });
-  const trimPolicy = resolveTrimPolicy(input.trimPolicy ?? {});
+  const trimPolicy = resolveTrimPolicy({
+    ...DEFAULT_CHAPTER_TRIM_POLICY,
+    ...input.trimPolicy,
+  });
   const cacheParams = cacheParamsOf(baseParams);
 
-  const segmentKeys = splitSegments.map((segment) =>
+  const refIds = splitSegments.map((segment, index) => {
+    const planned = input.emotionFor?.(segment.text, index);
+    const emotion = planned ?? input.defaultEmotion ?? "neutral";
+    if (!isEmotion(emotion)) {
+      throw new TtsRuntimeError(
+        "PIPELINE_REF_MISSING",
+        `第 ${index} 段的 emotion 不是已知值：${String(emotion)}`,
+        { chapterId: input.chapterId, index, emotion },
+      );
+    }
+    return emotion;
+  });
+
+  const voices = refIds.map((emotion, index) => {
+    if (input.voiceRefs === undefined) return input.voice;
+    const voice = input.voiceRefs[emotion];
+    if (voice === undefined) {
+      throw new TtsRuntimeError(
+        "PIPELINE_REF_MISSING",
+        `emotion=${emotion} 没有对应参考音（第 ${index} 段）`,
+        {
+          chapterId: input.chapterId,
+          index,
+          emotion,
+          available: Object.keys(input.voiceRefs),
+        },
+      );
+    }
+    return voice;
+  });
+
+  const segmentKeys = splitSegments.map((segment, index) =>
     segmentKey({
       text: segment.text,
-      voiceVersion: input.voice.voiceVersion,
+      voiceVersion: voices[index]!.voiceVersion,
       params: cacheParams,
       trimPolicy,
     }),
@@ -240,6 +333,8 @@ export async function synthesizeChapter(
     texts,
     segmentKeys,
     sampleRate,
+    refIds,
+    softSplitMinPauseMs: SOFT_SPLIT_MIN_PAUSE_MS,
   });
   if (cachedChapter !== null) {
     options.onProgress?.({ type: "chapter-cache-hit", chapterKey: chapterCacheKey });
@@ -254,10 +349,12 @@ export async function synthesizeChapter(
       dirtySegmentIds: [],
       synthCalls: 0,
       segmentCacheHits: splitSegments.length,
+      fragmentCount: 0,
       httpCalls: options.client.httpCalls - callsAtStart,
       synthElapsedMs: 0,
       elapsedMs: Math.round(now() - startedAt),
       levelCounts: {},
+      refIds: cachedChapter.manifest.refIds ?? refIds,
     };
   }
 
@@ -289,19 +386,48 @@ export async function synthesizeChapter(
     .flatMap((key) => indicesByKey.get(key)!)
     .sort((a, b) => a - b);
   let synthElapsedMs = 0;
+  let fragmentCount = 0;
 
   const synthesizeDirty = async (): Promise<void> => {
+    const synthesizeWithSeedFallback = async (
+      text: string,
+      voice: SynthVoice,
+      params: GsvBaseParams,
+    ): Promise<GsvSynthResult> => {
+      let lastError: unknown;
+      for (let attempt = 0; attempt < TRUNCATION_SEED_ATTEMPTS; attempt += 1) {
+        const attemptParams =
+          attempt === 0
+            ? params
+            : resolveBaseParams({ ...params, seed: params.seed + attempt });
+        try {
+          return await options.client.synthesize({ text, voice, params: attemptParams });
+        } catch (error) {
+          if (
+            error instanceof GsvError &&
+            error.code === "GSV_TRUNCATED" &&
+            attempt + 1 < TRUNCATION_SEED_ATTEMPTS
+          ) {
+            lastError = error;
+            continue;
+          }
+          throw error;
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error("截断兜底重试失败");
+    };
+
     for (const key of dirtyKeys) {
       const indices = indicesByKey.get(key)!;
       const index = indices[0]!;
       const segment = splitSegments[index]!;
       options.onProgress?.({ type: "segment-start", index, segmentKey: key });
 
-      const synth = await options.client.synthesize({
-        text: segment.text,
-        voice: input.voice,
-        params: baseParams,
-      });
+      const synth = await synthesizeWithSeedFallback(
+        segment.text,
+        voices[index]!,
+        baseParams,
+      );
       if (synth.sampleRate !== sampleRate) {
         throw new TtsRuntimeError(
           "PIPELINE_SAMPLE_RATE_MISMATCH",
@@ -310,7 +436,18 @@ export async function synthesizeChapter(
         );
       }
 
-      const trimmed = trimSilence(synth.pcm, sampleRate, trimPolicy);
+      const segmentTrimPolicy = isSoftSplit(segment)
+        ? { ...trimPolicy, maxTailTrimMs: 0 }
+        : trimPolicy;
+      // 省略号/破折号保留更长的戏剧停顿；0 表示用户显式关闭句内压缩。
+      const effectiveTrimPolicy =
+        segmentTrimPolicy.maxInternalPauseMs > 0 && /……|——/.test(segment.text)
+          ? {
+              ...segmentTrimPolicy,
+              maxInternalPauseMs: Math.max(segmentTrimPolicy.maxInternalPauseMs, 600),
+            }
+          : segmentTrimPolicy;
+      const trimmed = trimSilence(synth.pcm, sampleRate, effectiveTrimPolicy);
       if (trimmed.samples.length === 0) {
         throw new TtsRuntimeError("PIPELINE_EMPTY_SEGMENT", `段 ${segment.text} 裁剪后为空`, {
           chapterId: input.chapterId,
@@ -325,12 +462,16 @@ export async function synthesizeChapter(
       const levelKey = String(synth.level);
       levelCounts[levelKey] = (levelCounts[levelKey] ?? 0) + 1;
       synthElapsedMs += synth.elapsedMs;
+      fragmentCount += synth.fragmentCount;
       options.onProgress?.({
         type: "segment-done",
         index,
         segmentKey: key,
         level: synth.level,
         httpCalls: synth.httpCalls,
+        seed: synth.params.seed,
+        compressedPauses: trimmed.internalPausesCompressed,
+        removedPauseSamples: trimmed.internalSamplesRemoved,
       });
     }
   };
@@ -350,6 +491,11 @@ export async function synthesizeChapter(
     }
   }
 
+  const residuals = pcmByIndex.map((samples) =>
+    samples === null ? null : measureResidualSilence(samples, sampleRate, trimPolicy),
+  );
+  const softPauseTargetSamples = roundDiv(SOFT_SPLIT_MIN_PAUSE_MS * sampleRate, 1000);
+
   const concatInputs = splitSegments.map((segment, index) => {
     const samples = pcmByIndex[index];
     if (samples === null || samples === undefined) {
@@ -358,7 +504,22 @@ export async function synthesizeChapter(
         index,
       });
     }
-    return { text: segment.text, pauseKind: segment.pauseKind, samples };
+
+    let pauseAfterMs = segment.pauseAfterMs;
+    if (index < splitSegments.length - 1 && isSoftSplit(segment)) {
+      // 软切接缝保证最小总静音：只补「最小值 - 前段尾 - 后段头」的差额。
+      const tail = residuals[index]?.tailSamples ?? 0;
+      const nextHead = residuals[index + 1]?.headSamples ?? 0;
+      const externalSamples = Math.max(0, softPauseTargetSamples - tail - nextHead);
+      pauseAfterMs = roundDiv(externalSamples * 1000, sampleRate);
+    }
+
+    return {
+      text: segment.text,
+      pauseKind: segment.pauseKind,
+      pauseAfterMs,
+      samples,
+    };
   });
 
   const concat = concatSegments(concatInputs, { sampleRate });
@@ -381,6 +542,8 @@ export async function synthesizeChapter(
     durationSamples: concat.durationSamples,
     segments: concat.segments,
     segmentKeys: [...segmentKeys],
+    refIds: [...refIds],
+    softSplitMinPauseMs: SOFT_SPLIT_MIN_PAUSE_MS,
     createdAt: new Date().toISOString(),
     lastRun: {
       synthCalls: dirtyKeys.length,
@@ -404,9 +567,11 @@ export async function synthesizeChapter(
     dirtySegmentIds,
     synthCalls: dirtyKeys.length,
     segmentCacheHits: splitSegments.length - dirtyIndices.length,
+    fragmentCount,
     httpCalls: options.client.httpCalls - callsAtStart,
     synthElapsedMs,
     elapsedMs: Math.round(now() - startedAt),
     levelCounts,
+    refIds,
   };
 }

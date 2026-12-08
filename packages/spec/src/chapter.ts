@@ -16,6 +16,7 @@ import {
   SegmentSchema,
   WordSchema,
 } from "./primitives.js";
+import { BeatTypeSchema, SceneSchema } from "./scene.js";
 
 /* ------------------------------------------------------------------ *
  * 稿件
@@ -100,6 +101,7 @@ export const ShotSchema = z.strictObject({
   fromWord: z.number().int().min(0),
   /** 编排层：本镜末字下标（含）。 */
   toWord: z.number().int().min(0),
+  /** legacy 标签；`scene` 存在时以 `scene` 为准，渲染器忽略 recipe。 */
   recipe: RecipeSchema,
   title: z.string().min(1).optional(),
   kicker: z.string().min(1).optional(),
@@ -108,6 +110,22 @@ export const ShotSchema = z.strictObject({
   image: ShotImageSchema.optional(),
   chart: ChartSchema.optional(),
   code: CodeSchema.optional(),
+  /**
+   * 视觉契约（0.4.0 新增，可选）。
+   * 缺省时走 legacy recipe；存在时必须是唯一视觉真相源，渲染器忽略 title/bullets 等旧字段。
+   */
+  scene: SceneSchema.optional(),
+  /* 生成元数据：渲染器忽略，verify / trace / 预览使用。 */
+  intent: z.string().min(1).max(200).optional(),
+  beatType: BeatTypeSchema.optional(),
+  visualClaim: z.string().min(1).max(300).optional(),
+  textRole: z.string().min(1).max(40).optional(),
+  /**
+   * 视觉 block 身份（hero-statement / split-compare / …）。
+   * freeform 展开后 scene.archetype 会变成 freeform，但 block 仍保留，
+   * 供 verify.stills 计多样性与前端展示。
+   */
+  block: z.string().min(1).max(40).optional(),
   /** 投影层：由 fromWord 首字采样点派生。 */
   startFrame: z.number().int().min(0),
   /** 投影层：由下一个镜头首字采样点（或章尾）派生。 */

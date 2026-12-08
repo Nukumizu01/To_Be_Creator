@@ -1,8 +1,9 @@
 # @video/agent
 
-LangGraph Agent：**对话 → Brief → 大纲 → 稿件 → timed VideoSpec**。
+LangGraph Agent：**对话 → Brief → 大纲 → 稿件 → timed VideoSpec → 渲染入队 → 评审**。
 
-TTS、对齐、渲染、评审只提供接口与 fake，真正的实现由 `packages/tts`、`services/align`、`packages/render`、`packages/verify` 接入。
+TTS / 对齐 / 渲染 / 评审的真实实现在 M1 运行时接入（`src/server.ts`、`src/tools/runtime*.ts`、
+`src/tools/httpAlign.ts`、`src/tools/queueRender.ts`）；`Fake*` 只用于测试。
 
 权威设计：`docs/design-v1.0.md` §8 / §11 / §15；节点细节：`docs/agent-design-v0.1.md`。
 
@@ -33,6 +34,10 @@ START → intake → confirmBrief ⟲
                  ↓
                validate      （组装 timed VideoSpec → parseSpec）
                  ↓
+                render       （enqueue + await_render interrupt + worker callback）
+                 ↓
+               verify        （8 条机检 → Issue[]）
+                 ↓
                 END
 ```
 
@@ -53,7 +58,8 @@ START → intake → confirmBrief ⟲
 | `await_render` | `{ jobId, progress }` | `{ kind:"render", status, mp4?, timeline?, error? }` |
 
 `confirm_brief` / `confirm_outline` 的 resume 必须带 `idempotencyKey`。  
-`await_render` 目前只有契约和 `RenderTool`；它属于下一段图（render → critique），本包不实现。
+`await_render` 由 worker 通过 `POST /threads/:id/render/callback` 带 `idempotencyKey` 回调；
+API 按 key 去重，重放不重复扣费、不重复渲染。
 
 ---
 
@@ -283,9 +289,16 @@ const third = await agent.resume({
 
 ---
 
-## 8. 不做什么
+## 8. M1 运行时与不做什么
 
-- 不实现真 GPT-SoVITS、WhisperX、Remotion、评审；`tools/*` 的 Fake 只用于测试。
+- `src/server.ts`：node:http API（`/me` `/usage` `/projects` `/assets` `/voices` `/threads…`），
+  SSE 走 `Accept: text/event-stream`；与 `apps/web/src/lib/api/http.ts` 同字段。
+- `src/tools/runtimeTts.ts`：`@video/tts` 的 `GsvClient` + 段缓存 + trim；不再用 FakeTtsTool。
+- `src/tools/httpAlign.ts`：`POST services/align /align`，partial / segmentsComplete=false 失败。
+- `src/tools/queueRender.ts`：只写 `services/worker` 的 job 表；Remotion 在 worker 子进程跑。
+- `src/tools/runtimeVerify.ts`：`@video/verify` 8 条机检 → agent VerifyIssue；M1 不开 VLM。
+- LLM 只走真实 openai-compatible provider；fake 模型只存在于 `test/`。
+- `/fix` 在 M1 只记录意见，不做定点自动修复；不伪造 patch。
 - 不产出 `status:"draft"` 的 VideoSpec；中间态在 `state.specDraft`，只有 `validate` 后的 timed spec 才落 `validatedSpecs`。
 - 不把预算数字、评分数、语速/字数/镜头时长阈值写进 prompt；prompt 只描述写作方式与输出 schema。
 - 不修改 `packages/spec` / `packages/tts` / `packages/render` 源码；`pretest` 只生成 spec 的 `dist/`（已被 `.gitignore` 忽略）。
@@ -301,3 +314,335 @@ const third = await agent.resume({
 
 B 线落地后，Agent 删除 `lib/wav.ts`，`concat` 改为从 `@video/tts` 导入 `writeWav`。
 TTS 只返回段级 PCM/wav；停顿表、整轨 wav、账本、恒等式 1 全部归 `concat`（决策 2-A）。
+
+---
+
+## 9. M1 Director Runtime（apps/agent/src/director）
+
+`docs/agent-runtime-v1.0.md` 的实现落点。旧 LangGraph 不删除，作为 fallback；新运行时是一个
+`Observe → Plan(decision) → Act(one tool) → Observe` 循环。
+
+```
+src/director/
+├─ runtime.ts          # DirectorRuntime：store + skills + registry + loop
+├─ loop.ts             # 每轮一次观察、一次工具；预算/重复失败/checkpoint
+├─ registry.ts         # 8 字段契约、输入/输出 schema、超时、幂等、写路径唯一
+├─ artifact-store.ts   # 文件系统 + manifest；不可变 revision；summary + slice
+├─ state.ts            # project.get_state 紧凑快照
+├─ planner.ts          # ScriptedPlanner（测试）/ LlmDirectorPlanner（生产）
+├─ prompt.ts           # Director 系统提示（强制先加载 video-production）
+├─ skills.ts           # skill.list / load / read
+├─ checkpoint.ts       # 预算停止与异常停止的快照
+├─ fallback.ts         # runDirectorWithFallback / AGENT_RUNTIME
+├─ task-run.ts         # Phase 1 只预留 task.run 接口，不注册
+└─ tools/
+   ├─ read.ts          # project.get_state / artifact.get / artifact.list / spec.get / report.get / skill.*
+   ├─ write.ts         # brief.write / outline.write / script.write
+   ├─ compute.ts       # tts / align / shots / spec.resolve / spec.validate / render.* / verify.*
+   └─ interact.ts      # plan.update / ask_user / finish
+```
+
+### 9.1 Artifact
+
+- 写入产生新 revision；旧 revision 文件不再改写。
+- 每次 revision 带 `parentRevision / contentHash / toolCallId / createdAt / summary`。
+- 读写都走 `<storeRoot>/manifest.json`；`trace` 与 `checkpoint` 也走同一审计链。
+- 一个 artifact kind 只有一个写入者，registry 注册时检查。
+- M1 kind：`brief / outline / script / audio / words / beats / shotPlan / scenePlan / specProposal /
+  spec / storyboard / render / verifyStills / verifyVideo / plan / trace / checkpoint`。
+
+### 9.2 工具与硬门
+
+Phase 1 注册 23 个工具（见 `PHASE1_TOOL_NAMES`），`task.run` 不注册。
+
+`AGENT_GENERATION=beats`（或 `createDirectorRuntime({ generation: "beats" })`）切换
+Beat → ShotPlan → ScenePlan 链路；此时 `shots.plan` 不注册，改注册
+`beats.write / beats.patch / shotPlan.write / shotPlan.patch / scenePlan.write / scenePlan.patch`
+（见 `BEATS_TOOL_NAMES`）。`spec.resolve` 在 beats 链路读取 `scenePlan`，默认仍读 `shotPlan`。
+两条链路共享 `spec.resolve → spec.validate → render.storyboard → verify.stills`。硬门：
+
+| 动作 | 强制前置 | 失败码 |
+|---|---|---|
+| `tts.synthesize` | `script` artifact + 已加载 `video-production` | `PRECONDITION_FAILED` |
+| `align.run` | `audio` artifact | `PRECONDITION_FAILED` |
+| `render.video` | `verify.stills` latest `pass=true` | `STILL_GATE_REQUIRED` / `STILL_GATE_FAILED` |
+| `finish` | 用户确认或 `verify.video` 自动通过 | `FINAL_GATE_REQUIRED` |
+
+`render.storyboard` / `render.video` 的真实依赖通过 `DirectorPorts.storyboardRender` /
+`DirectorPorts.videoRender` 注入：
+
+- `render.storyboard`：`specToProps`（必须注入 `AssetResolver`）→ `ensureBundle` →
+  `buildStoryboardManifest`（storyboard@1）→ 每镜 3 张 `renderShotStill`。
+  没有 `assets` / `publicDir` 时明确 `PRECONDITION_FAILED`，不伪造 still。
+- `verify.stills`：默认调用 `@video/verify` 的 `verifyStills({ spec, manifest, expectedPropsHash, shots })`，
+  映射成 Runtime `GateResult`；error 阻断 `render.video`。
+- `render.video`：有 `videoRender` 时走 `@video/render` 的 `runProject`；否则回退现有 render worker port。
+  两种路径都必须先过 `verify.stills`。
+- `verify.video` 默认复用 `@video/verify` 机检 tool。
+
+单测可以显式注入 `ports.renderStoryboard` / `ports.verifyStills` / `ports.renderVideo` 的 fake，
+但生产默认走真实实现；`ports.storyboardRender.bundle` / `renderStill` 只是测试钩子。
+
+### 9.3 预算与停止
+
+`DEFAULT_DIRECTOR_LIMITS`：`maxSteps=80 / maxToolCalls=120 / maxLlmCalls=160 /
+maxTtsSeconds=700 / maxRenderFrames=20000 / maxFixes=3 / maxWallTimeMin=45`。
+
+- 每次工具调用前做预算预检；不足时停在调用前，写 checkpoint。
+- 同一工具 + 同一入参连续失败 2 次后，第 3 次直接返回 `REPEATED_FAILURE`，转重规划。
+- trace 每步记录 observeHash、planRevision、inputHash、结果、成本、Gate、Skill 版本。
+- checkpoint 在 `<storeRoot>/checkpoints/<runId>.json`，含 plan / budget / artifact 指针 / trace 尾部。
+
+### 9.4 运行
+
+```ts
+import { ScriptedPlanner, createDirectorRuntime } from "@video/agent";
+
+const runtime = createDirectorRuntime({
+  deps,                       // createAgentDeps(...) 或自定义 AgentDeps
+  storeRoot: "out/director",
+  planner: new ScriptedPlanner(decisions), // 生产用 LlmDirectorPlanner
+  ports: {
+    // 真实 storyboard：assets + publicDir 必需
+    storyboardRender: { assets, publicDir: "packages/render/public" },
+    // 真实成片：runProject + assets/publicDir
+    videoRender: { assets, publicDir: "packages/render/public" },
+  },
+});
+
+const result = await runtime.run();
+```
+
+系统提示 `DIRECTOR_SYSTEM_PROMPT` 强制：开始视频任务前先 `skill.load("video-production")`；
+未加载时写/compute 工具会被前置条件拒绝。Skill 文件在 `apps/agent/skills/`。
+
+新 loop 失败可回退旧图：
+
+```ts
+const { mode, result } = await runDirectorWithFallback({
+  runDirector: () => director.run(),
+  runLegacy: () => createAgent().run({ threadId, input }),
+});
+```
+
+### 9.5 依赖
+
+没有新增第三方依赖：artifact store / frontmatter / registry / checkpoint 都基于 Node 标准库与现有
+`zod`。没有引入 YAML 库，Skill frontmatter 只解析本项目需要的标量、行内数组与 `-` 列表。
+
+### 9.6 build 与类型 shim
+
+`@video/render` 目前只导出 `.ts` 源码，没有 `dist`。`typecheck` 仍然解析真实源码；
+`tsconfig.build.json` 使用 `apps/agent/types/render.d.ts` 构建期 shim，避免把 render/spec 源码
+拉进 apps/agent 的 `rootDir`（TS2835/TS6059）。
+
+`@video/verify` 有 `dist`，所以 `build` 会先构建 `@video/spec` 与 `@video/verify`，再编译 apps/agent。
+
+### 9.7 StoryboardManifest
+
+`StoryboardManifest` 直接复用 `@video/render` 的 `storyboard@1`：
+
+```
+schemaVersion / blockManifestVersion / chapterId / fps / size /
+durationInFrames / propsHash / shots[] / pass / acceptedWithWarnings
+shots[].{ shotId, block, durationInFrames, stills[{ fraction, frame, file }],
+          anchorPct, anchorPath, anchorLayers, errors, warnings, pass }
+```
+
+不再维护 Phase 1 的 `stills[{ frame, path }]` 本地形状。
+
+---
+
+## 10. M1 端到端（`scripts/m1-e2e.ts`）
+
+用真实 Director ports 跑一条 60s / 21 镜 / 6 个 M1 block 的视频：
+
+```
+Director ports → render.storyboard → verify.stills → render.video
+```
+
+### 10.1 命令
+
+```bash
+# 只校验 spec / ffmpeg / 输出目录，不写产物
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check
+
+# 完整链路（默认生成 60s 占位音频，pipeline-only）
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts
+
+# 如果有真实 32k / mono / 60s 人声
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --audio D:\path\voice-60s.wav
+
+# 真实 TTS（GSV firefly 9880）+ align 8787
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --real-media
+pnpm --filter @video/agent tsx scripts/m1-e2e.ts --check --real-media
+```
+
+也可以用 `pnpm --filter @video/agent e2e:m1` / `e2e:m1:check` / `e2e:m1:real`。
+
+### 10.2 产物（`apps/agent/out/m1-e2e/`）
+
+| 路径 | 内容 |
+|---|---|
+| `storyboard/manifest.json` | `storyboard@1` manifest（21 镜 / 63 still / `pass=true`） |
+| `stills/*.png` | 每镜 3 张静帧（真实 Remotion 渲染） |
+| `verify-stills.json` | `verify.stills` 的 GateResult |
+| `final.mp4` | 真实渲染成片（1080×1920 / 30fps / 1800 帧 / 60.000s / h264 + aac） |
+| `metrics.json` | 时长、镜头数、block 分布、still 数、anchor 通过率、耗时、路径 |
+| `trace.json` | Director trace |
+| `store/` | Artifact Store（spec / storyboard / verifyStills / render / trace） |
+
+### 10.3 pipeline-only 说明
+
+默认运行**不是**真实配音：
+
+- spec 的 voice `assetId` 在 `packages/spec/fixtures/assets.json` 里没有 60s 音频；
+- 脚本生成 60s / PCM16 / 32k / mono 占位 wav，并生成占位 BGM 与 logo；
+- 因此 `metrics.json` 标记 `pipelineOnly: true`，只能证明
+  **Director ports → storyboard → still gate → render** 链路可跑通，
+  **不能**用于声称口播、对齐或产品质量。
+
+要跑真实音频，用 `--audio` 或 `--real-media`。真实 TTS / align 服务地址可用
+`AGENT_TTS_BASE_URL` / `AGENT_ALIGN_BASE_URL` 覆盖，默认
+`http://127.0.0.1:9880` / `http://127.0.0.1:8787`。
+
+### 10.4 fixture 契约（raw 直接通过）
+
+`packages/spec/fixtures/valid/spec-scene-60s.json` 已按当前 render block manifest
+重新生成：6 个 M1 block 都补了合格视觉锚点、list-reveal 有 `num1..num3` 必填槽位、
+data-chart 有「来源：」文本，锚点层都在镜头前 20% 入场。
+
+E2E **不再做任何 scene 兼容修复**：raw storyboard 不通过就直接失败。成功运行应满足
+`manifest.pass=true`、`verify-stills.json.pass=true`。fixture 生成逻辑见
+`packages/spec/scripts/gen-fixtures.ts`。
+
+### 10.5 失败语义
+
+- 缺 `AssetResolver` / `publicDir`：`render.storyboard` 明确失败，不伪造 still；
+- storyboard `pass=false`：脚本停止，不调用 `render.video`；
+- `verify.stills` 未 pass：`render.video` 前置 Gate 拒绝（`STILL_GATE_FAILED`）；
+- 任一输出缺失：脚本非 0 退出，并把错误写进 `metrics.json`。
+
+脚本用 `ScriptedPlanner` 固定 4 步（`skill.load → render.storyboard → verify.stills →
+render.video`），计划用完后 Director 的 `stopReason` 是 `planner_exhausted`；这是正常结束，
+不是失败。成功判定看 `metrics.ok`、`verify-stills.json.pass` 和 `final.mp4`。
+
+### 10.6 实测记录（2026-12-06，RTX 4060 Laptop / 1080×1920）
+
+| 项 | 结果 |
+|---|---|
+| spec | `sp_35dc7a76da30` / 21 镜 / 1800 帧 / 60.000s |
+| block 分布 | hero 4 / stat 4 / split 4 / list 3 / data-chart 3 / title-card 3 |
+| storyboard | `pass=true` / 21 镜 / 63 still（raw fixture 直接通过，无兼容修复） |
+| anchor | 21/21（100%），最小 8.4% |
+| verify.stills | `pass=true` / 0 error / 0 warn |
+| 静帧渲染 | 88.9s（21×3 still，bundle 命中缓存） |
+| 成片渲染 | 227.4s（20 镜实渲 + 1 镜命中缓存） |
+| 总 wall | 316.5s |
+| 成片 | h264 1080×1920 / 30fps / 1800 帧 / 60.000s / AAC 48k / 13.2MB |
+| pipeline-only | 是（占位人声 + BGM + logo；TTS 9880 / align 8787 均未启动） |
+
+### 10.7 `--real-media`（真实 TTS + align）
+
+`--real-media` 使用 fixture 的 `script.text` 走真实链路：
+
+```
+fixture 稿子
+  → @video/tts synthesizeChapter（GSV firefly / 32k / 单声道）
+  → align 8787（segmentsComplete=true / partial=false）
+  → 真实 words/segments 构建 timed Spec
+  → render.storyboard → verify.stills → render.video
+```
+
+产物目录默认 `apps/agent/out/m1-e2e-real/`：
+
+| 路径 | 内容 |
+|---|---|
+| `voice.wav` | 真实 TTS 整轨 wav（32k / mono / PCM16） |
+| `words.json` | align words + segments + checks |
+| `spec.json` | 用真实 words/audio 构建、`parseSpec` 通过的 timed Spec |
+| `storyboard/manifest.json` | 真实 storyboard manifest |
+| `stills/*.png` | 63 张静帧 |
+| `verify-stills.json` | verify.stills GateResult |
+| `final.mp4` | 真实成片 |
+| `metrics.json` | `pipelineOnly:false` + TTS/align 耗时、wordCount、segments、checks、verify pass、视频信息 |
+| `trace.json` | Director trace |
+
+真实 Spec 的构建规则：
+
+- 保留 fixture 的 21 镜 / 6 个 block 视觉计划；
+- 用真实词流按旧镜头时间比例重新分配 `fromWord/toWord`；
+- scene / cue 的 `atWord` 线性重投影到新词区间，越界直接失败（不硬 clamp）；
+- `resolveChapterShots` 重算帧号，`parseSpec` + render preflight 双重校验。
+
+TTS/align 失败时脚本非 0 退出，`metrics.json` 记录 `error.message`（含 `code`），
+不写伪造音频、words 或 verify pass。
+
+实测（2026-12-06，GSV firefly 9880 + align 8787）：
+
+| 项 | 结果 |
+|---|---|
+| TTS | 26.2s / 26 段 / 26 次 HTTP / 0 缓存；60.491s @ 32k mono |
+| align | 39.9s / 241 words / `segmentsComplete=true` / `partial=false` |
+| timed Spec | 21 镜 / 1815 帧 / 60.491s；`bgm=null`、无占位 logo |
+| storyboard | `pass=true` / 21 镜 / 63 still |
+| anchor | 21/21（100%），最小 8.4% |
+| verify.stills | `pass=true` / 0 error / 0 warn |
+| 成片渲染 | 198.9s / 1815 帧；总 wall 367.6s |
+| final.mp4 | 60.500s / 1080×1920 / 30fps / 1815 帧 / AAC 48k / 13.1MB |
+| pipelineOnly | **false** |
+
+---
+
+## 11. 真实 LLM 自主 E2E（`scripts/m1-e2e-llm.ts`）
+
+不使用 `ScriptedPlanner`，也不种 fixture spec。Director 用真实 ChatModel
+（`apps/agent/.env`）自己观察、选工具、写 artifact：
+
+```
+skill.load video-production
+→ brief → outline → script
+→ tts.synthesize（RuntimeTtsTool → 9880）
+→ align.run（HttpAlignTool → 8787）
+→ motion-director
+→ beats → shotPlan → scenePlan → spec.resolve → spec.validate
+→ render.storyboard → verify.stills → render.video
+→ verify.video（RuntimeVerifyTool 真实机检）
+→ finish
+```
+
+```bash
+pnpm --filter @video/agent tsx scripts/m1-e2e-llm.ts --check
+pnpm --filter @video/agent tsx scripts/m1-e2e-llm.ts
+# 或 pnpm --filter @video/agent e2e:m1:llm
+```
+
+产物默认 `apps/agent/out/m1-e2e-llm/`：`artifacts/`、`trace.json`、`spec.json`、
+`words.json`、`voice.wav`、`storyboard/`、`stills/`、`verify-stills.json`、
+`verify-video.json`、`final.mp4`、`metrics.json`。
+
+`metrics.json` 标记 `pipelineOnly:false`、`agentGenerated:true`，并记录：
+LLM calls / tokens / wall、Director 工具序列、TTS/align 耗时与 checks、
+storyboard/verify pass、视频时长与路径、总 wall。
+
+失败时脚本非 0 退出，`metrics.json.error` 原样保留 `code/message`；不会伪造 finish、
+verify pass 或 final.mp4。
+
+实测（2026-12-06，DeepSeek V4 Flash / GSV firefly / align 8787）：
+
+| 项 | 结果 |
+|---|---|
+| Director | completed / 28 tools / 29 steps |
+| LLM | 41 calls / 177,346 tokens / 832.9s |
+| TTS | 40.6s / 51 段 / 89.445s |
+| align | 14.5s / 340 words / `segmentsComplete=true` / `partial=false` |
+| storyboard | `pass=true` / 23 镜 / 69 still |
+| verify.stills | `pass=true` / 0 error / 10 warn |
+| verify.video | `pass=true` / 0 error / 38 warn |
+| 成片渲染 | 254.3s / 2683 帧；总 wall 1250.7s |
+| final.mp4 | 89.433s / 1080×1920 / 30fps / 2683 帧 / 15.55MB |
+| pipelineOnly / agentGenerated | **false / true** |
+
+> 本次 Director 自己把 brief 定在 75s，真实 TTS 后成片 89.4s，超过用户输入的 60s 目标；
+> 时长收敛需要后续在 script/TTS 预算里做硬约束（记录为后续校准项）。
+

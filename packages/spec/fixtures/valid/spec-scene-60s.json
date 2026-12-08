@@ -1,0 +1,3996 @@
+{
+  "schemaVersion": "0.4.0",
+  "id": "sp_35dc7a76da30",
+  "revision": 2,
+  "status": "timed",
+  "title": "视觉系统冒烟（Scene / 6 blocks / 60s）",
+  "locale": "zh-CN",
+  "size": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "theme": {
+    "palette": [
+      "#0E1116",
+      "#F5F7FA",
+      "#FFB020"
+    ],
+    "font": "Noto Sans SC",
+    "logo": {
+      "assetId": "sha256:4edd37bf948969c1b6412e23c2bae4ff0bb4edbc926ef3bc29bcc20f81ccecf1",
+      "placement": "outro",
+      "opacity": 0.9
+    },
+    "caption": {
+      "maxCharsPerLine": 12,
+      "maxLines": 2,
+      "safeBottomPx": 240,
+      "style": "brand"
+    },
+    "motion": "fade-slide"
+  },
+  "audio": {
+    "bgm": {
+      "assetId": "sha256:3f9ccec895f4993f91a7008f53c9c56e0b35502863595afe0049338511bd857e",
+      "gainDb": -18,
+      "loop": true,
+      "duckingDb": -8
+    },
+    "targetLufs": -14
+  },
+  "chapters": [
+    {
+      "id": "ch01",
+      "title": "开场：一个问题",
+      "script": {
+        "text": "先说结论：天空之所以是蓝色，跟海洋没有关系。阳光看起来是白色的，其实混着各种颜色的光。波长越短的光，越容易被空气里的小分子打散。蓝光的波长比红光短，所以散射得更厉害。你抬头看到的，是四面八方散射过来的蓝光。这件事最早由瑞利解释清楚，所以叫瑞利散射。散射强度和波长的四次方成反比。波长减半，散射强度会变成原来的十六倍。紫光的波长更短，按理说应该散射得更多。但太阳光里紫光的成分本来就少。人眼对紫色的敏感度也远不如蓝色。两个原因叠加，天空就呈现成我们熟悉的蓝。傍晚太阳斜照，光要穿过更厚的大气层。蓝光在路上被散射掉，只剩下红橙色到眼睛里。",
+        "segments": [
+          {
+            "id": "s001",
+            "text": "先说结论：天空之所以是蓝色，跟海洋没有关系。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 0,
+            "endSample": 130210,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s002",
+            "text": "阳光看起来是白色的，其实混着各种颜色的光。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 149410,
+            "endSample": 277457,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s003",
+            "text": "波长越短的光，越容易被空气里的小分子打散。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 296657,
+            "endSample": 427326,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s004",
+            "text": "蓝光的波长比红光短，所以散射得更厉害。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 446526,
+            "endSample": 563149,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s005",
+            "text": "你抬头看到的，是四面八方散射过来的蓝光。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 582349,
+            "endSample": 709651,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s006",
+            "text": "这件事最早由瑞利解释清楚，所以叫瑞利散射。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 728851,
+            "endSample": 862616,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s007",
+            "text": "散射强度和波长的四次方成反比。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 881816,
+            "endSample": 977387,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s008",
+            "text": "波长减半，散射强度会变成原来的十六倍。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 996587,
+            "endSample": 1116904,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s009",
+            "text": "紫光的波长更短，按理说应该散射得更多。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 1136104,
+            "endSample": 1254355,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s010",
+            "text": "但太阳光里紫光的成分本来就少。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 1273555,
+            "endSample": 1368395,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s011",
+            "text": "人眼对紫色的敏感度也远不如蓝色。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 1387595,
+            "endSample": 1495333,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s012",
+            "text": "两个原因叠加，天空就呈现成我们熟悉的蓝。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 1514533,
+            "endSample": 1641056,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s013",
+            "text": "傍晚太阳斜照，光要穿过更厚的大气层。",
+            "pauseAfterMs": 600,
+            "pauseKind": "。",
+            "startSample": 1660256,
+            "endSample": 1769818,
+            "pauseSamples": 19200
+          },
+          {
+            "id": "s014",
+            "text": "蓝光在路上被散射掉，只剩下红橙色到眼睛里。",
+            "pauseAfterMs": 0,
+            "pauseKind": "。",
+            "startSample": 1789018,
+            "endSample": 1920000,
+            "pauseSamples": 0
+          }
+        ]
+      },
+      "voice": {
+        "profileId": "vp_firefly",
+        "version": "2026-11-20",
+        "seed": 20261129
+      },
+      "measurement": {
+        "asset": {
+          "id": "sha256:b6743ccc19f059c85ff6286a67651ff78d61611b89c399ec465b10bd55893ac8",
+          "sampleRate": 32000,
+          "channels": 1,
+          "durationSamples": 1920000
+        },
+        "words": [
+          {
+            "t": "先",
+            "segId": "s001",
+            "startSample": 0,
+            "endSample": 6192,
+            "score": 0.96
+          },
+          {
+            "t": "说",
+            "segId": "s001",
+            "startSample": 6192,
+            "endSample": 13706,
+            "score": 0.96
+          },
+          {
+            "t": "结",
+            "segId": "s001",
+            "startSample": 13706,
+            "endSample": 20746,
+            "score": 0.91
+          },
+          {
+            "t": "论",
+            "segId": "s001",
+            "startSample": 20746,
+            "endSample": 28003,
+            "score": 0.9
+          },
+          {
+            "t": "天",
+            "segId": "s001",
+            "startSample": 28003,
+            "endSample": 34716,
+            "score": 0.89
+          },
+          {
+            "t": "空",
+            "segId": "s001",
+            "startSample": 34716,
+            "endSample": 42077,
+            "score": 0.92
+          },
+          {
+            "t": "之",
+            "segId": "s001",
+            "startSample": 42077,
+            "endSample": 49215,
+            "score": 0.94
+          },
+          {
+            "t": "所",
+            "segId": "s001",
+            "startSample": 49215,
+            "endSample": 57139,
+            "score": 0.91
+          },
+          {
+            "t": "以",
+            "segId": "s001",
+            "startSample": 57139,
+            "endSample": 63526,
+            "score": 0.89
+          },
+          {
+            "t": "是",
+            "segId": "s001",
+            "startSample": 63526,
+            "endSample": 69599,
+            "score": 0.96
+          },
+          {
+            "t": "蓝",
+            "segId": "s001",
+            "startSample": 69599,
+            "endSample": 76320,
+            "score": 0.9
+          },
+          {
+            "t": "色",
+            "segId": "s001",
+            "startSample": 76320,
+            "endSample": 83896,
+            "score": 0.89
+          },
+          {
+            "t": "跟",
+            "segId": "s001",
+            "startSample": 83896,
+            "endSample": 90624,
+            "score": 0.9
+          },
+          {
+            "t": "海",
+            "segId": "s001",
+            "startSample": 90624,
+            "endSample": 98367,
+            "score": 0.98
+          },
+          {
+            "t": "洋",
+            "segId": "s001",
+            "startSample": 98367,
+            "endSample": 105276,
+            "score": 0.88
+          },
+          {
+            "t": "没",
+            "segId": "s001",
+            "startSample": 105276,
+            "endSample": 111419,
+            "score": 0.91
+          },
+          {
+            "t": "有",
+            "segId": "s001",
+            "startSample": 111419,
+            "endSample": 117458,
+            "score": 0.91
+          },
+          {
+            "t": "关",
+            "segId": "s001",
+            "startSample": 117458,
+            "endSample": 124241,
+            "score": 0.87
+          },
+          {
+            "t": "系",
+            "segId": "s001",
+            "startSample": 124241,
+            "endSample": 130210,
+            "score": 0.89
+          },
+          {
+            "t": "阳",
+            "segId": "s002",
+            "startSample": 149410,
+            "endSample": 155727,
+            "score": 0.92
+          },
+          {
+            "t": "光",
+            "segId": "s002",
+            "startSample": 155727,
+            "endSample": 163227,
+            "score": 0.94
+          },
+          {
+            "t": "看",
+            "segId": "s002",
+            "startSample": 163227,
+            "endSample": 169704,
+            "score": 0.92
+          },
+          {
+            "t": "起",
+            "segId": "s002",
+            "startSample": 169704,
+            "endSample": 175736,
+            "score": 0.95
+          },
+          {
+            "t": "来",
+            "segId": "s002",
+            "startSample": 175736,
+            "endSample": 182999,
+            "score": 0.9
+          },
+          {
+            "t": "是",
+            "segId": "s002",
+            "startSample": 182999,
+            "endSample": 188996,
+            "score": 0.94
+          },
+          {
+            "t": "白",
+            "segId": "s002",
+            "startSample": 188996,
+            "endSample": 196141,
+            "score": 0.95
+          },
+          {
+            "t": "色",
+            "segId": "s002",
+            "startSample": 196141,
+            "endSample": 202159,
+            "score": 0.88
+          },
+          {
+            "t": "的",
+            "segId": "s002",
+            "startSample": 202159,
+            "endSample": 208984,
+            "score": 0.97
+          },
+          {
+            "t": "其",
+            "segId": "s002",
+            "startSample": 208984,
+            "endSample": 216693,
+            "score": 0.86
+          },
+          {
+            "t": "实",
+            "segId": "s002",
+            "startSample": 216693,
+            "endSample": 223511,
+            "score": 0.91
+          },
+          {
+            "t": "混",
+            "segId": "s002",
+            "startSample": 223511,
+            "endSample": 230983,
+            "score": 0.97
+          },
+          {
+            "t": "着",
+            "segId": "s002",
+            "startSample": 230983,
+            "endSample": 238824,
+            "score": 0.94
+          },
+          {
+            "t": "各",
+            "segId": "s002",
+            "startSample": 238824,
+            "endSample": 246045,
+            "score": 0.98
+          },
+          {
+            "t": "种",
+            "segId": "s002",
+            "startSample": 246045,
+            "endSample": 252098,
+            "score": 0.95
+          },
+          {
+            "t": "颜",
+            "segId": "s002",
+            "startSample": 252098,
+            "endSample": 258338,
+            "score": 0.96
+          },
+          {
+            "t": "色",
+            "segId": "s002",
+            "startSample": 258338,
+            "endSample": 264551,
+            "score": 0.9
+          },
+          {
+            "t": "的",
+            "segId": "s002",
+            "startSample": 264551,
+            "endSample": 271543,
+            "score": 0.92
+          },
+          {
+            "t": "光",
+            "segId": "s002",
+            "startSample": 271543,
+            "endSample": 277457,
+            "score": 0.92
+          },
+          {
+            "t": "波",
+            "segId": "s003",
+            "startSample": 296657,
+            "endSample": 303913,
+            "score": 0.93
+          },
+          {
+            "t": "长",
+            "segId": "s003",
+            "startSample": 303913,
+            "endSample": 310077,
+            "score": 0.87
+          },
+          {
+            "t": "越",
+            "segId": "s003",
+            "startSample": 310077,
+            "endSample": 316352,
+            "score": 0.98
+          },
+          {
+            "t": "短",
+            "segId": "s003",
+            "startSample": 316352,
+            "endSample": 322349,
+            "score": 0.88
+          },
+          {
+            "t": "的",
+            "segId": "s003",
+            "startSample": 322349,
+            "endSample": 330267,
+            "score": 0.99
+          },
+          {
+            "t": "光",
+            "segId": "s003",
+            "startSample": 330267,
+            "endSample": 337085,
+            "score": 0.94
+          },
+          {
+            "t": "越",
+            "segId": "s003",
+            "startSample": 337085,
+            "endSample": 343304,
+            "score": 0.97
+          },
+          {
+            "t": "容",
+            "segId": "s003",
+            "startSample": 343304,
+            "endSample": 350825,
+            "score": 0.98
+          },
+          {
+            "t": "易",
+            "segId": "s003",
+            "startSample": 350825,
+            "endSample": 357441,
+            "score": 0.95
+          },
+          {
+            "t": "被",
+            "segId": "s003",
+            "startSample": 357441,
+            "endSample": 364927,
+            "score": 0.98
+          },
+          {
+            "t": "空",
+            "segId": "s003",
+            "startSample": 364927,
+            "endSample": 371286,
+            "score": 0.97
+          },
+          {
+            "t": "气",
+            "segId": "s003",
+            "startSample": 371286,
+            "endSample": 378188,
+            "score": 0.9
+          },
+          {
+            "t": "里",
+            "segId": "s003",
+            "startSample": 378188,
+            "endSample": 386042,
+            "score": 0.87
+          },
+          {
+            "t": "的",
+            "segId": "s003",
+            "startSample": 386042,
+            "endSample": 392255,
+            "score": 0.93
+          },
+          {
+            "t": "小",
+            "segId": "s003",
+            "startSample": 392255,
+            "endSample": 398746,
+            "score": 0.88
+          },
+          {
+            "t": "分",
+            "segId": "s003",
+            "startSample": 398746,
+            "endSample": 405926,
+            "score": 0.89
+          },
+          {
+            "t": "子",
+            "segId": "s003",
+            "startSample": 405926,
+            "endSample": 413822,
+            "score": 0.91
+          },
+          {
+            "t": "打",
+            "segId": "s003",
+            "startSample": 413822,
+            "endSample": 420647,
+            "score": 0.99
+          },
+          {
+            "t": "散",
+            "segId": "s003",
+            "startSample": 420647,
+            "endSample": 427326,
+            "score": 0.94
+          },
+          {
+            "t": "蓝",
+            "segId": "s004",
+            "startSample": 446526,
+            "endSample": 454033,
+            "score": 0.9
+          },
+          {
+            "t": "光",
+            "segId": "s004",
+            "startSample": 454033,
+            "endSample": 460190,
+            "score": 0.92
+          },
+          {
+            "t": "的",
+            "segId": "s004",
+            "startSample": 460190,
+            "endSample": 467843,
+            "score": 0.93
+          },
+          {
+            "t": "波",
+            "segId": "s004",
+            "startSample": 467843,
+            "endSample": 475064,
+            "score": 0.98
+          },
+          {
+            "t": "长",
+            "segId": "s004",
+            "startSample": 475064,
+            "endSample": 482175,
+            "score": 0.88
+          },
+          {
+            "t": "比",
+            "segId": "s004",
+            "startSample": 482175,
+            "endSample": 489027,
+            "score": 0.95
+          },
+          {
+            "t": "红",
+            "segId": "s004",
+            "startSample": 489027,
+            "endSample": 496771,
+            "score": 0.93
+          },
+          {
+            "t": "光",
+            "segId": "s004",
+            "startSample": 496771,
+            "endSample": 503450,
+            "score": 0.94
+          },
+          {
+            "t": "短",
+            "segId": "s004",
+            "startSample": 503450,
+            "endSample": 509822,
+            "score": 0.93
+          },
+          {
+            "t": "所",
+            "segId": "s004",
+            "startSample": 509822,
+            "endSample": 516070,
+            "score": 0.89
+          },
+          {
+            "t": "以",
+            "segId": "s004",
+            "startSample": 516070,
+            "endSample": 522686,
+            "score": 0.92
+          },
+          {
+            "t": "散",
+            "segId": "s004",
+            "startSample": 522686,
+            "endSample": 529949,
+            "score": 0.87
+          },
+          {
+            "t": "射",
+            "segId": "s004",
+            "startSample": 529949,
+            "endSample": 537206,
+            "score": 0.87
+          },
+          {
+            "t": "得",
+            "segId": "s004",
+            "startSample": 537206,
+            "endSample": 543307,
+            "score": 0.96
+          },
+          {
+            "t": "更",
+            "segId": "s004",
+            "startSample": 543307,
+            "endSample": 549443,
+            "score": 0.98
+          },
+          {
+            "t": "厉",
+            "segId": "s004",
+            "startSample": 549443,
+            "endSample": 556978,
+            "score": 0.93
+          },
+          {
+            "t": "害",
+            "segId": "s004",
+            "startSample": 556978,
+            "endSample": 563149,
+            "score": 0.89
+          },
+          {
+            "t": "你",
+            "segId": "s005",
+            "startSample": 582349,
+            "endSample": 589779,
+            "score": 0.92
+          },
+          {
+            "t": "抬",
+            "segId": "s005",
+            "startSample": 589779,
+            "endSample": 597070,
+            "score": 0.95
+          },
+          {
+            "t": "头",
+            "segId": "s005",
+            "startSample": 597070,
+            "endSample": 604222,
+            "score": 0.89
+          },
+          {
+            "t": "看",
+            "segId": "s005",
+            "startSample": 604222,
+            "endSample": 610658,
+            "score": 0.88
+          },
+          {
+            "t": "到",
+            "segId": "s005",
+            "startSample": 610658,
+            "endSample": 617844,
+            "score": 0.91
+          },
+          {
+            "t": "的",
+            "segId": "s005",
+            "startSample": 617844,
+            "endSample": 625205,
+            "score": 0.9
+          },
+          {
+            "t": "是",
+            "segId": "s005",
+            "startSample": 625205,
+            "endSample": 632573,
+            "score": 0.95
+          },
+          {
+            "t": "四",
+            "segId": "s005",
+            "startSample": 632573,
+            "endSample": 640226,
+            "score": 0.93
+          },
+          {
+            "t": "面",
+            "segId": "s005",
+            "startSample": 640226,
+            "endSample": 646536,
+            "score": 0.93
+          },
+          {
+            "t": "八",
+            "segId": "s005",
+            "startSample": 646536,
+            "endSample": 654300,
+            "score": 0.91
+          },
+          {
+            "t": "方",
+            "segId": "s005",
+            "startSample": 654300,
+            "endSample": 661953,
+            "score": 0.86
+          },
+          {
+            "t": "散",
+            "segId": "s005",
+            "startSample": 661953,
+            "endSample": 669181,
+            "score": 0.89
+          },
+          {
+            "t": "射",
+            "segId": "s005",
+            "startSample": 669181,
+            "endSample": 676389,
+            "score": 0.86
+          },
+          {
+            "t": "过",
+            "segId": "s005",
+            "startSample": 676389,
+            "endSample": 683464,
+            "score": 0.87
+          },
+          {
+            "t": "来",
+            "segId": "s005",
+            "startSample": 683464,
+            "endSample": 689781,
+            "score": 0.91
+          },
+          {
+            "t": "的",
+            "segId": "s005",
+            "startSample": 689781,
+            "endSample": 696425,
+            "score": 0.89
+          },
+          {
+            "t": "蓝",
+            "segId": "s005",
+            "startSample": 696425,
+            "endSample": 703390,
+            "score": 0.96
+          },
+          {
+            "t": "光",
+            "segId": "s005",
+            "startSample": 703390,
+            "endSample": 709651,
+            "score": 0.95
+          },
+          {
+            "t": "这",
+            "segId": "s006",
+            "startSample": 728851,
+            "endSample": 735906,
+            "score": 0.88
+          },
+          {
+            "t": "件",
+            "segId": "s006",
+            "startSample": 735906,
+            "endSample": 743830,
+            "score": 0.91
+          },
+          {
+            "t": "事",
+            "segId": "s006",
+            "startSample": 743830,
+            "endSample": 751441,
+            "score": 0.96
+          },
+          {
+            "t": "最",
+            "segId": "s006",
+            "startSample": 751441,
+            "endSample": 758502,
+            "score": 0.92
+          },
+          {
+            "t": "早",
+            "segId": "s006",
+            "startSample": 758502,
+            "endSample": 764743,
+            "score": 0.92
+          },
+          {
+            "t": "由",
+            "segId": "s006",
+            "startSample": 764743,
+            "endSample": 771011,
+            "score": 0.96
+          },
+          {
+            "t": "瑞",
+            "segId": "s006",
+            "startSample": 771011,
+            "endSample": 778316,
+            "score": 0.95
+          },
+          {
+            "t": "利",
+            "segId": "s006",
+            "startSample": 778316,
+            "endSample": 786303,
+            "score": 0.92
+          },
+          {
+            "t": "解",
+            "segId": "s006",
+            "startSample": 786303,
+            "endSample": 792370,
+            "score": 0.99
+          },
+          {
+            "t": "释",
+            "segId": "s006",
+            "startSample": 792370,
+            "endSample": 799084,
+            "score": 0.94
+          },
+          {
+            "t": "清",
+            "segId": "s006",
+            "startSample": 799084,
+            "endSample": 806333,
+            "score": 0.87
+          },
+          {
+            "t": "楚",
+            "segId": "s006",
+            "startSample": 806333,
+            "endSample": 813255,
+            "score": 0.9
+          },
+          {
+            "t": "所",
+            "segId": "s006",
+            "startSample": 813255,
+            "endSample": 819391,
+            "score": 0.9
+          },
+          {
+            "t": "以",
+            "segId": "s006",
+            "startSample": 819391,
+            "endSample": 827100,
+            "score": 0.88
+          },
+          {
+            "t": "叫",
+            "segId": "s006",
+            "startSample": 827100,
+            "endSample": 833222,
+            "score": 0.88
+          },
+          {
+            "t": "瑞",
+            "segId": "s006",
+            "startSample": 833222,
+            "endSample": 841014,
+            "score": 0.94
+          },
+          {
+            "t": "利",
+            "segId": "s006",
+            "startSample": 841014,
+            "endSample": 848180,
+            "score": 0.95
+          },
+          {
+            "t": "散",
+            "segId": "s006",
+            "startSample": 848180,
+            "endSample": 855798,
+            "score": 0.94
+          },
+          {
+            "t": "射",
+            "segId": "s006",
+            "startSample": 855798,
+            "endSample": 862616,
+            "score": 0.91
+          },
+          {
+            "t": "散",
+            "segId": "s007",
+            "startSample": 881816,
+            "endSample": 888544,
+            "score": 0.95
+          },
+          {
+            "t": "射",
+            "segId": "s007",
+            "startSample": 888544,
+            "endSample": 895564,
+            "score": 0.89
+          },
+          {
+            "t": "强",
+            "segId": "s007",
+            "startSample": 895564,
+            "endSample": 902096,
+            "score": 0.91
+          },
+          {
+            "t": "度",
+            "segId": "s007",
+            "startSample": 902096,
+            "endSample": 909095,
+            "score": 0.88
+          },
+          {
+            "t": "和",
+            "segId": "s007",
+            "startSample": 909095,
+            "endSample": 915183,
+            "score": 0.9
+          },
+          {
+            "t": "波",
+            "segId": "s007",
+            "startSample": 915183,
+            "endSample": 922001,
+            "score": 0.97
+          },
+          {
+            "t": "长",
+            "segId": "s007",
+            "startSample": 922001,
+            "endSample": 929410,
+            "score": 0.88
+          },
+          {
+            "t": "的",
+            "segId": "s007",
+            "startSample": 929410,
+            "endSample": 936305,
+            "score": 0.89
+          },
+          {
+            "t": "四",
+            "segId": "s007",
+            "startSample": 936305,
+            "endSample": 943443,
+            "score": 0.89
+          },
+          {
+            "t": "次",
+            "segId": "s007",
+            "startSample": 943443,
+            "endSample": 950490,
+            "score": 0.86
+          },
+          {
+            "t": "方",
+            "segId": "s007",
+            "startSample": 950490,
+            "endSample": 957448,
+            "score": 0.94
+          },
+          {
+            "t": "成",
+            "segId": "s007",
+            "startSample": 957448,
+            "endSample": 964029,
+            "score": 0.99
+          },
+          {
+            "t": "反",
+            "segId": "s007",
+            "startSample": 964029,
+            "endSample": 970506,
+            "score": 0.97
+          },
+          {
+            "t": "比",
+            "segId": "s007",
+            "startSample": 970506,
+            "endSample": 977387,
+            "score": 0.93
+          },
+          {
+            "t": "波",
+            "segId": "s008",
+            "startSample": 996587,
+            "endSample": 1002605,
+            "score": 0.9
+          },
+          {
+            "t": "长",
+            "segId": "s008",
+            "startSample": 1002605,
+            "endSample": 1008964,
+            "score": 0.87
+          },
+          {
+            "t": "减",
+            "segId": "s008",
+            "startSample": 1008964,
+            "endSample": 1016644,
+            "score": 0.88
+          },
+          {
+            "t": "半",
+            "segId": "s008",
+            "startSample": 1016644,
+            "endSample": 1024436,
+            "score": 0.89
+          },
+          {
+            "t": "散",
+            "segId": "s008",
+            "startSample": 1024436,
+            "endSample": 1032138,
+            "score": 0.98
+          },
+          {
+            "t": "射",
+            "segId": "s008",
+            "startSample": 1032138,
+            "endSample": 1039610,
+            "score": 0.92
+          },
+          {
+            "t": "强",
+            "segId": "s008",
+            "startSample": 1039610,
+            "endSample": 1046017,
+            "score": 0.94
+          },
+          {
+            "t": "度",
+            "segId": "s008",
+            "startSample": 1046017,
+            "endSample": 1052571,
+            "score": 0.89
+          },
+          {
+            "t": "会",
+            "segId": "s008",
+            "startSample": 1052571,
+            "endSample": 1059034,
+            "score": 0.97
+          },
+          {
+            "t": "变",
+            "segId": "s008",
+            "startSample": 1059034,
+            "endSample": 1065567,
+            "score": 0.9
+          },
+          {
+            "t": "成",
+            "segId": "s008",
+            "startSample": 1065567,
+            "endSample": 1072114,
+            "score": 0.93
+          },
+          {
+            "t": "原",
+            "segId": "s008",
+            "startSample": 1072114,
+            "endSample": 1078640,
+            "score": 0.86
+          },
+          {
+            "t": "来",
+            "segId": "s008",
+            "startSample": 1078640,
+            "endSample": 1086606,
+            "score": 0.97
+          },
+          {
+            "t": "的",
+            "segId": "s008",
+            "startSample": 1086606,
+            "endSample": 1094558,
+            "score": 0.92
+          },
+          {
+            "t": "十",
+            "segId": "s008",
+            "startSample": 1094558,
+            "endSample": 1102120,
+            "score": 0.91
+          },
+          {
+            "t": "六",
+            "segId": "s008",
+            "startSample": 1102120,
+            "endSample": 1109341,
+            "score": 0.88
+          },
+          {
+            "t": "倍",
+            "segId": "s008",
+            "startSample": 1109341,
+            "endSample": 1116904,
+            "score": 0.9
+          },
+          {
+            "t": "紫",
+            "segId": "s009",
+            "startSample": 1136104,
+            "endSample": 1143416,
+            "score": 0.86
+          },
+          {
+            "t": "光",
+            "segId": "s009",
+            "startSample": 1143416,
+            "endSample": 1151389,
+            "score": 0.97
+          },
+          {
+            "t": "的",
+            "segId": "s009",
+            "startSample": 1151389,
+            "endSample": 1158805,
+            "score": 0.86
+          },
+          {
+            "t": "波",
+            "segId": "s009",
+            "startSample": 1158805,
+            "endSample": 1166082,
+            "score": 0.93
+          },
+          {
+            "t": "长",
+            "segId": "s009",
+            "startSample": 1166082,
+            "endSample": 1172838,
+            "score": 0.97
+          },
+          {
+            "t": "更",
+            "segId": "s009",
+            "startSample": 1172838,
+            "endSample": 1179962,
+            "score": 0.86
+          },
+          {
+            "t": "短",
+            "segId": "s009",
+            "startSample": 1179962,
+            "endSample": 1187267,
+            "score": 0.91
+          },
+          {
+            "t": "按",
+            "segId": "s009",
+            "startSample": 1187267,
+            "endSample": 1195031,
+            "score": 0.87
+          },
+          {
+            "t": "理",
+            "segId": "s009",
+            "startSample": 1195031,
+            "endSample": 1202009,
+            "score": 0.92
+          },
+          {
+            "t": "说",
+            "segId": "s009",
+            "startSample": 1202009,
+            "endSample": 1208695,
+            "score": 0.96
+          },
+          {
+            "t": "应",
+            "segId": "s009",
+            "startSample": 1208695,
+            "endSample": 1215207,
+            "score": 0.98
+          },
+          {
+            "t": "该",
+            "segId": "s009",
+            "startSample": 1215207,
+            "endSample": 1222616,
+            "score": 0.95
+          },
+          {
+            "t": "散",
+            "segId": "s009",
+            "startSample": 1222616,
+            "endSample": 1228578,
+            "score": 0.93
+          },
+          {
+            "t": "射",
+            "segId": "s009",
+            "startSample": 1228578,
+            "endSample": 1234673,
+            "score": 0.96
+          },
+          {
+            "t": "得",
+            "segId": "s009",
+            "startSample": 1234673,
+            "endSample": 1241449,
+            "score": 0.96
+          },
+          {
+            "t": "更",
+            "segId": "s009",
+            "startSample": 1241449,
+            "endSample": 1248351,
+            "score": 0.91
+          },
+          {
+            "t": "多",
+            "segId": "s009",
+            "startSample": 1248351,
+            "endSample": 1254355,
+            "score": 0.88
+          },
+          {
+            "t": "但",
+            "segId": "s010",
+            "startSample": 1273555,
+            "endSample": 1281173,
+            "score": 0.97
+          },
+          {
+            "t": "太",
+            "segId": "s010",
+            "startSample": 1281173,
+            "endSample": 1288325,
+            "score": 0.95
+          },
+          {
+            "t": "阳",
+            "segId": "s010",
+            "startSample": 1288325,
+            "endSample": 1294837,
+            "score": 0.87
+          },
+          {
+            "t": "光",
+            "segId": "s010",
+            "startSample": 1294837,
+            "endSample": 1301516,
+            "score": 0.92
+          },
+          {
+            "t": "里",
+            "segId": "s010",
+            "startSample": 1301516,
+            "endSample": 1308021,
+            "score": 0.92
+          },
+          {
+            "t": "紫",
+            "segId": "s010",
+            "startSample": 1308021,
+            "endSample": 1314442,
+            "score": 0.93
+          },
+          {
+            "t": "光",
+            "segId": "s010",
+            "startSample": 1314442,
+            "endSample": 1321761,
+            "score": 0.87
+          },
+          {
+            "t": "的",
+            "segId": "s010",
+            "startSample": 1321761,
+            "endSample": 1328962,
+            "score": 0.86
+          },
+          {
+            "t": "成",
+            "segId": "s010",
+            "startSample": 1328962,
+            "endSample": 1335035,
+            "score": 0.95
+          },
+          {
+            "t": "分",
+            "segId": "s010",
+            "startSample": 1335035,
+            "endSample": 1341512,
+            "score": 0.9
+          },
+          {
+            "t": "本",
+            "segId": "s010",
+            "startSample": 1341512,
+            "endSample": 1348233,
+            "score": 0.86
+          },
+          {
+            "t": "来",
+            "segId": "s010",
+            "startSample": 1348233,
+            "endSample": 1354307,
+            "score": 0.93
+          },
+          {
+            "t": "就",
+            "segId": "s010",
+            "startSample": 1354307,
+            "endSample": 1361069,
+            "score": 0.95
+          },
+          {
+            "t": "少",
+            "segId": "s010",
+            "startSample": 1361069,
+            "endSample": 1368395,
+            "score": 0.96
+          },
+          {
+            "t": "人",
+            "segId": "s011",
+            "startSample": 1387595,
+            "endSample": 1394455,
+            "score": 0.92
+          },
+          {
+            "t": "眼",
+            "segId": "s011",
+            "startSample": 1394455,
+            "endSample": 1401481,
+            "score": 0.89
+          },
+          {
+            "t": "对",
+            "segId": "s011",
+            "startSample": 1401481,
+            "endSample": 1407722,
+            "score": 0.88
+          },
+          {
+            "t": "紫",
+            "segId": "s011",
+            "startSample": 1407722,
+            "endSample": 1414971,
+            "score": 0.99
+          },
+          {
+            "t": "色",
+            "segId": "s011",
+            "startSample": 1414971,
+            "endSample": 1422074,
+            "score": 0.9
+          },
+          {
+            "t": "的",
+            "segId": "s011",
+            "startSample": 1422074,
+            "endSample": 1429686,
+            "score": 0.94
+          },
+          {
+            "t": "敏",
+            "segId": "s011",
+            "startSample": 1429686,
+            "endSample": 1436406,
+            "score": 0.89
+          },
+          {
+            "t": "感",
+            "segId": "s011",
+            "startSample": 1436406,
+            "endSample": 1443516,
+            "score": 0.98
+          },
+          {
+            "t": "度",
+            "segId": "s011",
+            "startSample": 1443516,
+            "endSample": 1451364,
+            "score": 0.95
+          },
+          {
+            "t": "也",
+            "segId": "s011",
+            "startSample": 1451364,
+            "endSample": 1459135,
+            "score": 0.87
+          },
+          {
+            "t": "远",
+            "segId": "s011",
+            "startSample": 1459135,
+            "endSample": 1466350,
+            "score": 0.91
+          },
+          {
+            "t": "不",
+            "segId": "s011",
+            "startSample": 1466350,
+            "endSample": 1472270,
+            "score": 0.99
+          },
+          {
+            "t": "如",
+            "segId": "s011",
+            "startSample": 1472270,
+            "endSample": 1480215,
+            "score": 0.9
+          },
+          {
+            "t": "蓝",
+            "segId": "s011",
+            "startSample": 1480215,
+            "endSample": 1487882,
+            "score": 0.98
+          },
+          {
+            "t": "色",
+            "segId": "s011",
+            "startSample": 1487882,
+            "endSample": 1495333,
+            "score": 0.86
+          },
+          {
+            "t": "两",
+            "segId": "s012",
+            "startSample": 1514533,
+            "endSample": 1522332,
+            "score": 0.94
+          },
+          {
+            "t": "个",
+            "segId": "s012",
+            "startSample": 1522332,
+            "endSample": 1529359,
+            "score": 0.96
+          },
+          {
+            "t": "原",
+            "segId": "s012",
+            "startSample": 1529359,
+            "endSample": 1536511,
+            "score": 0.9
+          },
+          {
+            "t": "因",
+            "segId": "s012",
+            "startSample": 1536511,
+            "endSample": 1542745,
+            "score": 0.93
+          },
+          {
+            "t": "叠",
+            "segId": "s012",
+            "startSample": 1542745,
+            "endSample": 1549924,
+            "score": 0.91
+          },
+          {
+            "t": "加",
+            "segId": "s012",
+            "startSample": 1549924,
+            "endSample": 1557689,
+            "score": 0.91
+          },
+          {
+            "t": "天",
+            "segId": "s012",
+            "startSample": 1557689,
+            "endSample": 1564813,
+            "score": 0.89
+          },
+          {
+            "t": "空",
+            "segId": "s012",
+            "startSample": 1564813,
+            "endSample": 1570949,
+            "score": 0.94
+          },
+          {
+            "t": "就",
+            "segId": "s012",
+            "startSample": 1570949,
+            "endSample": 1578254,
+            "score": 0.96
+          },
+          {
+            "t": "呈",
+            "segId": "s012",
+            "startSample": 1578254,
+            "endSample": 1585427,
+            "score": 0.98
+          },
+          {
+            "t": "现",
+            "segId": "s012",
+            "startSample": 1585427,
+            "endSample": 1591445,
+            "score": 0.88
+          },
+          {
+            "t": "成",
+            "segId": "s012",
+            "startSample": 1591445,
+            "endSample": 1598325,
+            "score": 0.93
+          },
+          {
+            "t": "我",
+            "segId": "s012",
+            "startSample": 1598325,
+            "endSample": 1604782,
+            "score": 0.98
+          },
+          {
+            "t": "们",
+            "segId": "s012",
+            "startSample": 1604782,
+            "endSample": 1611537,
+            "score": 0.93
+          },
+          {
+            "t": "熟",
+            "segId": "s012",
+            "startSample": 1611537,
+            "endSample": 1619315,
+            "score": 0.9
+          },
+          {
+            "t": "悉",
+            "segId": "s012",
+            "startSample": 1619315,
+            "endSample": 1627149,
+            "score": 0.97
+          },
+          {
+            "t": "的",
+            "segId": "s012",
+            "startSample": 1627149,
+            "endSample": 1633967,
+            "score": 0.88
+          },
+          {
+            "t": "蓝",
+            "segId": "s012",
+            "startSample": 1633967,
+            "endSample": 1641056,
+            "score": 0.89
+          },
+          {
+            "t": "傍",
+            "segId": "s013",
+            "startSample": 1660256,
+            "endSample": 1667234,
+            "score": 0.9
+          },
+          {
+            "t": "晚",
+            "segId": "s013",
+            "startSample": 1667234,
+            "endSample": 1673273,
+            "score": 0.92
+          },
+          {
+            "t": "太",
+            "segId": "s013",
+            "startSample": 1673273,
+            "endSample": 1680488,
+            "score": 0.98
+          },
+          {
+            "t": "阳",
+            "segId": "s013",
+            "startSample": 1680488,
+            "endSample": 1688349,
+            "score": 0.87
+          },
+          {
+            "t": "斜",
+            "segId": "s013",
+            "startSample": 1688349,
+            "endSample": 1695585,
+            "score": 0.93
+          },
+          {
+            "t": "照",
+            "segId": "s013",
+            "startSample": 1695585,
+            "endSample": 1702208,
+            "score": 0.97
+          },
+          {
+            "t": "光",
+            "segId": "s013",
+            "startSample": 1702208,
+            "endSample": 1709249,
+            "score": 0.94
+          },
+          {
+            "t": "要",
+            "segId": "s013",
+            "startSample": 1709249,
+            "endSample": 1715496,
+            "score": 0.87
+          },
+          {
+            "t": "穿",
+            "segId": "s013",
+            "startSample": 1715496,
+            "endSample": 1721945,
+            "score": 0.88
+          },
+          {
+            "t": "过",
+            "segId": "s013",
+            "startSample": 1721945,
+            "endSample": 1728617,
+            "score": 0.95
+          },
+          {
+            "t": "更",
+            "segId": "s013",
+            "startSample": 1728617,
+            "endSample": 1736576,
+            "score": 0.87
+          },
+          {
+            "t": "厚",
+            "segId": "s013",
+            "startSample": 1736576,
+            "endSample": 1743193,
+            "score": 0.9
+          },
+          {
+            "t": "的",
+            "segId": "s013",
+            "startSample": 1743193,
+            "endSample": 1749510,
+            "score": 0.94
+          },
+          {
+            "t": "大",
+            "segId": "s013",
+            "startSample": 1749510,
+            "endSample": 1756272,
+            "score": 0.9
+          },
+          {
+            "t": "气",
+            "segId": "s013",
+            "startSample": 1756272,
+            "endSample": 1762798,
+            "score": 0.88
+          },
+          {
+            "t": "层",
+            "segId": "s013",
+            "startSample": 1762798,
+            "endSample": 1769818,
+            "score": 0.87
+          },
+          {
+            "t": "蓝",
+            "segId": "s014",
+            "startSample": 1789018,
+            "endSample": 1795550,
+            "score": 0.89
+          },
+          {
+            "t": "光",
+            "segId": "s014",
+            "startSample": 1795550,
+            "endSample": 1802619,
+            "score": 0.9
+          },
+          {
+            "t": "在",
+            "segId": "s014",
+            "startSample": 1802619,
+            "endSample": 1808873,
+            "score": 0.86
+          },
+          {
+            "t": "路",
+            "segId": "s014",
+            "startSample": 1808873,
+            "endSample": 1816144,
+            "score": 0.93
+          },
+          {
+            "t": "上",
+            "segId": "s014",
+            "startSample": 1816144,
+            "endSample": 1823407,
+            "score": 0.95
+          },
+          {
+            "t": "被",
+            "segId": "s014",
+            "startSample": 1823407,
+            "endSample": 1829320,
+            "score": 0.87
+          },
+          {
+            "t": "散",
+            "segId": "s014",
+            "startSample": 1829320,
+            "endSample": 1835825,
+            "score": 0.92
+          },
+          {
+            "t": "射",
+            "segId": "s014",
+            "startSample": 1835825,
+            "endSample": 1842720,
+            "score": 0.95
+          },
+          {
+            "t": "掉",
+            "segId": "s014",
+            "startSample": 1842720,
+            "endSample": 1849336,
+            "score": 0.94
+          },
+          {
+            "t": "只",
+            "segId": "s014",
+            "startSample": 1849336,
+            "endSample": 1855980,
+            "score": 0.9
+          },
+          {
+            "t": "剩",
+            "segId": "s014",
+            "startSample": 1855980,
+            "endSample": 1863765,
+            "score": 0.86
+          },
+          {
+            "t": "下",
+            "segId": "s014",
+            "startSample": 1863765,
+            "endSample": 1870660,
+            "score": 0.98
+          },
+          {
+            "t": "红",
+            "segId": "s014",
+            "startSample": 1870660,
+            "endSample": 1878034,
+            "score": 0.96
+          },
+          {
+            "t": "橙",
+            "segId": "s014",
+            "startSample": 1878034,
+            "endSample": 1884198,
+            "score": 0.89
+          },
+          {
+            "t": "色",
+            "segId": "s014",
+            "startSample": 1884198,
+            "endSample": 1891142,
+            "score": 0.96
+          },
+          {
+            "t": "到",
+            "segId": "s014",
+            "startSample": 1891142,
+            "endSample": 1898315,
+            "score": 0.98
+          },
+          {
+            "t": "眼",
+            "segId": "s014",
+            "startSample": 1898315,
+            "endSample": 1905153,
+            "score": 0.92
+          },
+          {
+            "t": "睛",
+            "segId": "s014",
+            "startSample": 1905153,
+            "endSample": 1912500,
+            "score": 0.96
+          },
+          {
+            "t": "里",
+            "segId": "s014",
+            "startSample": 1912500,
+            "endSample": 1920000,
+            "score": 0.97
+          }
+        ]
+      },
+      "shots": [
+        {
+          "id": "sh01",
+          "fromWord": 0,
+          "toWord": 12,
+          "recipe": "talking-card",
+          "title": "短波长的代价",
+          "startFrame": 0,
+          "durationInFrames": 85,
+          "kicker": "开场",
+          "scene": {
+            "archetype": "hero-statement",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "01 · 标签",
+            "ghost": "01",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "headline",
+                "text": "抬头看见的那片蓝",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 0
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 1
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "spark",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 0,
+                  "loop": "float"
+                }
+              }
+            ]
+          },
+          "intent": "第 1 镜：抬头看见的那片蓝",
+          "beatType": "hook",
+          "visualClaim": "观众知道：抬头看见的那片蓝",
+          "textRole": "标签"
+        },
+        {
+          "id": "sh02",
+          "fromWord": 13,
+          "toWord": 23,
+          "recipe": "keyword",
+          "title": "短波长的代价",
+          "startFrame": 85,
+          "durationInFrames": 87,
+          "bullets": [
+            "波长越短",
+            "散射越强"
+          ],
+          "cues": [
+            {
+              "atWord": 16,
+              "action": "highlight"
+            }
+          ],
+          "scene": {
+            "archetype": "stat-slam",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "02 · 结论",
+            "ghost": "02",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "stat",
+                "text": "百分之七十二",
+                "size": "stat",
+                "color": "accent",
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 13
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "label",
+                "text": "的人会在第三周放弃",
+                "size": "body",
+                "color": "muted",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 14
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "corner",
+                "name": "trend-up",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 15
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 13
+                }
+              }
+            ]
+          },
+          "intent": "第 2 镜：白光里藏着什么",
+          "beatType": "claim",
+          "visualClaim": "观众知道：白光里藏着什么",
+          "textRole": "结论"
+        },
+        {
+          "id": "sh03",
+          "fromWord": 24,
+          "toWord": 36,
+          "recipe": "data-viz",
+          "title": "短波长的代价",
+          "startFrame": 172,
+          "durationInFrames": 83,
+          "bullets": [
+            "停顿归前一镜",
+            "下一个字才切"
+          ],
+          "chart": {
+            "type": "bar",
+            "unit": "相对强度",
+            "series": [
+              {
+                "label": "红光",
+                "value": 22
+              },
+              {
+                "label": "绿光",
+                "value": 48
+              },
+              {
+                "label": "蓝光",
+                "value": 100
+              }
+            ]
+          },
+          "scene": {
+            "archetype": "split-compare",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "03 · 出处",
+            "ghost": "03",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "leftTitle",
+                "text": "停顿归前一镜",
+                "size": "title",
+                "color": "muted",
+                "motion": {
+                  "preset": "slide-left",
+                  "atWord": 24
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "rightTitle",
+                "text": "下一个字才切",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "slide-right",
+                  "atWord": 26
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "divider",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 25
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 24
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 24
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 27
+                }
+              }
+            ]
+          },
+          "intent": "第 3 镜：短波长的代价",
+          "beatType": "evidence",
+          "visualClaim": "观众知道：短波长的代价",
+          "textRole": "出处"
+        },
+        {
+          "id": "sh04",
+          "fromWord": 37,
+          "toWord": 46,
+          "recipe": "code-demo",
+          "title": "一个人的解释",
+          "startFrame": 255,
+          "durationInFrames": 80,
+          "code": {
+            "language": "ts",
+            "snippet": "const sky = rayleigh(scatter);"
+          },
+          "scene": {
+            "archetype": "list-reveal",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "04 · 对比",
+            "ghost": "04",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "heading",
+                "text": "三个可验证的线索",
+                "size": "title",
+                "color": "fg",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "item1",
+                "text": "先看波长",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 38
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "text",
+                "slot": "item2",
+                "text": "再看颗粒大小",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 39
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "item3",
+                "text": "最后看人眼",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 40
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 38
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "shape",
+                "slot": "num1",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l07",
+                "kind": "shape",
+                "slot": "num2",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l08",
+                "kind": "shape",
+                "slot": "num3",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l09",
+                "kind": "shape",
+                "slot": "rail",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.16,
+                "region": [
+                  0.07,
+                  0.32,
+                  0.16,
+                  0.405
+                ],
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 37
+                }
+              },
+              {
+                "id": "l10",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 40
+                }
+              }
+            ]
+          },
+          "intent": "第 4 镜：分子在挑颜色",
+          "beatType": "mechanism",
+          "visualClaim": "观众知道：分子在挑颜色",
+          "textRole": "对比"
+        },
+        {
+          "id": "sh05",
+          "fromWord": 47,
+          "toWord": 56,
+          "recipe": "talking-card",
+          "title": "一个人的解释",
+          "startFrame": 335,
+          "durationInFrames": 84,
+          "kicker": "小结",
+          "cues": [
+            {
+              "atWord": 50,
+              "action": "highlight"
+            },
+            {
+              "atWord": 53,
+              "action": "reveal"
+            }
+          ],
+          "scene": {
+            "archetype": "data-chart",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "05 · 数字",
+            "ghost": "05",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "chart",
+                "slot": "chart",
+                "chart": {
+                  "type": "bar",
+                  "unit": "相对强度",
+                  "series": [
+                    {
+                      "label": "红光",
+                      "value": 22
+                    },
+                    {
+                      "label": "绿光",
+                      "value": 48
+                    },
+                    {
+                      "label": "蓝光",
+                      "value": 100
+                    }
+                  ]
+                },
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 47
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "takeaway",
+                "text": "蓝光的散射最强",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 49
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "underline",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 50
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "source",
+                "text": "来源：瑞利散射（示例）",
+                "size": "label",
+                "color": "muted",
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 47
+                }
+              }
+            ]
+          },
+          "intent": "第 5 镜：四面八方的蓝",
+          "beatType": "contrast",
+          "visualClaim": "观众知道：四面八方的蓝",
+          "textRole": "数字"
+        },
+        {
+          "id": "sh06",
+          "fromWord": 57,
+          "toWord": 69,
+          "recipe": "keyword",
+          "title": "一个人的解释",
+          "startFrame": 419,
+          "durationInFrames": 85,
+          "bullets": [
+            "蓝光被散掉",
+            "红橙留下来"
+          ],
+          "scene": {
+            "archetype": "title-card",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "06 · 步骤",
+            "ghost": "06",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "title",
+                "text": "开场：一个问题",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 57
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "decoration",
+                "shape": "rect",
+                "fill": "accent",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 57
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "logo",
+                "name": "spark",
+                "style": "solid",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 59
+                }
+              }
+            ]
+          },
+          "intent": "第 6 镜：一个人的解释",
+          "beatType": "process",
+          "visualClaim": "观众知道：一个人的解释",
+          "textRole": "步骤"
+        },
+        {
+          "id": "sh07",
+          "fromWord": 70,
+          "toWord": 79,
+          "recipe": "data-viz",
+          "title": "四次方的力量",
+          "startFrame": 504,
+          "durationInFrames": 82,
+          "bullets": [
+            "不是反射海洋",
+            "是瑞利散射"
+          ],
+          "chart": {
+            "type": "bar",
+            "unit": "相对强度",
+            "series": [
+              {
+                "label": "红光",
+                "value": 22
+              },
+              {
+                "label": "绿光",
+                "value": 48
+              },
+              {
+                "label": "蓝光",
+                "value": 100
+              }
+            ]
+          },
+          "image": {
+            "assetId": "sha256:54c94bcdc00da88d2cef188bb52c1f8ff9ba5bbc71e68fa7a1ad8f9a9b9774e6",
+            "fit": "cover",
+            "focalPoint": {
+              "x": 0.5,
+              "y": 0.4
+            }
+          },
+          "scene": {
+            "archetype": "hero-statement",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "07 · 例子",
+            "ghost": "07",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "headline",
+                "text": "四次方的力量",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 70
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 71
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "spark",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 70,
+                  "loop": "float"
+                }
+              }
+            ]
+          },
+          "intent": "第 7 镜：四次方的力量",
+          "beatType": "example",
+          "visualClaim": "观众知道：四次方的力量",
+          "textRole": "例子"
+        },
+        {
+          "id": "sh08",
+          "fromWord": 80,
+          "toWord": 91,
+          "recipe": "code-demo",
+          "title": "眼睛也有偏好",
+          "startFrame": 586,
+          "durationInFrames": 97,
+          "cues": [
+            {
+              "atWord": 83,
+              "action": "highlight"
+            }
+          ],
+          "code": {
+            "language": "ts",
+            "snippet": "const sky = rayleigh(scatter);"
+          },
+          "scene": {
+            "archetype": "stat-slam",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "08 · 收束",
+            "ghost": "08",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "stat",
+                "text": "百分之七十二",
+                "size": "stat",
+                "color": "accent",
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 80
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "label",
+                "text": "的人会在第三周放弃",
+                "size": "body",
+                "color": "muted",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 81
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "corner",
+                "name": "trend-up",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 82
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 80
+                }
+              }
+            ]
+          },
+          "intent": "第 8 镜：波长减半之后",
+          "beatType": "payoff",
+          "visualClaim": "观众知道：波长减半之后",
+          "textRole": "收束"
+        },
+        {
+          "id": "sh09",
+          "fromWord": 92,
+          "toWord": 104,
+          "recipe": "talking-card",
+          "title": "紫色去哪了",
+          "startFrame": 683,
+          "durationInFrames": 85,
+          "kicker": "小结",
+          "scene": {
+            "archetype": "split-compare",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "09 · 标签",
+            "ghost": "09",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "leftTitle",
+                "text": "停顿归前一镜",
+                "size": "title",
+                "color": "muted",
+                "motion": {
+                  "preset": "slide-left",
+                  "atWord": 92
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "rightTitle",
+                "text": "下一个字才切",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "slide-right",
+                  "atWord": 94
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "divider",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 93
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 92
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 92
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 95
+                }
+              }
+            ]
+          },
+          "intent": "第 9 镜：紫色去哪了",
+          "beatType": "hook",
+          "visualClaim": "观众知道：紫色去哪了",
+          "textRole": "标签"
+        },
+        {
+          "id": "sh10",
+          "fromWord": 105,
+          "toWord": 114,
+          "recipe": "keyword",
+          "title": "傍晚的长路",
+          "startFrame": 768,
+          "durationInFrames": 84,
+          "bullets": [
+            "分子很小",
+            "水滴很大"
+          ],
+          "cues": [
+            {
+              "atWord": 111,
+              "action": "reveal"
+            }
+          ],
+          "scene": {
+            "archetype": "list-reveal",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "10 · 结论",
+            "ghost": "10",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "heading",
+                "text": "三个可验证的线索",
+                "size": "title",
+                "color": "fg",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "item1",
+                "text": "先看波长",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 106
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "text",
+                "slot": "item2",
+                "text": "再看颗粒大小",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 107
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "item3",
+                "text": "最后看人眼",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 108
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 106
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "shape",
+                "slot": "num1",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l07",
+                "kind": "shape",
+                "slot": "num2",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l08",
+                "kind": "shape",
+                "slot": "num3",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l09",
+                "kind": "shape",
+                "slot": "rail",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.16,
+                "region": [
+                  0.07,
+                  0.32,
+                  0.16,
+                  0.405
+                ],
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 105
+                }
+              },
+              {
+                "id": "l10",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 108
+                }
+              }
+            ]
+          },
+          "intent": "第 10 镜：眼睛也有偏好",
+          "beatType": "claim",
+          "visualClaim": "观众知道：眼睛也有偏好",
+          "textRole": "结论"
+        },
+        {
+          "id": "sh11",
+          "fromWord": 115,
+          "toWord": 124,
+          "recipe": "data-viz",
+          "title": "答案叠在一起",
+          "startFrame": 852,
+          "durationInFrames": 82,
+          "bullets": [
+            "紫光更短",
+            "但人眼不敏感"
+          ],
+          "cues": [
+            {
+              "atWord": 118,
+              "action": "highlight"
+            }
+          ],
+          "chart": {
+            "type": "bar",
+            "unit": "相对强度",
+            "series": [
+              {
+                "label": "红光",
+                "value": 22
+              },
+              {
+                "label": "绿光",
+                "value": 48
+              },
+              {
+                "label": "蓝光",
+                "value": 100
+              }
+            ]
+          },
+          "scene": {
+            "archetype": "data-chart",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "11 · 出处",
+            "ghost": "11",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "chart",
+                "slot": "chart",
+                "chart": {
+                  "type": "bar",
+                  "unit": "相对强度",
+                  "series": [
+                    {
+                      "label": "红光",
+                      "value": 22
+                    },
+                    {
+                      "label": "绿光",
+                      "value": 48
+                    },
+                    {
+                      "label": "蓝光",
+                      "value": 100
+                    }
+                  ]
+                },
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 115
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "takeaway",
+                "text": "蓝光的散射最强",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 117
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "underline",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 118
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "source",
+                "text": "来源：瑞利散射（示例）",
+                "size": "label",
+                "color": "muted",
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 115
+                }
+              }
+            ]
+          },
+          "intent": "第 11 镜：答案叠在一起",
+          "beatType": "evidence",
+          "visualClaim": "观众知道：答案叠在一起",
+          "textRole": "出处"
+        },
+        {
+          "id": "sh12",
+          "fromWord": 125,
+          "toWord": 137,
+          "recipe": "code-demo",
+          "title": "火星的另一种红",
+          "startFrame": 934,
+          "durationInFrames": 85,
+          "code": {
+            "language": "ts",
+            "snippet": "const sky = rayleigh(scatter);"
+          },
+          "scene": {
+            "archetype": "title-card",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "12 · 对比",
+            "ghost": "12",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "title",
+                "text": "开场：一个问题",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 125
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "decoration",
+                "shape": "rect",
+                "fill": "accent",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 125
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "logo",
+                "name": "spark",
+                "style": "solid",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 127
+                }
+              }
+            ]
+          },
+          "intent": "第 12 镜：傍晚的长路",
+          "beatType": "mechanism",
+          "visualClaim": "观众知道：傍晚的长路",
+          "textRole": "对比"
+        },
+        {
+          "id": "sh13",
+          "fromWord": 138,
+          "toWord": 146,
+          "recipe": "talking-card",
+          "title": "被留下的颜色",
+          "startFrame": 1019,
+          "durationInFrames": 81,
+          "kicker": "小结",
+          "scene": {
+            "archetype": "hero-statement",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "13 · 数字",
+            "ghost": "13",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "headline",
+                "text": "被留下的颜色",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 138
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 139
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "spark",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 138,
+                  "loop": "float"
+                }
+              }
+            ]
+          },
+          "intent": "第 13 镜：被留下的颜色",
+          "beatType": "contrast",
+          "visualClaim": "观众知道：被留下的颜色",
+          "textRole": "数字"
+        },
+        {
+          "id": "sh14",
+          "fromWord": 147,
+          "toWord": 158,
+          "recipe": "keyword",
+          "title": "颗粒变大以后",
+          "startFrame": 1100,
+          "durationInFrames": 94,
+          "bullets": [
+            "波长越短",
+            "散射越强"
+          ],
+          "cues": [
+            {
+              "atWord": 150,
+              "action": "highlight"
+            }
+          ],
+          "image": {
+            "assetId": "sha256:aa8837581e788fdcbb84d9ed71d83c94c9ba96a60587e57d78560fed6d759952",
+            "fit": "cover",
+            "focalPoint": {
+              "x": 0.5,
+              "y": 0.4
+            }
+          },
+          "scene": {
+            "archetype": "stat-slam",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "14 · 步骤",
+            "ghost": "14",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "stat",
+                "text": "百分之七十二",
+                "size": "stat",
+                "color": "accent",
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 147
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "label",
+                "text": "的人会在第三周放弃",
+                "size": "body",
+                "color": "muted",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 148
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "corner",
+                "name": "trend-up",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 149
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 147
+                }
+              }
+            ]
+          },
+          "intent": "第 14 镜：火星的另一种红",
+          "beatType": "process",
+          "visualClaim": "观众知道：火星的另一种红",
+          "textRole": "步骤"
+        },
+        {
+          "id": "sh15",
+          "fromWord": 159,
+          "toWord": 171,
+          "recipe": "data-viz",
+          "title": "颗粒变大以后",
+          "startFrame": 1194,
+          "durationInFrames": 82,
+          "bullets": [
+            "停顿归前一镜",
+            "下一个字才切"
+          ],
+          "cues": [
+            {
+              "atWord": 165,
+              "action": "reveal"
+            }
+          ],
+          "chart": {
+            "type": "bar",
+            "unit": "相对强度",
+            "series": [
+              {
+                "label": "红光",
+                "value": 22
+              },
+              {
+                "label": "绿光",
+                "value": 48
+              },
+              {
+                "label": "蓝光",
+                "value": 100
+              }
+            ]
+          },
+          "scene": {
+            "archetype": "split-compare",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "15 · 例子",
+            "ghost": "15",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "leftTitle",
+                "text": "停顿归前一镜",
+                "size": "title",
+                "color": "muted",
+                "motion": {
+                  "preset": "slide-left",
+                  "atWord": 159
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "rightTitle",
+                "text": "下一个字才切",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "slide-right",
+                  "atWord": 161
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "divider",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 160
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 159
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 159
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 162
+                }
+              }
+            ]
+          },
+          "intent": "第 15 镜：颗粒变大以后",
+          "beatType": "example",
+          "visualClaim": "观众知道：颗粒变大以后",
+          "textRole": "例子"
+        },
+        {
+          "id": "sh16",
+          "fromWord": 172,
+          "toWord": 181,
+          "recipe": "code-demo",
+          "title": "尺度这道题",
+          "startFrame": 1276,
+          "durationInFrames": 85,
+          "code": {
+            "language": "ts",
+            "snippet": "const sky = rayleigh(scatter);"
+          },
+          "scene": {
+            "archetype": "list-reveal",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "16 · 收束",
+            "ghost": "16",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "heading",
+                "text": "三个可验证的线索",
+                "size": "title",
+                "color": "fg",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "item1",
+                "text": "先看波长",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 173
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "text",
+                "slot": "item2",
+                "text": "再看颗粒大小",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 174
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "item3",
+                "text": "最后看人眼",
+                "size": "body",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 175
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 173
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "shape",
+                "slot": "num1",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l07",
+                "kind": "shape",
+                "slot": "num2",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l08",
+                "kind": "shape",
+                "slot": "num3",
+                "shape": "circle",
+                "fill": "surface",
+                "alpha": 0.5,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l09",
+                "kind": "shape",
+                "slot": "rail",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.16,
+                "region": [
+                  0.07,
+                  0.32,
+                  0.16,
+                  0.405
+                ],
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 172
+                }
+              },
+              {
+                "id": "l10",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 175
+                }
+              }
+            ]
+          },
+          "intent": "第 16 镜：云的白从哪来",
+          "beatType": "payoff",
+          "visualClaim": "观众知道：云的白从哪来",
+          "textRole": "收束"
+        },
+        {
+          "id": "sh17",
+          "fromWord": 182,
+          "toWord": 191,
+          "recipe": "talking-card",
+          "title": "尺度这道题",
+          "startFrame": 1361,
+          "durationInFrames": 85,
+          "kicker": "小结",
+          "cues": [
+            {
+              "atWord": 185,
+              "action": "highlight"
+            }
+          ],
+          "scene": {
+            "archetype": "data-chart",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "17 · 标签",
+            "ghost": "17",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "chart",
+                "slot": "chart",
+                "chart": {
+                  "type": "bar",
+                  "unit": "相对强度",
+                  "series": [
+                    {
+                      "label": "红光",
+                      "value": 22
+                    },
+                    {
+                      "label": "绿光",
+                      "value": 48
+                    },
+                    {
+                      "label": "蓝光",
+                      "value": 100
+                    }
+                  ]
+                },
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 182
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "takeaway",
+                "text": "蓝光的散射最强",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 184
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "underline",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 185
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "text",
+                "slot": "source",
+                "text": "来源：瑞利散射（示例）",
+                "size": "label",
+                "color": "muted",
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 182
+                }
+              }
+            ]
+          },
+          "intent": "第 17 镜：尺度这道题",
+          "beatType": "hook",
+          "visualClaim": "观众知道：尺度这道题",
+          "textRole": "标签"
+        },
+        {
+          "id": "sh18",
+          "fromWord": 192,
+          "toWord": 204,
+          "recipe": "keyword",
+          "title": "抬头看见的那片蓝",
+          "startFrame": 1446,
+          "durationInFrames": 86,
+          "bullets": [
+            "蓝光被散掉",
+            "红橙留下来"
+          ],
+          "scene": {
+            "archetype": "title-card",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "18 · 结论",
+            "ghost": "18",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "title",
+                "text": "开场：一个问题",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 192
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "decoration",
+                "shape": "rect",
+                "fill": "accent",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 192
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "logo",
+                "name": "spark",
+                "style": "solid",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 194
+                }
+              }
+            ]
+          },
+          "intent": "第 18 镜：换个角度看世界",
+          "beatType": "claim",
+          "visualClaim": "观众知道：换个角度看世界",
+          "textRole": "结论"
+        },
+        {
+          "id": "sh19",
+          "fromWord": 205,
+          "toWord": 214,
+          "recipe": "data-viz",
+          "title": "短波长的代价",
+          "startFrame": 1532,
+          "durationInFrames": 82,
+          "bullets": [
+            "不是反射海洋",
+            "是瑞利散射"
+          ],
+          "chart": {
+            "type": "bar",
+            "unit": "相对强度",
+            "series": [
+              {
+                "label": "红光",
+                "value": 22
+              },
+              {
+                "label": "绿光",
+                "value": 48
+              },
+              {
+                "label": "蓝光",
+                "value": 100
+              }
+            ]
+          },
+          "scene": {
+            "archetype": "hero-statement",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "19 · 出处",
+            "ghost": "19",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "headline",
+                "text": "抬头看见的那片蓝",
+                "size": "hero",
+                "color": "fg",
+                "motion": {
+                  "preset": "mask-reveal",
+                  "atWord": 205
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "shape",
+                "slot": "rule",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 206
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "spark",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 205,
+                  "loop": "float"
+                }
+              }
+            ]
+          },
+          "intent": "第 19 镜：抬头看见的那片蓝",
+          "beatType": "evidence",
+          "visualClaim": "观众知道：抬头看见的那片蓝",
+          "textRole": "出处"
+        },
+        {
+          "id": "sh20",
+          "fromWord": 215,
+          "toWord": 224,
+          "recipe": "code-demo",
+          "title": "短波长的代价",
+          "startFrame": 1614,
+          "durationInFrames": 82,
+          "cues": [
+            {
+              "atWord": 218,
+              "action": "highlight"
+            },
+            {
+              "atWord": 221,
+              "action": "reveal"
+            }
+          ],
+          "code": {
+            "language": "ts",
+            "snippet": "const sky = rayleigh(scatter);"
+          },
+          "scene": {
+            "archetype": "stat-slam",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "20 · 对比",
+            "ghost": "20",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "stat",
+                "text": "百分之七十二",
+                "size": "stat",
+                "color": "accent",
+                "motion": {
+                  "preset": "count-up",
+                  "atWord": 215
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "label",
+                "text": "的人会在第三周放弃",
+                "size": "body",
+                "color": "muted",
+                "motion": {
+                  "preset": "rise",
+                  "atWord": 216
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "icon",
+                "slot": "corner",
+                "name": "trend-up",
+                "style": "line",
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 217
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "corner",
+                "shape": "ring",
+                "fill": "accent",
+                "alpha": 0.28,
+                "region": [
+                  0.52,
+                  0.09,
+                  0.42,
+                  0.14
+                ],
+                "motion": {
+                  "preset": "scale-in",
+                  "atWord": 215
+                }
+              }
+            ]
+          },
+          "intent": "第 20 镜：白光里藏着什么",
+          "beatType": "mechanism",
+          "visualClaim": "观众知道：白光里藏着什么",
+          "textRole": "对比"
+        },
+        {
+          "id": "sh21",
+          "fromWord": 225,
+          "toWord": 240,
+          "recipe": "talking-card",
+          "title": "四面八方的蓝",
+          "startFrame": 1696,
+          "durationInFrames": 104,
+          "kicker": "小结",
+          "image": {
+            "assetId": "sha256:78cca24580d8240156fc17e62f170137f75000cccf746d55417c2883259d472b",
+            "fit": "cover",
+            "focalPoint": {
+              "x": 0.5,
+              "y": 0.4
+            }
+          },
+          "scene": {
+            "archetype": "split-compare",
+            "camera": {
+              "preset": "push-in",
+              "intensity": "subtle"
+            },
+            "backdrop": {
+              "variant": "rings",
+              "intensity": 0.7
+            },
+            "label": "21 · 数字",
+            "ghost": "21",
+            "layers": [
+              {
+                "id": "l01",
+                "kind": "text",
+                "slot": "leftTitle",
+                "text": "停顿归前一镜",
+                "size": "title",
+                "color": "muted",
+                "motion": {
+                  "preset": "slide-left",
+                  "atWord": 225
+                }
+              },
+              {
+                "id": "l02",
+                "kind": "text",
+                "slot": "rightTitle",
+                "text": "下一个字才切",
+                "size": "title",
+                "color": "accent",
+                "motion": {
+                  "preset": "slide-right",
+                  "atWord": 227
+                }
+              },
+              {
+                "id": "l03",
+                "kind": "shape",
+                "slot": "divider",
+                "shape": "line",
+                "fill": "accent",
+                "motion": {
+                  "preset": "draw-path",
+                  "atWord": 226
+                }
+              },
+              {
+                "id": "l04",
+                "kind": "shape",
+                "slot": "leftPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 225
+                }
+              },
+              {
+                "id": "l05",
+                "kind": "shape",
+                "slot": "rightPanel",
+                "shape": "rect",
+                "fill": "surface",
+                "alpha": 0.22,
+                "motion": {
+                  "preset": "fade",
+                  "atWord": 225
+                }
+              },
+              {
+                "id": "l06",
+                "kind": "icon",
+                "slot": "decoration",
+                "name": "check",
+                "style": "line",
+                "motion": {
+                  "preset": "pop",
+                  "atWord": 228
+                }
+              }
+            ]
+          },
+          "intent": "第 21 镜：短波长的代价",
+          "beatType": "contrast",
+          "visualClaim": "观众知道：短波长的代价",
+          "textRole": "数字"
+        }
+      ]
+    }
+  ]
+}

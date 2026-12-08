@@ -12,11 +12,16 @@ export interface RenderEnqueueRequest {
   spec: VideoSpec;
   /** 预览用 0.5，正式 1。 */
   scale: number;
+  /** worker 回调时定位会话。fake 可忽略。 */
+  threadId?: string;
 }
 
 export interface RenderEnqueueResult {
   jobId: string;
   acceptedAt: number;
+  /** 多章 Spec 的章节元数据（与 worker splitChapterSpecs 对齐）。 */
+  chapterCount?: number;
+  chapters?: Array<{ chapterId: string; index: number; dedupeKey: string }>;
 }
 
 export interface RenderTool {

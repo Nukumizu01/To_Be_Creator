@@ -41,7 +41,22 @@ export function detectCuts(frames: readonly AnalysisFrame[], options: CutOptions
       cuts.push({ index: i, timeMs: current.timeMs, similarity, diff: current.diff });
     }
   }
-  return cuts;
+
+  // flash 转场会产生「进入闪白 / 离开闪白」两次相邻切点，结果被拆出一个
+  // 100–200ms 的假镜头（shot-duration 误报）。保留后一个切点，把新镜头的
+  // 起点落在闪白结束时；真正 <300ms 的快切本来也违反 0.8s 下限。
+  const merged: CutPoint[] = [];
+  for (const cut of cuts) {
+    const last = merged.at(-1);
+    if (last && cut.timeMs - last.timeMs < 300) {
+      merged[merged.length - 1] = cut;
+      continue;
+    }
+    merged.push(cut);
+  }
+  // 开场 flash 没有「前一个切点」可合并：保留它会把片头闪白算成 0.17s 镜头。
+  if (merged[0] && merged[0].timeMs < 300) merged.shift();
+  return merged;
 }
 
 export interface IncrementEvent {

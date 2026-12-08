@@ -32,6 +32,7 @@ export function createConfirmBriefNode() {
       kind: "confirm_brief" as const,
       brief: state.briefDraft,
       questions: filterQuestions(state.briefQuestions, state.briefUnresolved),
+      ...(state.scriptPreview ? { scriptPreview: state.scriptPreview } : {}),
     });
 
     // 重放时这里会立即返回 resume 值；下面全部是纯计算。
@@ -76,6 +77,7 @@ export function createConfirmBriefNode() {
         briefUnresolved: nextUnresolved,
         briefApproved: true,
         lastResumeKey: resume.idempotencyKey,
+        ...(resume.notes ? { directives: resume.notes } : {}),
         budget: { ...state.budget, turns },
       };
     }
@@ -89,6 +91,7 @@ export function createConfirmBriefNode() {
       briefApproved: false,
       briefRejections: state.briefRejections + 1,
       lastResumeKey: resume.idempotencyKey,
+      ...(resume.notes ? { directives: resume.notes } : {}),
       budget: { ...state.budget, turns },
     };
   };

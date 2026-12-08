@@ -13,6 +13,8 @@
  * - bgm + targetLufs：终混的音频参数（dB / LUFS）
  */
 
+import type { Scene } from "./kit/types";
+
 export const RECIPES = ["talking-card", "keyword"] as const;
 export type Recipe = (typeof RECIPES)[number];
 
@@ -43,10 +45,27 @@ export interface ShotProps {
   bullets?: string[];
   words: Word[];
   cues: Cue[];
+  /** 视觉 block 身份；freeform 展开后仍保留，verify / 故事板用它计多样性。 */
+  block?: string;
+  /**
+   * 新版视觉（可选）：存在时走 SceneRenderer，recipe 只作粗分类标签。
+   * 这是渲染层的物理形态；spec 层仍只写 atWord，由适配器换算成 atFrame。
+   */
+  scene?: Scene;
 }
 
 export type LogoPlacement = "intro" | "outro" | "watermark";
 export type CaptionStyle = "brand" | "plain" | "boxed";
+
+/**
+ * 字幕高亮粒度。
+ * - char：逐字（卡拉 OK，旧默认）
+ * - phrase：按标点 / 最多 N 字分组
+ * - line：整行
+ * - none：不高亮
+ */
+export const CAPTION_HIGHLIGHT_MODES = ["char", "phrase", "line", "none"] as const;
+export type CaptionHighlightMode = (typeof CAPTION_HIGHLIGHT_MODES)[number];
 
 export interface ThemeLogo {
   /** public/ 下的相对路径，由 Renderer 准备；组件只用 staticFile 读。 */
@@ -61,6 +80,8 @@ export interface ThemeCaption {
   /** 1920 高基准下的安全区像素；模板按画面高度换算成相对单位。 */
   safeBottomPx: number;
   style: CaptionStyle;
+  /** 不写时由渲染层回落 "char"，保证旧 Spec 行为不变。 */
+  highlight?: CaptionHighlightMode;
 }
 
 export interface ThemeProps {

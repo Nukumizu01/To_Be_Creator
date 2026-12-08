@@ -8,6 +8,18 @@ importers:
 
   .:
     devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@video/render':
+        specifier: workspace:*
+        version: link:packages/render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:packages/spec
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -20,12 +32,24 @@ importers:
       '@langchain/langgraph':
         specifier: 1.7.5
         version: 1.7.5(@langchain/core@1.5.1(ws@8.21.0))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod@4.6.7)
+      '@video/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@video/spec':
         specifier: workspace:*
         version: link:../../packages/spec
+      '@video/style':
+        specifier: workspace:*
+        version: link:../../packages/style
       '@video/tts':
         specifier: workspace:*
         version: link:../../packages/tts
+      '@video/verify':
+        specifier: workspace:*
+        version: link:../../packages/verify
+      '@video/worker':
+        specifier: workspace:*
+        version: link:../../services/worker
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -42,6 +66,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@remotion/player':
+        specifier: 4.0.547
+        version: 4.0.547(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@video/render':
         specifier: workspace:*
         version: link:../../packages/render
@@ -119,6 +146,9 @@ importers:
       '@fontsource/noto-sans-sc':
         specifier: 5.2.8
         version: 5.2.8
+      '@fontsource/noto-serif-sc':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@remotion/bundler':
         specifier: 4.0.547
         version: 4.0.547(postcss@8.5.34)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -128,6 +158,9 @@ importers:
       '@remotion/renderer':
         specifier: 4.0.547
         version: 4.0.547(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      '@video/style':
+        specifier: workspace:*
+        version: link:../style
       '@video/tts':
         specifier: workspace:*
         version: link:../tts
@@ -179,6 +212,18 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/style:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/tts:
     dependencies:
       '@video/spec':
@@ -196,9 +241,35 @@ importers:
         version: 5.9.3
 
   packages/verify:
+    dependencies:
+      '@video/render':
+        specifier: workspace:*
+        version: link:../render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:../spec
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  services/worker:
+    dependencies:
+      '@video/render':
+        specifier: workspace:*
+        version: link:../../packages/render
+      '@video/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
         version: 22.20.7
       tsx:
         specifier: ^4.20.0
@@ -611,6 +682,9 @@ packages:
 
   '@fontsource/noto-sans-sc@5.2.8':
     resolution: {integrity: sha512-8T8HxIS3uAMCfaQawKRH/6yYZ1oRnJZB/CrGwfxGgJa+zAOBgx2lqZMiTY/WbQpLGlPRqX4zHXJYI09CI2q6tA==}
+
+  '@fontsource/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-GuZLZldJB/EcFzseWfESEhXlEFzYAArysSylwrrzYSQHnNLSsiSrydyoLRo2FrBJq8VI/BaGZa8TyQzrxVkDwA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2364,6 +2438,8 @@ snapshots:
     optional: true
 
   '@fontsource/noto-sans-sc@5.2.8': {}
+
+  '@fontsource/noto-serif-sc@5.3.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

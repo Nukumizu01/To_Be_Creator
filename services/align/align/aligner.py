@@ -603,7 +603,13 @@ def _align_segment(
     total = len(chars)
     measured = sum(1 for flag in estimated if not flag)
     if measured == 0:
-        raise AlignError(
+        if total == 1:
+            # 单字段没有句内分配问题：段边界就是该字边界，只标 estimated。
+            spans[0] = [seg_start, seg_end]
+            scores[0] = 0.0
+            estimated[0] = True
+        else:
+            raise AlignError(
             ErrorCode.SEGMENT_ALIGN_EMPTY,
             f"段 {seg.id} 没有可信对齐锚点（{total} 字，模型返回 {len(raw_chars)} 个 char），"
             "拒绝用均分伪造时间",

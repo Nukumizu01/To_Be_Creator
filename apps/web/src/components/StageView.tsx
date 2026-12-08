@@ -93,7 +93,7 @@ export function StageView({
 
 export function StagePlaceholder({ label, ratio }: { label: string; ratio: string }) {
   return (
-    <div className={`frame ${ratio === "9:16" ? "r916" : "r169"}`} aria-hidden="true">
+    <div className={`frame ${ratio === "9:16" ? "r916" : ratio === "1:1" ? "r11" : "r169"}`} aria-hidden="true">
       <div className="stage-bg" style={{ background: "linear-gradient(160deg, var(--frame-ink), var(--code-bg))" }} />
       <div className="stage" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
         <span className="stage-kicker" style={{ color: "var(--bg)" }}>

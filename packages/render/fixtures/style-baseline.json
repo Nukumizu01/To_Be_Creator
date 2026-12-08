@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "spec": "..\\spec\\fixtures\\valid\\spec-scene-60s.json",
+  "shotId": "sh01",
+  "frame": 30,
+  "packs": [
+    {
+      "id": "blueprint",
+      "sha256": "3cb65acb93fd08bf1a5e1556c99279404011aeef2e45dceee2fe9d660a45e5fc",
+      "bytes": 1549826,
+      "averageRgb": [
+        22,
+        45,
+        62
+      ],
+      "font": "Noto Sans SC",
+      "motion": "blueprint",
+      "palette": [
+        "#071C2C",
+        "#DCEBFF",
+        "#4FC3F7"
+      ]
+    },
+    {
+      "id": "minimal-editorial",
+      "sha256": "8204335596925e84dd522654781709b27ba0ccd689f87969b884883725d9514a",
+      "bytes": 1417734,
+      "averageRgb": [
+        226,
+        222,
+        217
+      ],
+      "font": "Noto Serif SC",
+      "motion": "editorial-minimal",
+      "palette": [
+        "#F7F5F0",
+        "#141414",
+        "#B08968"
+      ]
+    },
+    {
+      "id": "noir-cinema",
+      "sha256": "92c61a3279ae0408ab867dbb06324909ae38a948c62f04b53aeb4b404b581942",
+      "bytes": 1532847,
+      "averageRgb": [
+        32,
+        34,
+        47
+      ],
+      "font": "Noto Sans SC",
+      "motion": "noir-cinema-slow",
+      "palette": [
+        "#0A1024",
+        "#F4EAD6",
+        "#E8B45A"
+      ]
+    },
+    {
+      "id": "parchment",
+      "sha256": "c6f709b1f7e3a0e0c4c5aba0e3d7b6435156360647f3b0365593bbefe582a51a",
+      "bytes": 1576583,
+      "averageRgb": [
+        214,
+        198,
+        174
+      ],
+      "font": "Noto Serif SC",
+      "motion": "parchment-ink",
+      "palette": [
+        "#E9DCC0",
+        "#1D2B53",
+        "#B3321F"
+      ]
+    },
+    {
+      "id": "vox-collage",
+      "sha256": "8b4aa96d900c599111451836f66af08154d2afb0eef4b65f4af6afa691ae66c5",
+      "bytes": 1493127,
+      "averageRgb": [
+        222,
+        207,
+        186
+      ],
+      "font": "Noto Sans SC",
+      "motion": "vox-collage",
+      "palette": [
+        "#F3E9D2",
+        "#1B1B1B",
+        "#E4572E"
+      ]
+    },
+    {
+      "id": "whiteboard-handdrawn",
+      "sha256": "7268954bc9b4e82b8dc374ee4662b119bc5cef33ee2ddf60a222cc62e27f4fd5",
+      "bytes": 1494763,
+      "averageRgb": [
+        218,
+        208,
+        200
+      ],
+      "font": "Noto Sans SC",
+      "motion": "hand-drawn",
+      "palette": [
+        "#EFEADF",
+        "#1F2328",
+        "#D1495B"
+      ]
+    }
+  ]
+}
