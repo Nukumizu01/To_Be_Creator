@@ -23,6 +23,7 @@ import { expandCinematicScene } from "../generation/sceneExpand.js";
 import { callStructured } from "../llm/structured.js";
 import type { AgentStateType, AgentStateUpdate } from "../state.js";
 import { abort, errorMessage, getThreadId, rethrowIfInsufficient } from "./shared.js";
+import { visualV2Enabled } from "../lib/visualMode.js";
 
 /**
  * 一次让模型画 3 个镜头。
@@ -65,6 +66,8 @@ export function createScenesNode(deps: AgentDeps) {
     config?: LangGraphRunnableConfig,
   ): Promise<AgentStateUpdate> => {
     if (state.abortReason) return {};
+    // Phase 0 回滚开关：关掉 V2 时保留 shots 的 legacy 视觉，scenes 不再覆盖。
+    if (!visualV2Enabled()) return {};
     const draft = state.specDraft;
     if (!draft?.chapter.shots || !draft.chapter.measurement) {
       return abort("SCENES_INPUT_INCOMPLETE", "scenes 需要 shots 与 measurement");
