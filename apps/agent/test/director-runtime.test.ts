@@ -739,3 +739,39 @@ function readSceneSpecFixture(): VideoSpec {
     ),
   ) as VideoSpec;
 }
+
+test("memory.read/write：工具写入项目记忆并读回", async () => {
+  const { runtime } = makeRuntime([
+    { tool: "skill.load", input: { name: "video-production" } },
+    { tool: "project.get_state", input: {} },
+    { tool: "plan.update", input: PLAN },
+    {
+      tool: "memory.write",
+      input: { key: "tone", kind: "preference", value: "轻松", expectRevision: null },
+    },
+    { tool: "memory.read", input: { key: "tone" } },
+    { tool: "finish", input: { verdict: "failed", summary: "memory smoke" } },
+  ]);
+  const result = await runtime.run();
+  assert.equal(result.lastResult?.tool, "finish");
+  const entry = runtime.memory.get("tone", { projectId: "p_test" });
+  assert.equal(entry?.value, "轻松");
+  assert.equal(entry?.revision, 1);
+  assert.ok(result.trace.some((event) => event.tool === "memory.write"));
+  assert.ok(result.trace.some((event) => event.tool === "memory.read"));
+});
+
+test("Director prompt：注入项目 + global 记忆", async () => {
+  const { runtime, planner } = makeRuntime([
+    { tool: "project.get_state", input: {} },
+    { tool: "finish", input: { verdict: "failed", summary: "memory prompt" } },
+  ]);
+  runtime.memory.put({ key: "style", kind: "style", value: "parchment", projectId: "p_test" });
+  runtime.memory.put({ key: "platform", kind: "fact", value: "9:16" });
+  await runtime.run();
+  const input = planner.observations[0]!;
+  assert.deepEqual(
+    input.memory?.map((entry) => entry.key).sort(),
+    ["platform", "style"],
+  );
+});

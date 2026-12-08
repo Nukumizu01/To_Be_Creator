@@ -332,6 +332,8 @@ export interface ToolContext {
   deps: AgentDeps;
   skills: SkillRegistry;
   ports: DirectorPorts;
+  /** 跨 run 项目记忆；memory.read/write 工具使用。 */
+  memory?: import("../memory/store.js").MemoryStore;
   run: DirectorRunState;
   limits: DirectorLimits;
   now: () => number;
@@ -490,6 +492,8 @@ export interface PlannerInput {
   plan: PlanState | null;
   tools: ToolCatalogEntry[];
   skills: Array<{ name: string; description: string; triggers: string[] }>;
+  /** 项目 + global 记忆（跨 run），供 planner 复用偏好与教训。 */
+  memory?: import("../memory/store.js").MemoryEntry[];
   loopIndex: number;
 }
 

@@ -183,8 +183,7 @@ export class MemoryStore {
     }));
   }
 
-  list(query: MemoryQuery = {}): MemoryEntry[] {
-    const tags = normalizeTags(query.tags).map((tag) => tag.toLowerCase());
+  list(query: MemoryQuery = {}): MemoryEntry[] {    const tags = normalizeTags(query.tags).map((tag) => tag.toLowerCase());
     const needle = query.query?.trim().toLowerCase() ?? "";
     const latest = [...this.entries.values()]
       .map((history) => history.at(-1))
@@ -207,6 +206,14 @@ export class MemoryStore {
       ...entry,
       tags: [...entry.tags],
     }));
+  }
+
+  /** 项目记忆 + global 记忆；用于 Director prompt 注入。 */
+  listForProject(projectId: string, query: Omit<MemoryQuery, "projectId"> = {}): MemoryEntry[] {
+    const limit = Math.max(1, query.limit ?? 12);
+    return this.list({ ...query, limit: Math.max(limit * 4, 40) })
+      .filter((entry) => entry.projectId === undefined || entry.projectId === projectId)
+      .slice(0, limit);
   }
 
   private load(): void {

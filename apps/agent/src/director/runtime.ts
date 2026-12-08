@@ -7,6 +7,8 @@
 import type { AgentDeps } from "../deps.js";
 import type { CreateAgentOptions } from "../runtime.js";
 import { createAgentDeps } from "../runtime.js";
+import path from "node:path";
+import { MemoryStore } from "../memory/store.js";
 import { ArtifactStore } from "./artifact-store.js";
 import { DirectorLoop, type DirectorRunInput } from "./loop.js";
 import type { DirectorPlanner, DirectorPorts, DirectorRunResult, DirectorLimits } from "./types.js";
@@ -22,6 +24,7 @@ export interface CreateDirectorRuntimeOptions {
   planner: DirectorPlanner;
   ports?: DirectorPorts;
   limits?: Partial<DirectorLimits>;
+  memory?: MemoryStore;
   skillsDir?: string;
   projectId?: string;
   runId?: string;
@@ -36,10 +39,17 @@ export class DirectorRuntime {
   readonly skills: SkillRegistry;
   readonly registry: ReturnType<typeof createPhase1Registry>;
   readonly loop: DirectorLoop;
+  readonly memory: MemoryStore;
 
   constructor(options: CreateDirectorRuntimeOptions) {
     const now = options.now ?? (() => Date.now());
     const limits: DirectorLimits = { ...DEFAULT_DIRECTOR_LIMITS, ...(options.limits ?? {}) };
+    this.memory =
+      options.memory ??
+      new MemoryStore({
+        dir: path.join(options.storeRoot, "memory"),
+        now,
+      });
     this.store = new ArtifactStore({
       root: options.storeRoot,
       projectId: options.projectId ?? "project_default",
@@ -74,6 +84,7 @@ export class DirectorRuntime {
       planner: options.planner,
       ...(options.ports ? { ports: options.ports } : {}),
       limits,
+      memory: this.memory,
       ...(options.runId ? { runId: options.runId } : {}),
       projectId: options.projectId ?? "project_default",
       now,
@@ -97,6 +108,7 @@ export interface CreateDirectorAgentOptions extends CreateAgentOptions {
   planner: DirectorPlanner;
   ports?: DirectorPorts;
   limits?: Partial<DirectorLimits>;
+  memory?: MemoryStore;
   skillsDir?: string;
   projectId?: string;
   runId?: string;
@@ -111,6 +123,7 @@ export function createDirectorAgent(options: CreateDirectorAgentOptions): Direct
     planner: options.planner,
     ...(options.ports ? { ports: options.ports } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
+    ...(options.memory ? { memory: options.memory } : {}),
     ...(options.skillsDir ? { skillsDir: options.skillsDir } : {}),
     ...(options.projectId ? { projectId: options.projectId } : {}),
     ...(options.runId ? { runId: options.runId } : {}),

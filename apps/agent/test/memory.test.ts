@@ -96,6 +96,19 @@ test("memory：按 kind / tags / query / limit 查询", () => {
   }
 });
 
+test("memory：listForProject 合并项目与 global，排除其他项目", () => {
+  const { dir, store } = tempStore();
+  try {
+    store.put({ key: "tone", kind: "preference", value: "专业", projectId: "p_a" });
+    store.put({ key: "platform", kind: "fact", value: "9:16" });
+    store.put({ key: "tone", kind: "preference", value: "活泼", projectId: "p_b" });
+    const keys = store.listForProject("p_a").map((entry) => entry.key).sort();
+    assert.deepEqual(keys, ["platform", "tone"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("memory：重载后保留历史与最新值", () => {
   const { dir } = tempStore();
   try {

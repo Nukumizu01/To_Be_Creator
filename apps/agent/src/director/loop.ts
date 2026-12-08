@@ -39,6 +39,7 @@ import type {
 } from "./types.js";
 import { DEFAULT_DIRECTOR_LIMITS } from "./types.js";
 import type { AgentDeps } from "../deps.js";
+import type { MemoryStore } from "../memory/store.js";
 
 export interface DirectorLoopOptions {
   store: ArtifactStore;
@@ -48,6 +49,8 @@ export interface DirectorLoopOptions {
   planner: DirectorPlanner;
   ports?: DirectorPorts;
   limits?: Partial<DirectorLimits>;
+  /** 跨 run 项目记忆；缺省不注入。 */
+  memory?: MemoryStore;
   runId?: string;
   projectId?: string;
   now?: () => number;
@@ -165,6 +168,7 @@ export class DirectorLoop {
             plan: run.plan,
             tools: this.options.registry.catalog(),
             skills: observation.capabilities.skills,
+            memory: this.options.memory?.listForProject(run.projectId, { limit: 12 }) ?? [],
             loopIndex,
           });
         } catch (error) {
@@ -243,6 +247,7 @@ export class DirectorLoop {
           limits: this.limits,
           now,
           toolCallId,
+          ...(this.options.memory ? { memory: this.options.memory } : {}),
         };
 
         let prepared;

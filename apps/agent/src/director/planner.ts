@@ -82,6 +82,7 @@ export class LlmDirectorPlanner implements DirectorPlanner {
     const catalogJson = clip(JSON.stringify(catalog), maxChars);
     const skillsJson = JSON.stringify(input.skills);
     const planJson = JSON.stringify(input.plan?.todos ?? []);
+    const memoryJson = clip(JSON.stringify(input.memory ?? []), maxChars);
 
     if (this.options.ledger) {
       const result = await callStructured({
@@ -92,7 +93,7 @@ export class LlmDirectorPlanner implements DirectorPlanner {
         round: input.loopIndex,
         budget: { max: 10_000, used: 0 },
         system: this.options.system ?? DIRECTOR_SYSTEM_PROMPT,
-        messages: buildDecisionMessages(observationJson, catalogJson, skillsJson, planJson),
+        messages: buildDecisionMessages(observationJson, catalogJson, skillsJson, planJson, memoryJson),
         schema: DirectorDecisionSchema,
         schemaName: "DirectorDecision",
         temperature: 0.2,
@@ -107,7 +108,7 @@ export class LlmDirectorPlanner implements DirectorPlanner {
 
     const result = await this.options.model.complete({
       system: this.options.system ?? DIRECTOR_SYSTEM_PROMPT,
-      messages: buildDecisionMessages(observationJson, catalogJson, skillsJson, planJson),
+      messages: buildDecisionMessages(observationJson, catalogJson, skillsJson, planJson, memoryJson),
       schema: DirectorDecisionSchema,
       schemaName: "DirectorDecision",
       temperature: 0.2,

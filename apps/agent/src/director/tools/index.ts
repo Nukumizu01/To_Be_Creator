@@ -15,6 +15,7 @@ import { generationToolNames, resolveGenerationMode, type GenerationMode } from 
 import { createComputeTools } from "./compute.js";
 import { createGenerationTools } from "./generation.js";
 import { createInteractTools } from "./interact.js";
+import { createMemoryTools } from "./memory.js";
 import { createReadTools, type ReadToolOptions } from "./read.js";
 import { createWriteTools } from "./write.js";
 
@@ -32,6 +33,7 @@ const READ_TOOL_NAMES = [
   "skill.load",
   "skill.list",
   "skill.read",
+  "memory.read",
 ] as const;
 
 const TAIL_TOOL_NAMES = [
@@ -43,6 +45,7 @@ const TAIL_TOOL_NAMES = [
   "verify.video",
   "plan.update",
   "ask_user",
+  "memory.write",
   "finish",
 ] as const;
 
@@ -91,6 +94,7 @@ export function createPhase1Registry(options: CreatePhase1ToolsOptions): ToolReg
     ...(generation === "beats" ? createGenerationTools() : []),
     ...createComputeTools({ generation }),
     ...createInteractTools(),
+    ...createMemoryTools(),
   ]);
 
   // 名称清单是契约的一部分：注册结果与 phase1ToolNames 必须一致。
@@ -104,4 +108,4 @@ export function createPhase1Registry(options: CreatePhase1ToolsOptions): ToolReg
 }
 
 export type { ProjectSnapshot };
-export { createReadTools, createWriteTools, createComputeTools, createInteractTools, createGenerationTools };
+export { createReadTools, createWriteTools, createComputeTools, createInteractTools, createGenerationTools, createMemoryTools };

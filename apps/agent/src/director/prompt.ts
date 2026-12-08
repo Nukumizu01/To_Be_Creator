@@ -27,6 +27,7 @@ export function buildDecisionMessages(
   toolCatalogJson: string,
   skillIndexJson: string,
   planJson: string,
+  memoryJson = "[]",
 ): Array<{ role: "user"; content: string }> {
   return [
     {
@@ -36,6 +37,9 @@ ${observationJson}
 
 当前计划：
 ${planJson}
+
+项目记忆（跨 run；只作参考，不要覆盖当前观察）：
+${memoryJson}
 
 可用工具（由 registry 生成）：
 ${toolCatalogJson}

@@ -64,6 +64,7 @@ export {
   createComputeTools,
   createGenerationTools,
   createInteractTools,
+  createMemoryTools,
   createPhase1Registry,
   createReadTools,
   createWriteTools,
