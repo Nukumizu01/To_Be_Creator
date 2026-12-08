@@ -71,6 +71,20 @@ export {
   type SkillABVariantReport,
   type SkillVariantSpec,
 } from "./skill-ab.js";
+export {
+  CHAPTER_PARALLEL_CONCURRENCY,
+  mergeChapterBudgets,
+  mergeChapterSpecs,
+  runChaptersParallel,
+  splitChapterLimits,
+  splitSpecChapters,
+  type ChapterParallelChapterResult,
+  type ChapterParallelOptions,
+  type ChapterParallelResult,
+  type ChapterRunContext,
+  type ChapterRunOutput,
+  type ChapterSplit,
+} from "./chapter-parallel.js";
 export type {
   LoadedSkill,
   SkillIndexEntry,
