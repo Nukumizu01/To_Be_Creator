@@ -5,6 +5,7 @@
     "outDir": "dist",
     "paths": {
       "@video/spec": ["../../packages/spec/dist/index.d.ts"],
+      "@video/style": ["../../packages/style/dist/index.d.ts"],
       "@video/render": ["apps/agent/types/render.d.ts"],
       "@video/render/m1-demo": ["apps/agent/types/render.d.ts"]
     }

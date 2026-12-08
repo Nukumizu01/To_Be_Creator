@@ -11,6 +11,13 @@
  */
 
 import type { Scene, Theme } from "@video/spec";
+import {
+  compileStyle,
+  getStylePack,
+  selectStylePack,
+  type StylePack,
+  type StylePackId,
+} from "@video/style";
 import type { Brief, Outline } from "../schemas.js";
 
 export type ArtDirectionMood =
@@ -23,6 +30,8 @@ export type BackdropVariant = "rings" | "grid" | "bands" | "halo";
 
 export interface ArtDirection {
   mood: ArtDirectionMood;
+  /** 选中的 Style Pack；存在时 palette/font/caption/motion 以 pack 为准。 */
+  styleId?: StylePackId;
   palette: {
     bg: [string, string, string];
     ink: string;
@@ -114,12 +123,42 @@ const PRESETS: Record<ArtDirectionMood, ArtDirection> = {
   },
 };
 
+function directionFromPack(pack: StylePack): ArtDirection {
+  const compiled = compileStyle(pack);
+  // 浅色 pack 复用 parchment-ink 的浅色舞台语义；深色 pack 用 night-gold。
+  const mood: ArtDirectionMood =
+    pack.id === "parchment" || pack.id === "whiteboard-handdrawn"
+      ? "parchment-ink"
+      : "night-gold";
+  const [middle, ink, accent] = pack.palette;
+  const low = pack.backgroundTones?.[0] ?? middle;
+  const high = pack.backgroundTones?.[1] ?? middle;
+  return {
+    mood,
+    styleId: pack.id,
+    palette: { bg: [low, middle, high], ink, accent },
+    backdrop: compiled.scene.backdrop,
+    camera: compiled.scene.camera,
+    motif: pack.prompt,
+    constraints: {
+      maxSolidBlockArea: pack.constraints.maxSolidBlockArea,
+      maxTextLayers: pack.constraints.maxTextLayers,
+      maxTextChars: pack.constraints.maxTextChars,
+      accentArea: pack.constraints.accentArea,
+    },
+  };
+}
+
 export function deriveArtDirection(input: {
   brief?: Brief | null;
   outline?: Outline | null;
   scriptText?: string;
   mood?: ArtDirectionMood;
+  /** Style Pack id；显式传 else 读 AGENT_STYLE_PACK。 */
+  stylePack?: string | null;
 }): ArtDirection {
+  const pack = selectStylePack(input.stylePack);
+  if (pack) return directionFromPack(pack);
   return PRESETS[input.mood ?? chooseMood(input)];
 }
 
@@ -130,6 +169,19 @@ export function deriveArtDirection(input: {
  * - motion 写一个可读的 mood 标签，渲染层不依赖它做语义判断。
  */
 export function applyArtDirectionToTheme(theme: Theme, direction: ArtDirection): Theme {
+  if (direction.styleId) {
+    const compiled = compileStyle(getStylePack(direction.styleId));
+    return {
+      ...theme,
+      palette: compiled.theme.palette,
+      font: compiled.theme.font,
+      caption: {
+        ...theme.caption,
+        ...compiled.theme.caption,
+      },
+      motion: compiled.theme.motion,
+    };
+  }
   return {
     ...theme,
     palette: [direction.palette.bg[1], direction.palette.ink, direction.palette.accent],
@@ -178,7 +230,15 @@ export function applyArtDirectionToScene(
 }
 
 export function artDirectionPrompt(direction: ArtDirection): string {
+  const styleId = direction.styleId;
+  const packLine = styleId
+    ? (() => {
+        const pack = getStylePack(styleId);
+        return `风格包：${pack.label}（${pack.id}@${pack.version}）\n${pack.prompt}`;
+      })()
+    : "";
   return [
+    packLine,
     `mood：${direction.mood}`,
     `主色：背景 ${direction.palette.bg.join(" → ")}，墨色 ${direction.palette.ink}，强调色 ${direction.palette.accent}`,
     `主光/背景：${direction.backdrop}；默认镜头运动：${direction.camera}`,
@@ -188,5 +248,7 @@ export function artDirectionPrompt(direction: ArtDirection): string {
       `非字幕文字 ≤${direction.constraints.maxTextChars} 字；` +
       `强调色面积 ≤${(direction.constraints.accentArea * 100).toFixed(0)}%。`,
     "整片只用一个母题；每镜只改变母题的动作（rise / orbit / split / fill / collapse / drift），不要换风格。",
-  ].join("\n");
+  ]
+    .filter((line) => line.length > 0)
+    .join("\n");
 }

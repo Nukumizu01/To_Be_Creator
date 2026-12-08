@@ -8,6 +8,12 @@
  */
 
 declare module "@video/render" {
+  export const SAFE_AREA: { x: number; y: number; width: number; height: number };
+  export const SAFE_AREA_SHARE: number;
+  export const ANCHOR_MIN_SHARE: number;
+  export const GROUP_LAYER_MIN_SHARE: number;
+  export const GROUP_MIN_LAYERS: number;
+
   export interface Word {
     t: string;
     f: number;

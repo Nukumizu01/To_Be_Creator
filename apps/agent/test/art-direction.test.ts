@@ -36,3 +36,21 @@ test("ArtDirection prompt 带母题与视觉预算，不带帧/毫秒/像素", (
   assert.match(prompt, /视觉预算/u);
   assert.doesNotMatch(prompt, /atFrame|毫秒|startFrame|durationInFrames/u);
 });
+
+test("Style Pack：parchment 编译到 theme/scene，字幕仍单行", () => {
+  const direction = deriveArtDirection({ stylePack: "parchment" });
+  assert.equal(direction.styleId, "parchment");
+  assert.equal(direction.backdrop, "grid");
+  assert.equal(direction.camera, "none");
+  const theme = applyArtDirectionToTheme(DEFAULT_THEME, direction);
+  assert.deepEqual(theme.palette, ["#E9DCC0", "#1D2B53", "#B3321F"]);
+  assert.equal(theme.font, "Noto Serif SC");
+  assert.equal(theme.motion, "parchment-ink");
+  assert.equal(theme.caption.maxLines, 1);
+});
+
+test("Style Pack：未知 id 回落到 mood 预设", () => {
+  const direction = deriveArtDirection({ stylePack: "nope", mood: "void-spotlight" });
+  assert.equal(direction.styleId, undefined);
+  assert.equal(direction.mood, "void-spotlight");
+});

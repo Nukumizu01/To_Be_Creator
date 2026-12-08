@@ -38,6 +38,9 @@ importers:
       '@video/spec':
         specifier: workspace:*
         version: link:../../packages/spec
+      '@video/style':
+        specifier: workspace:*
+        version: link:../../packages/style
       '@video/tts':
         specifier: workspace:*
         version: link:../../packages/tts
@@ -195,6 +198,18 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/style:
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
