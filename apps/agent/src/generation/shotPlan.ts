@@ -70,8 +70,86 @@ const GENERIC_CLAIMS = new Set([
 
 const NUMBER_PATTERN = /\d+(?:\.\d+)?/gu;
 
+const CN_DIGITS: Record<string, number> = {
+  零: 0,
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+
+const CN_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
+
+/** 中文数字 → number；只处理常规写法（二十五 / 一百二十 / 两千 / 百）。 */
+export function chineseNumberToValue(token: string): number | null {
+  let total = 0;
+  let section = 0;
+  let number = 0;
+  for (const char of token) {
+    const digit = CN_DIGITS[char];
+    if (digit !== undefined) {
+      number = digit;
+      continue;
+    }
+    const unit = CN_UNITS[char];
+    if (unit !== undefined) {
+      section += (number === 0 ? 1 : number) * unit;
+      number = 0;
+      continue;
+    }
+    if (char === "万") {
+      total += (section + number) * 10_000;
+      section = 0;
+      number = 0;
+      continue;
+    }
+    return null;
+  }
+  const value = total + section + number;
+  return value > 0 ? value : null;
+}
+
+/**
+ * 稿件里的“数据型数字”：阿拉伯数字 + 中文百分比/倍数写法。
+ * 只解析「百分之X」「X%」「X倍」「X成」，避免把“一句话”“几百次”当数据。
+ */
+const CN_DATA_PATTERN =
+  /百分之([零一二两三四五六七八九十百千万]+)|([零一二两三四五六七八九十百千万]+)\s*(?:%|％|倍|成|次|人|天|年|秒|分钟|小时|元|块|克|公斤|公里|米)/gu;
+
+function chineseDataNumbers(text: string): number[] {
+  const values: number[] = [];
+  for (const match of text.matchAll(CN_DATA_PATTERN)) {
+    const token = match[1] ?? match[2];
+    if (!token) continue;
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    const before = text.slice(Math.max(0, start - 1), start);
+    const after = text.slice(end, end + 1);
+    // “几百次 / 一百多次 / 大约一百次”是模糊量词，不是数据。
+    if (
+      before === "几" ||
+      before === "多" ||
+      before === "约" ||
+      after === "几" ||
+      after === "多"
+    ) {
+      continue;
+    }
+    const value = chineseNumberToValue(token);
+    if (value !== null) values.push(value);
+  }
+  return values;
+}
+
 export function numbersIn(text: string): number[] {
-  return (text.match(NUMBER_PATTERN) ?? []).map((value) => Number(value)).filter(Number.isFinite);
+  const ascii = (text.match(NUMBER_PATTERN) ?? []).map((value) => Number(value)).filter(Number.isFinite);
+  return [...ascii, ...chineseDataNumbers(text)];
 }
 
 function blockOf(shot: ShotPlanShot): M1Archetype {
