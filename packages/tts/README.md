@@ -26,10 +26,15 @@ assertLosslessSplit("他说：「走。」然后呢……再说。", segments);
 
 规则：
 
-- 在 `。！？；：，、` 后断句，标点保留在段尾；
+- **只在句末 `。！？` 断句**；句内 `，、：；` 留在段内，交给模型做句内停顿/重音；
 - 连续标点、右引号/右括号（`」』”’）】》` 等）归同一个断点；
 - 句首标点不单独成段，挂到后一个朗读段；
-- 朗读字（去掉标点/空白）超过 32 个，在第 32 个字后强制断；紧跟的标点仍归前段；
+- 只有朗读字（去掉标点/空白）超过 32 才切：
+  1. 优先在句内标点处**软切**，软切段 `pauseAfterMs = 0`（模型已经停过，外部不再加静音）；
+  2. 没有可用标点才在第 32 个字后硬切（`pauseAfterMs = 0`）；
+- 软切段在拼接时**不裁尾**（`isSoftSplit()`），保留模型自带的句内停顿；
+- 软切接缝保证**总静音 ≥200ms**：先量前段尾静音 + 后段头静音，只补差额
+  （`SOFT_SPLIT_MIN_PAUSE_MS`），模型已经停够就不重复加；
 - 最后一段 `pauseAfterMs = 0`，`pauseKind` 保留；
 - **无损**：`segments.map(s => s.text).join("") === 原文`。
 
@@ -71,15 +76,32 @@ const { segments, durationSamples, pcm } = concatSegments(
 ```ts
 import { trimSilence } from "@video/tts";
 
-const { samples, headTrimmedSamples, tailTrimmedSamples } = trimSilence(pcm, 32_000, {
-  minSilenceMs: 100,   // 默认：短于 100ms 不裁
-  maxHeadTrimMs: 300,  // 默认：句首最多 300ms
-  maxTailTrimMs: 300,  // 默认：句尾最多 300ms
-  padMs: 10,           // 默认：保留 10ms 保护垫
+const { samples, headTrimmedSamples, tailTrimmedSamples,
+        internalPausesCompressed, internalSamplesRemoved } = trimSilence(pcm, 32_000, {
+  minSilenceMs: 100,        // 默认：短于 100ms 不裁
+  maxHeadTrimMs: 300,       // 默认：句首最多 300ms
+  maxTailTrimMs: 300,       // 默认：句尾最多 300ms
+  padMs: 10,                // 默认：保留 10ms 保护垫
+  maxInternalPauseMs: 300,  // 默认：句内长静音压到 300ms（0 = 关闭）
+  minInternalPauseMs: 350,  // 默认：短于 350ms 不动
 });
 ```
 
 用整数能量（帧内平均绝对值）找第一/最后一个有效样本，不用 VAD 模型、不引入音频库。**永远返回新数组，输入不改**。
+
+句内压缩只动内部静音：从中间删样本、保留两端衰减/起音；`……` / `——` 的段落由 pipeline 自动放宽到 600ms。恒等式：
+
+```
+headTrimmedSamples + samples.length + tailTrimmedSamples + internalSamplesRemoved === input.length
+```
+
+看一条音频的静音分布（调 `maxInternalPauseMs` 用）：
+
+```bash
+pnpm --filter @video/tts pause:report D:\cache\vibe-video\tts\chapters\...\xxx.wav
+```
+
+`measureResidualSilence()` 量已裁剪 PCM 的首尾残余静音；软切接缝用它算「还差多少才到 200ms」。
 
 ## 5. 缓存键（`cache.ts`）
 
@@ -124,12 +146,14 @@ dataSize > 0”的 WAV。api_v2 的流式模式会先写 `dataSize=0` 的头再�
 | 3 | `speed-0.95` | speed 0.95（最后手段） |
 
 触发条件：超时、连接失败、5xx/429、400 `tts failed`、多 fragment、空音频、
-以及“疑似复读”（时长 > 字数×350ms+1.2s 的 1.5 倍，或段内静音 ≥600ms）。
+“疑似复读”（时长 > 字数×350ms+1.2s 的 1.5 倍；或段内静音 ≥600ms，**但文本含
+`，、：；…` 时不看静音**，因为整句合成里的逗号停顿是合法的）、
+以及“疑似截断”（时长 < 字数×90ms+250ms 的 1/2，防吞字/提前结束）。
 400 参数错误（如 `text_lang is required`）**不重试**。走完四级仍失败时 `retryable=false`。
 
 错误码：`GSV_UNREACHABLE` / `GSV_TIMEOUT` / `GSV_HTTP_ERROR` / `GSV_BAD_AUDIO` /
 `GSV_FRAGMENT_MISMATCH` / `GSV_EMPTY_AUDIO` / `GSV_SAMPLE_RATE_MISMATCH` /
-`GSV_REPETITION` / `GSV_ABORTED`。每次调用都在 `error.attempts[]` 里留下逐级记录。
+`GSV_REPETITION` / `GSV_TRUNCATED` / `GSV_ABORTED`。每次调用都在 `error.attempts[]` 里留下逐级记录。
 
 超时：单次请求默认 90s，四级总预算默认 300s（可配）。客户端还会校验服务端采样率，
 不一致直接报错（否则写进整轨会变调）。失败兜底的 `16000Hz / 1s 空音频` 会被同时拦下。
@@ -167,6 +191,10 @@ const { wavPath, segments, durationSamples, pcm } = await synthesizeChapter(
 
 流程：`splitText` → 逐段 `GsvClient.synthesize` → `trimSilence` → `concatSegments` →
 `writeWav`。`segments` 已是 spec.Segment[]，采样点恒等式误差 0。
+
+chapter 级 trim 用 `DEFAULT_CHAPTER_TRIM_POLICY`：句首最多裁 1s（GPT-SoVITS 常带 ~1s
+低能量头）、句内长静音压到 250ms、`……/——` 自动放宽到 600ms。单个 chapter 可用
+`input.trimPolicy` 覆盖。
 
 缓存（复用核心的键，不另造一套）：
 
@@ -232,25 +260,78 @@ pnpm --filter @video/tts gsv:health -- firefly D:\cache\vibe-video\gsv\firefly.l
 
 ### 6.7 音色 profile 与权重哈希
 
-- `vp_firefly`：`GPT_weights/Firefly-e15.ckpt` + `SoVITS_weights/Firefly_e12_s1404.pth`，
-  参考音频取 `流萤/参考音频/人们为何选择沉睡…wav`（32kHz）。
+- `vp_firefly`：`GPT_weights/Firefly-e15.ckpt` + `SoVITS_weights/Firefly_e12_s1404.pth`；
+  参考音从 `packages/tts/config/refs.firefly.json` 读取，默认 `neutral`。
 - `vp_silverwolf`：`GPT_weights_v2Pro/SliverWolf-e15.ckpt` +
-  `SoVITS_weights_v2Pro/SliverWolf_e8_s160.pth`，参考音频与转写取
-  `DATA/SliverWolf/asr_opt/slicer_opt.list`。
+  `SoVITS_weights_v2Pro/SliverWolf_e8_s160.pth`；参考音与转写取
+  `DATA/SliverWolf/asr_opt/slicer_opt.list`（尚未按情绪策展，暂以第一条作 `neutral` 占位）。
 - `resolveVoiceProfile()` 先做 **配置一致性 + GPT/SoVITS 同角色校验**，再对配置、
-  权重、参考音频做 SHA-256，算出 `voiceVersion`：
-  `configHash + gptHash + sovitsHash + refAudioHash + promptText + 参数 + engineBuild`。
-  改配置、换权重、改参考音频都会换版本。`assertWeightJsonConsistent()` 可直接检查 weight.json。
+  权重、每条参考音做 SHA-256。每个情绪有独立 `refVersion`：
+  `configHash + gptHash + sovitsHash + refAudioHash + promptText + 参数 + engineBuild`；
+  `voiceVersion` 等于默认参考音的 `refVersion`，旧调用方不受影响。
+  改配置、换权重、换任意一条参考音都会只失效对应版本的段缓存。
 - 路径默认 `D:\Soft\GPT-SoVITS\...`，可用 `GSV_ENGINE_ROOT` / `GSV_DATA_ROOT` 覆盖；
   权重不 vendor 进仓库。
 
-报告当前 profile 与权重 hash：
+报告当前 profile、权重 hash 与全部参考音版本：
 
 ```bash
 pnpm --filter @video/tts voice:report
 ```
 
-### 6.8 验收命令
+### 6.8 参考音库与按情绪路由
+
+`packages/tts/config/refs.firefly.json` 是流萤的参考音清单：
+
+```json
+{
+  "defaultRef": "neutral",
+  "refs": {
+    "neutral": { "file": "流萤/参考音频/感受当下....wav", "promptText": "感受当下，当下的风景，人还有梦。" },
+    "sad":     { "file": "流萤/参考音频/人们为何选择沉睡....wav", "promptText": "人们为何选择沉睡？我想。是因为害怕从梦中醒来。" }
+  }
+}
+```
+
+- `file` 可写绝对路径，或相对 `GSV_DATA_ROOT` 的路径；
+- `promptText` 必须与音频逐字一致（含标点），首次使用请试听校正；
+- `neutral` 必须是陈述句、句尾下沉，**不要把问句当默认**；
+- 未知情绪、缺 `defaultRef`、文件不存在、`promptText` 为空都会 fail-fast。
+
+`refVoicesOf(resolved)` 把 profile 摊平成 `emotion → SynthVoice`，直接传给 pipeline：
+
+```ts
+import { fireflyProfile, refVoicesOf, resolveVoiceProfile, synthesizeChapter } from "@video/tts";
+
+const voice = resolveVoiceProfile(fireflyProfile(), {});
+const voiceRefs = refVoicesOf(voice);
+
+await synthesizeChapter(
+  {
+    chapterId: "ch01",
+    text: "很多人以为，效率是把时间塞满。其实，真正拉开差距的，是你敢不敢停下来。",
+    voice,
+    voiceRefs,
+    defaultEmotion: "neutral",
+    emotionFor: (text) => (text.includes("其实") ? "serious" : "neutral"),
+  },
+  { client, cacheDir: "D:\\cache\\vibe-video\\tts" },
+);
+```
+
+不传 `voiceRefs` 时所有段都用 `voice`，旧行为不变。传了 `voiceRefs` 但 `emotion`
+没有对应参考音，会在进 GPU 前报 `PIPELINE_REF_MISSING`，不做静默回退。
+
+A/B 试听（同一段文本，逐条参考音各合成一遍）：
+
+```bash
+pnpm --filter @video/tts audition:refs firefly "真正拉开差距的是你敢不敢停下来。"
+# 只看某一条 / 换 seed：
+pnpm --filter @video/tts audition:refs firefly "…" --only neutral --seed 1
+# 产物：<TTS_CACHE_DIR>/audition/<profile>/<emotion>.wav + summary.json
+```
+
+### 6.9 验收命令
 
 ```bash
 pnpm --filter @video/tts typecheck

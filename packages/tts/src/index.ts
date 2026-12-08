@@ -20,6 +20,8 @@ export {
 
 export {
   MAX_SPOKEN_CHARS,
+  MIN_SOFT_CHUNK_SPOKEN_CHARS,
+  isSoftSplit,
   splitText,
   assertLosslessSplit,
   type SplitSegment,
@@ -37,8 +39,10 @@ export {
 export {
   DEFAULT_TRIM_POLICY,
   TRIM_POLICY_VERSION,
+  measureResidualSilence,
   resolveTrimPolicy,
   trimSilence,
+  type ResidualSilence,
   type ResolvedTrimPolicy,
   type TrimPolicy,
   type TrimResult,

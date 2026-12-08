@@ -21,6 +21,9 @@ export type PauseTable = Readonly<Record<PauseKind, number>>;
  * 段尾静音毫秒。
  * `none` 是「超 32 字强制断」这类没有标点的断点，必须为 0：
  * 话还在继续，只是换了一个合成请求。
+ *
+ * 注意：切句器对 >32 字的句内软切（在 `，、：；` 处断开）**不额外加静音**，
+ * 因为模型已经在标点处停过；表里的 `，、：；` 值只保留给手工/旧调用。
  */
 export const PAUSE_TABLE: PauseTable = Object.freeze({
   "。": 600,

@@ -24,6 +24,8 @@ export type GsvErrorCode =
   | "GSV_SAMPLE_RATE_MISMATCH"
   /** 四级重试后仍有重复/异常拖长。 */
   | "GSV_REPETITION"
+  /** 音频明显短于该文本的下限，疑似吞字/提前结束。 */
+  | "GSV_TRUNCATED"
   /** 调用方主动 abort。 */
   | "GSV_ABORTED";
 
@@ -37,6 +39,8 @@ export interface GsvAttemptRecord {
   readonly errorMessage?: string;
   /** 该级音频被判定为重复/异常拖长。 */
   readonly repetition?: boolean;
+  /** 该级音频被判定为明显过短（疑似吞字/提前结束）。 */
+  readonly truncated?: boolean;
   readonly durationSamples?: number;
 }
 
@@ -106,6 +110,7 @@ export type TtsRuntimeErrorCode =
   | "PIPELINE_SAMPLE_RATE_MISMATCH"
   | "PIPELINE_CACHE_CORRUPT"
   | "PIPELINE_LOCK_TIMEOUT"
+  | "PIPELINE_REF_MISSING"
   | "VOICE_PROFILE_INVALID"
   | "VOICE_ROLE_MISMATCH"
   | "GSV_HANDSHAKE_MISMATCH";

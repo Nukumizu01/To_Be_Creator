@@ -6,16 +6,17 @@ import { test } from "node:test";
 
 import {
   GsvClient,
+  TtsRuntimeError,
   chapterAudioPath,
   parseWav,
   sumSegmentSamples,
   synthesizeChapter,
   type SynthVoice,
 } from "../src/index.js";
-import { sendWav, startMockServer, tone } from "./runtime-mock-server.js";
+import { gappedTone, sendWav, startMockServer, tone } from "./runtime-mock-server.js";
 
 const SAMPLE_RATE = 32_000;
-const SEGMENT_SAMPLES = 3_200;
+const SEGMENT_SAMPLES = 16_000;
 
 const VOICE: SynthVoice = {
   profileId: "vp_test",
@@ -210,6 +211,206 @@ test("空文本在进 GPU 前报错", async () => {
     );
     assert.equal(client.httpCalls, 0);
   } finally {
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("按 emotion 路由参考音：同文本不同 ref 不合并缓存，请求体带对应 ref", async () => {
+  const server = await startMockServer((_request, response) => {
+    sendWav(response, tone(SEGMENT_SAMPLES), SAMPLE_RATE);
+  });
+  const cacheDir = tempCache();
+
+  const neutral: SynthVoice = {
+    ...VOICE,
+    voiceVersion: "sha256:neutral",
+    refAudioPath: "D:/gpt-sovits/neutral.wav",
+    promptText: "中性参考。",
+  };
+  const serious: SynthVoice = {
+    ...VOICE,
+    voiceVersion: "sha256:serious",
+    refAudioPath: "D:/gpt-sovits/serious.wav",
+    promptText: "严肃参考。",
+  };
+
+  try {
+    const client = new GsvClient({ baseUrl: server.url, attemptTimeoutMs: 2_000 });
+    const result = await synthesizeChapter(
+      {
+        chapterId: "ch01",
+        text: "天空是蓝的。天空是蓝的。",
+        voice: neutral,
+        voiceRefs: { neutral, serious },
+        emotionFor: (_text, index) => (index === 0 ? "neutral" : "serious"),
+      },
+      { client, cacheDir, useGpuLock: false },
+    );
+
+    assert.deepEqual(result.refIds, ["neutral", "serious"]);
+    assert.equal(result.synthCalls, 2);
+    assert.notEqual(result.segmentKeys[0], result.segmentKeys[1]);
+    assert.equal(server.requests[0]!.body["ref_audio_path"], neutral.refAudioPath);
+    assert.equal(server.requests[0]!.body["prompt_text"], neutral.promptText);
+    assert.equal(server.requests[1]!.body["ref_audio_path"], serious.refAudioPath);
+    assert.equal(server.requests[1]!.body["prompt_text"], serious.promptText);
+
+    // 同一个 plan 再跑一次：章缓存命中，0 次 HTTP。
+    const callsAfterFirst = server.requests.length;
+    const second = await synthesizeChapter(
+      {
+        chapterId: "ch01",
+        text: "天空是蓝的。天空是蓝的。",
+        voice: neutral,
+        voiceRefs: { neutral, serious },
+        emotionFor: (_text, index) => (index === 0 ? "neutral" : "serious"),
+      },
+      { client, cacheDir, useGpuLock: false },
+    );
+    assert.equal(server.requests.length, callsAfterFirst);
+    assert.equal(second.httpCalls, 0);
+  } finally {
+    await server.close();
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("emotion 没有对应参考音：进 GPU 前报 PIPELINE_REF_MISSING", async () => {
+  const cacheDir = tempCache();
+  const client = new GsvClient({ baseUrl: "http://127.0.0.1:1", attemptTimeoutMs: 100 });
+  try {
+    await assert.rejects(
+      () =>
+        synthesizeChapter(
+          {
+            chapterId: "ch01",
+            text: "天空是蓝的。",
+            voice: VOICE,
+            voiceRefs: { neutral: VOICE },
+            emotionFor: () => "serious",
+          },
+          { client, cacheDir, useGpuLock: false },
+        ),
+      (error: unknown) => {
+        assert.ok(error instanceof TtsRuntimeError);
+        assert.equal(error.code, "PIPELINE_REF_MISSING");
+        return true;
+      },
+    );
+    assert.equal(client.httpCalls, 0);
+  } finally {
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("截断兜底：同一 seed 四级都过短 → seed+1 重试后成功", async () => {
+  // 前 5 次请求（level 0/1/2/3）都回 250ms；第 6 次（seed+1, level 0）回 4s。
+  const server = await startMockServer((_request, response, index) => {
+    sendWav(response, tone(index <= 4 ? 8_000 : 4 * SAMPLE_RATE), SAMPLE_RATE);
+  });
+  const cacheDir = tempCache();
+  const seeds: number[] = [];
+
+  try {
+    const client = new GsvClient({ baseUrl: server.url, attemptTimeoutMs: 2_000 });
+    const result = await synthesizeChapter(
+      {
+        chapterId: "ch01",
+        text: "真正拉开差距的是你敢不敢停下来。",
+        voice: VOICE,
+      },
+      {
+        client,
+        cacheDir,
+        useGpuLock: false,
+        onProgress: (event) => {
+          if (event.type === "segment-done") seeds.push(event.seed);
+        },
+      },
+    );
+
+    assert.equal(result.segments.length, 1);
+    assert.equal(result.httpCalls, 6);
+    assert.deepEqual(result.levelCounts, { "0": 1 });
+    assert.deepEqual(seeds, [20261130]);
+    assert.equal(server.requests[5]!.body["seed"], 20261130);
+  } finally {
+    await server.close();
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("软切接缝：模型没停够时补到 200ms，不双重停顿", async () => {
+  const server = await startMockServer((_request, response) => {
+    sendWav(response, tone(2 * SAMPLE_RATE), SAMPLE_RATE);
+  });
+  const cacheDir = tempCache();
+
+  try {
+    const client = new GsvClient({ baseUrl: server.url, attemptTimeoutMs: 2_000 });
+    const result = await synthesizeChapter(
+      {
+        chapterId: "ch01",
+        text: "这是前半句大约有二十个字需要慢慢说，这是后半句也有二十个字需要慢慢说。",
+        voice: VOICE,
+      },
+      { client, cacheDir, useGpuLock: false },
+    );
+
+    assert.equal(result.segments.length, 2);
+    assert.equal(result.segments[0]!.pauseKind, "，");
+    assert.equal(result.segments[0]!.pauseAfterMs, 200);
+    assert.equal(result.segments[0]!.pauseSamples, 6_400);
+    assert.equal(result.segments[1]!.startSample, 2 * SAMPLE_RATE + 6_400);
+    assert.equal(result.durationSamples, 2 * 2 * SAMPLE_RATE + 6_400);
+  } finally {
+    await server.close();
+    rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("句内长静音压缩：1s 逗号停顿压到 300ms", async () => {
+  // 5s 音频，第 2s 起 1s 静音；文本带逗号，所以不会被复读检测拦。
+  const server = await startMockServer((_request, response) => {
+    sendWav(
+      response,
+      gappedTone(5 * SAMPLE_RATE, 2 * SAMPLE_RATE, SAMPLE_RATE),
+      SAMPLE_RATE,
+    );
+  });
+  const cacheDir = tempCache();
+  const progress: Array<{ compressedPauses: number; removedPauseSamples: number }> = [];
+
+  try {
+    const client = new GsvClient({ baseUrl: server.url, attemptTimeoutMs: 2_000 });
+    const result = await synthesizeChapter(
+      {
+        chapterId: "ch01",
+        text: "这是一句，带逗号的文本。",
+        voice: VOICE,
+      },
+      {
+        client,
+        cacheDir,
+        useGpuLock: false,
+        onProgress: (event) => {
+          if (event.type === "segment-done") {
+            progress.push({
+              compressedPauses: event.compressedPauses,
+              removedPauseSamples: event.removedPauseSamples,
+            });
+          }
+        },
+      },
+    );
+
+    assert.equal(result.segments.length, 1);
+    assert.equal(result.durationSamples, 5 * SAMPLE_RATE - 24_000);
+    assert.deepEqual(progress, [
+      { compressedPauses: 1, removedPauseSamples: 24_000 },
+    ]);
+  } finally {
+    await server.close();
     rmSync(cacheDir, { recursive: true, force: true });
   }
 });

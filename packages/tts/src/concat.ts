@@ -21,13 +21,17 @@ import {
   PAUSE_TABLE,
   isPauseKind,
   pauseMsFor,
-  pauseSamplesFor,
   type PauseTable,
 } from "./pause-table.js";
 
 /** concat 的输入：spec 字段 + 这一段自己的 PCM。不往 Segment 里塞额外字段。 */
 export type ConcatInput = Pick<Segment, "text" | "pauseKind"> & {
   readonly samples: Int16Array;
+  /**
+   * 显式覆盖段尾停顿毫秒；缺省按 `pauseKind` 查表。
+   * 软切（>32 字在句内标点处断开）必须传 0，否则会把模型自带的句内停顿再加一遍。
+   */
+  readonly pauseAfterMs?: number;
 };
 
 export interface ConcatOptions {
@@ -85,6 +89,25 @@ function validateInput(input: ConcatInput, index: number): void {
   if (input.samples.length === 0) {
     throw new RangeError(`第 ${index} 段的音频为空（spec 要求 endSample > startSample）`);
   }
+  if (input.pauseAfterMs !== undefined) {
+    if (
+      !Number.isInteger(input.pauseAfterMs) ||
+      input.pauseAfterMs < 0 ||
+      input.pauseAfterMs > 60_000
+    ) {
+      throw new RangeError(
+        `第 ${index} 段的 pauseAfterMs 必须是 0–60000 的整数，实际 ${String(input.pauseAfterMs)}`,
+      );
+    }
+  }
+}
+
+function pauseMsOf(input: ConcatInput, pauseTable: PauseTable): number {
+  return input.pauseAfterMs ?? pauseMsFor(input.pauseKind, pauseTable);
+}
+
+function pauseSamplesOf(input: ConcatInput, sampleRate: number, pauseTable: PauseTable): number {
+  return roundDiv(pauseMsOf(input, pauseTable) * sampleRate, 1000);
 }
 
 /**
@@ -111,7 +134,7 @@ export function concatSegments(
     validateInput(input, index);
     durationSamples += input.samples.length;
     if (index < inputs.length - 1) {
-      durationSamples += pauseSamplesFor(input.pauseKind, sampleRate, pauseTable);
+      durationSamples += pauseSamplesOf(input, sampleRate, pauseTable);
     }
     if (!Number.isSafeInteger(durationSamples) || durationSamples > MAX_TOTAL_SAMPLES) {
       throw new RangeError(`整轨采样点溢出：${durationSamples}`);
@@ -127,10 +150,10 @@ export function concatSegments(
     const endSample = startSample + input.samples.length;
     const isLast = index === inputs.length - 1;
 
-    // 末段强制 0；其余按表。pauseAfterMs 是展示值，pauseSamples 才是真相。
+    // 末段强制 0；其余优先用显式 pauseAfterMs，缺省按表。pauseAfterMs 是展示值，pauseSamples 才是真相。
     const pauseKind: PauseKind = input.pauseKind;
-    const pauseAfterMs = isLast ? 0 : pauseMsFor(pauseKind, pauseTable);
-    const pauseSamples = isLast ? 0 : pauseSamplesFor(pauseKind, sampleRate, pauseTable);
+    const pauseAfterMs = isLast ? 0 : pauseMsOf(input, pauseTable);
+    const pauseSamples = isLast ? 0 : pauseSamplesOf(input, sampleRate, pauseTable);
     const expectedPauseSamples = roundDiv(pauseAfterMs * sampleRate, 1000);
 
     if (pauseSamples !== expectedPauseSamples) {

@@ -69,6 +69,20 @@ function fakeVoice(configPath: string): ResolvedVoiceProfile {
       },
       refAudio: { path: "D:\\ref.wav", bytes: 1, sha256: "ref" },
     },
+    defaultRef: "neutral",
+    refs: {
+      neutral: {
+        emotion: "neutral",
+        path: "D:\\ref.wav",
+        promptText: "x",
+        version: "sha256:test",
+        sha256: "ref",
+        sampleRate: 32_000,
+        durationSamples: 320,
+        peak: 1_000,
+      },
+    },
+    refVersions: { neutral: "sha256:test" },
   };
 }
 
