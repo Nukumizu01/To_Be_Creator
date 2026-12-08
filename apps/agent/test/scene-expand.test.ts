@@ -134,3 +134,31 @@ test("expandCinematicSceneï¼šæ¨¡æ¿ç‰ˆå¼è½¬ freeformï¼Œstage-* ä¸å†è§¦å‘ SCE
   assert.equal(title.text, "ä¼šè®®", "é•¿å¥åº”åˆ‡å‡º 2â€“4 å­—çŸ­è¯­ï¼Œè€Œä¸æ˜¯é€€å›žç« èŠ‚å·");
   assert.equal(title.color, "fg");
 });
+
+test("expandCinematicScene£ºÇ³É«Ö÷ÌâÖ»¸ø text Ê±Ò²±£Áô·ÇÎÄ×ÖÎèÌ¨²ã", () => {
+  const light = deriveArtDirection({ mood: "parchment-ink" });
+  const scene = expandCinematicScene({
+    scene: {
+      archetype: "freeform",
+      layers: [
+        {
+          id: "t01",
+          kind: "text",
+          slot: "free-title",
+          region: [0.08, 0.2, 0.84, 0.1],
+          text: "Ç³³äÇ³·Å",
+          size: "hero",
+          motion: { preset: "rise" },
+        },
+      ],
+    },
+    index: 4,
+    total: 10,
+    direction: light,
+  });
+  assert.ok(
+    scene.layers.some((layer) => layer.kind !== "text"),
+    "Ç³É«ÎèÌ¨±ØÐëÖÁÉÙÓÐÒ»¸ö·ÇÎÄ×Ö²ã£¬·ñÔò spec.validate ±¨ SCENE_TEXT_ONLY",
+  );
+  assert.ok(scene.layers.some((layer) => layer.slot === "stage-orbit"));
+});

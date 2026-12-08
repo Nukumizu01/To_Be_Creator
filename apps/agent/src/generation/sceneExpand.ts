@@ -158,7 +158,9 @@ export function expandCinematicScene(input: ExpandInput): Scene {
 
   const stageLayers: SceneLayer[] = dark
     ? [stage("stage-stars", [0, 0, 1, 1], "rect")]
-    : [];
+    : // 浅色舞台也必须至少有一个非文字 anchor；否则模型只画 text 时
+      // 展开后是纯文字场景，spec.validate 会直接 SCENE_TEXT_ONLY。
+      [stage("stage-orbit", [0.16, 0.1, 0.68, 0.26], "ring")];
 
   if (moonShot) {
     stageLayers.push(stage("stage-orbit", [0.18, 0.08, 0.64, 0.24], "ring"));
